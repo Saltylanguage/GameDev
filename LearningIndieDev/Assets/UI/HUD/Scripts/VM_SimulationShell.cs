@@ -257,6 +257,7 @@ namespace SaltyGame
         string phaseRewardText;
         string phaseDecisionTitleText;
         string fieldDataBreakdownText;
+        string skipRewardButtonText = "SKIP";
         string fieldDataStatusText;
         bool canContinueJourney;
         string[] fieldDataShopOfferTexts = new string[5];
@@ -504,6 +505,7 @@ namespace SaltyGame
         public Visibility PhaseRewardVisibility => string.IsNullOrWhiteSpace(phaseRewardText) ? Visibility.Collapsed : Visibility.Visible;
         public string PhaseDecisionTitleText => phaseDecisionTitleText;
         public string FieldDataBreakdownText => fieldDataBreakdownText;
+        public string SkipRewardButtonText => skipRewardButtonText;
         public string FieldDataStatusText => fieldDataStatusText;
         public bool CanContinueJourney => canContinueJourney;
         public string FieldDataContinueText => preview?.FieldDataSession?.State == FieldDataJourneyFlowState.Shop
@@ -1914,7 +1916,10 @@ namespace SaltyGame
                 Set(ref phaseRewardText, preview.PhaseRewardMessage, nameof(PhaseRewardText));
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PhaseRewardVisibility)));
             }
-            Set(ref fieldDataBreakdownText, BuildFieldDataBreakdown(fieldDataSession), nameof(FieldDataBreakdownText));
+            var trinketSkipReward = fieldDataSession?.GetCurrentTrinketSkipReward() ?? 0;
+            Set(ref skipRewardButtonText, trinketSkipReward > 0 ? $"SKIP · +{trinketSkipReward} FD" : "SKIP",
+                nameof(SkipRewardButtonText));
+            Set(ref fieldDataBreakdownText, BuildFieldDataBreakdown(fieldDataSession, trinketSkipReward), nameof(FieldDataBreakdownText));
             RefreshFieldDataShop(fieldDataSession);
             SyncJourneyPresentation(state);
             var isContinuousRun = preview.ContinuousPhasesEnabled
@@ -2073,7 +2078,8 @@ namespace SaltyGame
                     ? Visibility.Visible : Visibility.Collapsed,
                 nameof(JourneyMapPreviewButtonVisibility));
             Set(ref fieldDataTestRouteVisibility,
-                DeveloperMode && journeyMapPreviewOpen && state == SpeciesPreviewState.Ready && preview.HasFieldDataTestJourney
+                (DeveloperMode || preview.HasEditorFieldDataTestTrinket)
+                    && journeyMapPreviewOpen && state == SpeciesPreviewState.Ready && preview.HasFieldDataTestJourney
                     ? Visibility.Visible : Visibility.Collapsed,
                 nameof(FieldDataTestRouteVisibility));
             Set(ref journeyMapHudButtonVisibility,
@@ -2226,7 +2232,7 @@ namespace SaltyGame
             Set(ref fieldDataStatusText, message ?? string.Empty, nameof(FieldDataStatusText));
         }
 
-        static string BuildFieldDataBreakdown(FieldDataJourneySession session)
+        static string BuildFieldDataBreakdown(FieldDataJourneySession session, int trinketSkipReward)
         {
             if (session == null) return string.Empty;
             var builder = new StringBuilder();
@@ -2234,11 +2240,33 @@ namespace SaltyGame
             builder.Append("ROUND ").Append(round).Append(" · AVAILABLE ").Append(session.AvailableFieldData).Append(" FD\n");
             FieldDataAwardReceipt payout = null;
             FieldDataAwardReceipt node = null;
+            FieldDataAwardReceipt trinketAward = null;
             foreach (var award in session.Ledger.Awards)
             {
                 if (award.GlobalRound != round) continue;
                 if (award.Kind == FieldDataAwardKind.PopulationPayout) payout = award;
                 else if (award.Kind == FieldDataAwardKind.NodeClear) node = award;
+                else if (award.Kind == FieldDataAwardKind.TrinketReward)
+                {
+                    trinketAward = award;
+                }
+            }
+            if (session.Trinket != null)
+            {
+                builder.Append("Trinket · ").Append(session.Trinket.DisplayName).Append(": ");
+                if (trinketAward != null)
+                {
+                    builder.Append('+').Append(trinketAward.Amount).Append(" FD awarded");
+                }
+                else if (trinketSkipReward > 0)
+                {
+                    builder.Append("Skip this Mutation for +").Append(trinketSkipReward).Append(" FD");
+                }
+                else
+                {
+                    builder.Append("Skip a Mutation after population drops to earn ").Append(session.Trinket.RewardFieldData).Append(" FD");
+                }
+                builder.Append('\n');
             }
             if (payout != null)
             {

@@ -41,6 +41,7 @@
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataPortableDefinition.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataJourneyLedger.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataJourneySession.cs" />
+    <SharedSource Include="../../Assets/Scripts/Game/Simulation/JourneyTrinket.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataPopulationIntervention.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataRewardChoices.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataShopOffers.cs" />

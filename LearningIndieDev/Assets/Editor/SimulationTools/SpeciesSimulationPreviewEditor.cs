@@ -9,6 +9,7 @@ namespace SaltyGame.EditorTools
     {
         SerializedProperty scenarioOptions;
         SerializedProperty selectedScenarioIndex;
+        SerializedProperty fieldDataTestTrinket;
         int fixtureSeed = 10100;
         int visualReviewSeed = 60000;
         string runtimeMessage;
@@ -17,6 +18,7 @@ namespace SaltyGame.EditorTools
         {
             scenarioOptions = serializedObject.FindProperty("scenarioOptions");
             selectedScenarioIndex = serializedObject.FindProperty("selectedScenarioIndex");
+            fieldDataTestTrinket = serializedObject.FindProperty("fieldDataTestTrinket");
         }
 
         public override void OnInspectorGUI()
@@ -58,6 +60,15 @@ namespace SaltyGame.EditorTools
         void DrawRuntimeControls(SpeciesSimulationPreview preview)
         {
             EditorGUILayout.LabelField("Manual Simulation Testing", EditorStyles.boldLabel);
+            if (preview.HasFieldDataTestJourney)
+            {
+                serializedObject.Update();
+                using (new EditorGUI.DisabledScope(!preview.SettingsEditable || preview.ConfiguredFieldDataJourney != null))
+                {
+                    EditorGUILayout.PropertyField(fieldDataTestTrinket);
+                }
+                serializedObject.ApplyModifiedProperties();
+            }
             if (preview.gameObject.scene.path == "Assets/Scenes/ForestEdge_D5_VisualReview.unity")
             {
                 EditorGUILayout.HelpBox("D5 visual review: 54x32, 325/30/15, Rabbit vision 9, Fox energy 160. Reset prepares a fresh six-phase expedition and clears previous purchases and Mutations.", MessageType.Info);

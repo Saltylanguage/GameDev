@@ -54,11 +54,13 @@ namespace SaltyGame
         public FieldDataJourneySession(
             FieldDataJourneyDefinition definition,
             SimulationManager simulationManager,
-            SpeciesProgression progression)
+            SpeciesProgression progression,
+            JourneyTrinket trinket = null)
         {
             Definition = definition ?? throw new ArgumentNullException(nameof(definition));
             this.simulationManager = simulationManager ?? throw new ArgumentNullException(nameof(simulationManager));
             this.progression = progression ?? throw new ArgumentNullException(nameof(progression));
+            Trinket = trinket;
             retainedRunner = simulationManager.Runner ?? throw new ArgumentException(
                 "A prepared simulation runner is required.", nameof(simulationManager));
             retainedRun = simulationManager.Run ?? throw new ArgumentException(
@@ -92,6 +94,7 @@ namespace SaltyGame
 
         public FieldDataJourneyDefinition Definition { get; }
         public FieldDataJourneyLedger Ledger { get; }
+        public JourneyTrinket Trinket { get; }
         public FieldDataJourneyFlowState State { get; private set; }
         public string SettlementError { get; private set; }
         public SimulationRunState Run => retainedRun;
@@ -186,6 +189,30 @@ namespace SaltyGame
             if (State != FieldDataJourneyFlowState.Shop || !TryGetCompletedShopSimulation(out var node))
                 return null;
             return GetOrCreateRewardChoiceSet("node-" + node, FieldDataIncomeSource.NodeReward);
+        }
+
+        public int GetCurrentTrinketSkipReward()
+        {
+            if (disposed || !IsBoundToRetainedRun || Ledger.IsClosed
+                || Trinket?.Effect != JourneyTrinketEffect.FieldDataOnDecliningRoundSkip
+                || GetCurrentRoundRewardChoices() is not { Resolved: false } choices
+                || choices.Choices.Count == 0)
+            {
+                return 0;
+            }
+
+            var phases = retainedRun.PhaseResults;
+            if (phases.Count == 0)
+            {
+                return 0;
+            }
+
+            var phase = phases[phases.Count - 1];
+            var playerSpecies = retainedRun.PlayerSpeciesId;
+            return phase.WindowEndTickInclusive == retainedRun.Tick
+                && phase.ClosingPopulation.GetCount(playerSpecies) < phase.OpeningPopulation.GetCount(playerSpecies)
+                    ? Trinket.RewardFieldData
+                    : 0;
         }
 
         public FieldDataShopVisit GetCurrentShopVisit()
@@ -538,6 +565,12 @@ namespace SaltyGame
                 && !progression.TryApplyFieldDataReward(selected.OrdinaryUpgrade, retainedRun.HasStarterBurrowing))
             {
                 error = "The ordinary species upgrade is no longer eligible.";
+                return false;
+            }
+
+            if (choiceId == "skip" && GetCurrentTrinketSkipReward() > 0
+                && !Ledger.TrySettleTrinketReward(GlobalRound, Trinket, out error))
+            {
                 return false;
             }
 

@@ -52,6 +52,7 @@ namespace SaltyGame.EditorTools
             "Assets/Scripts/Game/Simulation/FieldDataPortableDefinition.cs",
             "Assets/Scripts/Game/Simulation/FieldDataJourneyLedger.cs",
             "Assets/Scripts/Game/Simulation/FieldDataJourneySession.cs",
+            "Assets/Scripts/Game/Simulation/JourneyTrinket.cs",
             "Assets/Scripts/Game/Simulation/FieldDataPopulationIntervention.cs",
             "Assets/Scripts/Game/Simulation/FieldDataRewardChoices.cs",
             "Assets/Scripts/Game/Simulation/FieldDataShopOffers.cs",

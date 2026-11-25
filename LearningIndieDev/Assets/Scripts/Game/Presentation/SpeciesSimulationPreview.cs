@@ -348,6 +348,8 @@ namespace SaltyGame
         [Header("Journey")]
         [SerializeField] JourneyMapAsset journeyMap;
         [SerializeField] FieldDataJourneyDefinitionAsset fieldDataTestJourneyDefinition;
+        [SerializeField, Tooltip("Optional Trinket for the Developer Mode Field Data test route.")]
+        TrinketDefinitionAsset fieldDataTestTrinket;
         [SerializeField] bool journeyPrototypeEnabled = true;
 
         [Header("Run")]
@@ -443,6 +445,7 @@ namespace SaltyGame
         string phaseRewardMessage;
         bool savedSettingsLoaded;
         FieldDataJourneyDefinition fieldDataJourneyDefinition;
+        JourneyTrinket fieldDataJourneyTrinket;
         FieldDataJourneySession fieldDataJourneySession;
 
         const string DefaultSettingsKey = "SaltyGame.SpeciesSimulationPreview.DefaultSettings.v5";
@@ -616,6 +619,7 @@ namespace SaltyGame
         public bool JourneyActive => journeyActive;
         public JourneyMapAsset JourneyMap => journeyMap;
         public bool HasFieldDataTestJourney => fieldDataTestJourneyDefinition != null;
+        public bool HasEditorFieldDataTestTrinket => Application.isEditor && fieldDataTestTrinket != null;
         public JourneyNodeAsset JourneyCurrentNode => journeyCurrentNode;
         public JourneyNodeAsset JourneyPendingNode => journeyPendingNode;
         public int JourneyRewardOptionCount => journeyPendingNode?.Kind == JourneyNodeKind.Reward
@@ -1244,7 +1248,8 @@ namespace SaltyGame
                     fieldDataJourneySession = new FieldDataJourneySession(
                         fieldDataJourneyDefinition,
                         manager,
-                        progression);
+                        progression,
+                        fieldDataJourneyTrinket);
                     if (!fieldDataJourneySession.SetOrdinaryRewardPool(CreateFieldDataOrdinaryRewardPool()))
                         throw new InvalidOperationException("The Field Data ordinary reward pool could not be configured before journey start.");
                     fieldDataJourneySession.StateChanged += HandleFieldDataJourneyStateChanged;
@@ -1277,7 +1282,8 @@ namespace SaltyGame
         /// <summary>Opts this preview into the approved Field Data route before its first run starts.</summary>
         public bool TryConfigureFieldDataJourney(
             FieldDataJourneyDefinition definition,
-            out string validationMessage)
+            out string validationMessage,
+            JourneyTrinket trinket = null)
         {
             validationMessage = string.Empty;
             if (definition == null)
@@ -1306,6 +1312,7 @@ namespace SaltyGame
 
             var preparedGenome = activeGenomeSnapshot;
             fieldDataJourneyDefinition = definition;
+            fieldDataJourneyTrinket = trinket;
             continuousPhasesEnabled = true;
             phaseLengthTicks = definition.RoundLength;
             ResetToStart();
@@ -1323,7 +1330,15 @@ namespace SaltyGame
             }
             if (!fieldDataTestJourneyDefinition.TryResolve(out var definition, out validationMessage))
                 return false;
-            return TryConfigureFieldDataJourney(definition, out validationMessage);
+
+            JourneyTrinket trinket = null;
+            if (HasEditorFieldDataTestTrinket && !fieldDataTestTrinket.TryResolve(out trinket, out validationMessage))
+            {
+                settingsMessage = validationMessage;
+                return false;
+            }
+
+            return TryConfigureFieldDataJourney(definition, out validationMessage, trinket);
         }
 
         public bool AbandonFieldDataJourney()

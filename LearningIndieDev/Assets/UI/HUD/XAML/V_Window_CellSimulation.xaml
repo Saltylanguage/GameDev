@@ -1674,7 +1674,7 @@
                                             Command="{Binding OpenJourneyMapCommand}"
                                             Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
                                             Width="100" Height="44" FontSize="12" Margin="0,0,10,0" />
-                                    <Button Content="SKIP"
+                                    <Button x:Name="FieldDataSkipRewardButton" Content="{Binding SkipRewardButtonText}"
                                             Command="{Binding ContinueWithoutUpgradeCommand}"
                                             IsEnabled="{Binding CanContinueWithoutUpgrade}"
                                             Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
