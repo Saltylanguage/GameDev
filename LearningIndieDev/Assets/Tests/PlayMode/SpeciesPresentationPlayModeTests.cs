@@ -48,9 +48,9 @@ namespace SaltyGame.PlayModeTests
             var recordDeath = typeof(SpeciesSimulationMetrics).GetMethod("RecordDeath",
                 BindingFlags.Instance | BindingFlags.NonPublic);
             var rabbitCell = new SpeciesCell(rabbit);
-            recordDeath.Invoke(metrics, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Combat, 0, false });
-            recordDeath.Invoke(metrics, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Combat, 0, false });
-            recordDeath.Invoke(metrics, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Starvation, 0, false });
+            recordDeath.Invoke(metrics, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Combat, 0, false, default(SpeciesCell) });
+            recordDeath.Invoke(metrics, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Combat, 0, false, default(SpeciesCell) });
+            recordDeath.Invoke(metrics, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Starvation, 0, false, default(SpeciesCell) });
             typeof(SpeciesSimulationMetrics).GetMethod("RecordHerbivoreEncounter",
                 BindingFlags.Instance | BindingFlags.NonPublic).Invoke(metrics, new object[] { rabbit });
             typeof(SpeciesSimulationMetrics).GetMethod("RecordHerbivorePreyed",
@@ -62,7 +62,7 @@ namespace SaltyGame.PlayModeTests
             Assert.That(summary, Does.Contain("Losses: 2 combat, 1 starvation, 0 other. Leading loss: combat."));
 
             var nextPhase = new SpeciesSimulationMetrics();
-            recordDeath.Invoke(nextPhase, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Starvation, 0, false });
+            recordDeath.Invoke(nextPhase, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Starvation, 0, false, default(SpeciesCell) });
             windows = new ISpeciesSimulationMetricsView[] { metrics, nextPhase };
             summary = (string)summarize.Invoke(null, new object[] { windows, rabbit });
             Assert.That(summary, Does.Contain("RABBIT births: 3; deaths: 4."));
@@ -74,6 +74,109 @@ namespace SaltyGame.PlayModeTests
             summary = (string)summarize.Invoke(null, new object[] { windows, rabbit });
             Assert.That(summary, Does.Contain("Cause detail unavailable."));
             Assert.That(summary, Does.Not.Contain("Leading loss:"));
+        }
+
+        [Test]
+        public void SensedDangerFieldUpdatesShareOneTenSecondCooldown()
+        {
+            var owner = new GameObject("Danger update timing test");
+            try
+            {
+                const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+                var shellType = AppDomain.CurrentDomain.GetAssemblies()
+                    .Select(assembly => assembly.GetType("SaltyGame.VM_SimulationShell"))
+                    .First(type => type != null);
+                var shell = owner.AddComponent(shellType);
+                var capture = shellType.GetMethod("CaptureFieldUpdates", instance);
+                var updates = (IList)shellType.GetProperty("RecentFieldUpdates").GetValue(shell);
+                var rabbit = new SpeciesId("rabbit");
+                var run = new SimulationRunState(new Grid<SpeciesCell>(2, 2), rabbit, 17, 1f);
+                var transitions = (List<SpeciesBehaviorTransition>)typeof(SpeciesSimulationMetrics)
+                    .GetField("behaviorTransitions", instance).GetValue(run.Metrics);
+                var transition = typeof(SpeciesBehaviorTransition).GetConstructors(instance).Single();
+                void AddThreat(SpeciesId species, int tick, long id)
+                {
+                    transitions.Add((SpeciesBehaviorTransition)transition.Invoke(new object[]
+                    {
+                        species, id, 0, 0, 0, tick, SpeciesBehaviorState.Wandering, SpeciesBehaviorState.Threatened,
+                    }));
+                }
+
+                AddThreat(rabbit, 1, 10);
+                AddThreat(rabbit, 1, 11);
+                AddThreat(new SpeciesId("fox"), 1, 12);
+                capture.Invoke(shell, new object[] { run, 0, 10d });
+                Assert.That(updates.Count, Is.EqualTo(1));
+                Assert.That(updates[0].GetType().GetProperty("Message").GetValue(updates[0]), Is.EqualTo("RABBIT sensed danger."));
+                AddThreat(rabbit, 2, 13);
+                capture.Invoke(shell, new object[] { run, 1, 19.99d });
+                Assert.That(updates.Count, Is.EqualTo(1));
+                capture.Invoke(shell, new object[] { run, 1, 20d });
+                Assert.That(updates.Count, Is.EqualTo(2));
+
+                shellType.GetMethod("ResetRunActivity", instance).Invoke(shell, null);
+                capture.Invoke(shell, new object[] { run, 1, 21d });
+                Assert.That(updates.Count, Is.EqualTo(1));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(owner);
+            }
+        }
+
+        [TestCase("rabbit", "Death", "RABBIT was killed by FOX.", "Hit", "Attack stopped", "Dodged")]
+        [TestCase("fox", "Successful hunt", "FOX caught RABBIT.", "Attack landed", "Attack blocked", "Attack dodged")]
+        [TestCase("deer", null, null, null, null, null)]
+        public void FieldUpdatesFrameCombatForThePlayedSpecies(string player, string outcome, string outcomeMessage,
+            string hit, string blocked, string dodged)
+        {
+            var owner = new GameObject("Field Updates perspective test");
+            try
+            {
+                const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+                var shellType = AppDomain.CurrentDomain.GetAssemblies()
+                    .Select(assembly => assembly.GetType("SaltyGame.VM_SimulationShell"))
+                    .First(type => type != null);
+                var shell = owner.AddComponent(shellType);
+                var run = new SimulationRunState(new Grid<SpeciesCell>(2, 2), new SpeciesId(player), 17, 1f);
+                var rabbit = new SpeciesCell(new SpeciesId("rabbit"));
+                var fox = new SpeciesCell(new SpeciesId("fox"));
+                var metrics = run.Metrics;
+                var metricsType = metrics.GetType();
+                var clock = metricsType.GetField("currentTick", instance);
+                var action = metricsType.GetMethod("RecordActionCue", instance);
+                var combat = new[] { SimulationActionKind.Hit, SimulationActionKind.StoppedAttack, SimulationActionKind.AvoidedAttack };
+                for (var index = 0; index < combat.Length; index++)
+                {
+                    clock.SetValue(metrics, index + 1);
+                    action.Invoke(metrics, new object[] { combat[index], 1, 0, rabbit, fox });
+                }
+                clock.SetValue(metrics, 4);
+                metricsType.GetMethod("RecordDeath", instance).Invoke(metrics, new object[]
+                {
+                    rabbit, 1, 0, SpeciesDeathCause.Combat, 0, false, fox,
+                });
+                shellType.GetMethod("CaptureFieldUpdates", instance).Invoke(shell, new object[] { run, 0, 1d });
+                var updates = ((IList)shellType.GetProperty("RecentFieldUpdates").GetValue(shell)).Cast<object>().ToArray();
+                if (outcome == null)
+                {
+                    Assert.That(updates, Is.Empty);
+                    return;
+                }
+
+                Assert.That(updates.Select(item => Read(item, "Title")), Is.EqualTo(new[] { outcome, dodged, blocked, hit }));
+                Assert.That(Read(updates[0], "Message"), Is.EqualTo(outcomeMessage));
+                Assert.That(Read(updates[0], "IsPlayerLoss"), Is.EqualTo(player == "rabbit"));
+                Assert.That(updates[0].GetType().GetProperty("Target", instance).GetValue(updates[0]).ToString(), Is.EqualTo("Carcass"));
+                Assert.That(updates[1].GetType().GetProperty("EntityId", instance).GetValue(updates[1]),
+                    Is.EqualTo(player == "rabbit" ? rabbit.EntityId : fox.EntityId));
+
+                object Read(object item, string property) => item.GetType().GetProperty(property).GetValue(item);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(owner);
+            }
         }
 
         [Test]
@@ -108,9 +211,9 @@ namespace SaltyGame.PlayModeTests
                 births.Add((SpeciesBirthEvent)birthConstructor.Invoke(new object[]
                     { rabbit, 5L, 0, 0, 0, 1, 6L, 1, 0, 3 }));
                 deaths.Add((SpeciesDeathEvent)deathConstructor.Invoke(new object[]
-                    { rabbit, 7L, 2, 0, 0, 2, SpeciesDeathCause.Combat, true }));
+                    { rabbit, 7L, 2, 0, 0, 2, SpeciesDeathCause.Combat, true, default(SpeciesCell) }));
                 deaths.Add((SpeciesDeathEvent)deathConstructor.Invoke(new object[]
-                    { rabbit, 8L, 2, 0, 0, 3, SpeciesDeathCause.Starvation, true }));
+                    { rabbit, 8L, 2, 0, 0, 3, SpeciesDeathCause.Starvation, true, default(SpeciesCell) }));
 
                 var present = viewModelType.GetMethod(
                     "PresentRunActivity", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -159,6 +262,17 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(present.Invoke(viewModel, new object[] { run, 4, false }), Is.True);
                 Assert.That(viewModelType.GetProperty("EventReactionMessageText")?.GetValue(viewModel),
                     Is.EqualTo("Recent births: 1 Rabbit and 0 Fox."));
+
+                var deer = new SpeciesId("deer");
+                births.Add((SpeciesBirthEvent)birthConstructor.Invoke(new object[]
+                    { deer, 11L, 0, 0, 0, 1, 12L, 1, 0, 6 }));
+                deaths.Add((SpeciesDeathEvent)deathConstructor.Invoke(new object[]
+                    { fox, 13L, 2, 0, 0, 6, SpeciesDeathCause.Combat, true, default(SpeciesCell) }));
+                typeof(SimulationRunState).GetProperty("Tick")?.GetSetMethod(true)?.Invoke(run, new object[] { 6 });
+                present.Invoke(viewModel, new object[] { run, 5, false });
+                var recent = (IList)viewModelType.GetProperty("RecentFieldUpdates").GetValue(viewModel);
+                Assert.That(recent.Cast<object>().Select(item => item.GetType().GetProperty("Title").GetValue(item)),
+                    Is.EqualTo(new[] { "New rabbit", "New rabbit", "New rabbit" }));
 
                 var boardType = AppDomain.CurrentDomain.GetAssemblies()
                     .Select(assembly => assembly.GetType("SaltyGame.VM_SimulationBoard"))
@@ -1064,13 +1178,15 @@ namespace SaltyGame.PlayModeTests
             var boardField = host.GetType().GetField("simulationBoard", BindingFlags.Instance | BindingFlags.NonPublic);
             var board = boardField?.GetValue(host);
             Assert.That(board, Is.Not.Null);
+            Assert.That(viewModelType.GetProperty("BoardZoom")?.GetValue(viewModel), Is.EqualTo(1.5f));
+            Assert.That(board.GetType().GetProperty("Zoom")?.GetValue(board), Is.EqualTo(1.5f));
 
             var zoomInCommand = viewModelType.GetProperty("ZoomInCommand")?.GetValue(viewModel);
             zoomInCommand?.GetType().GetMethod("Execute")?.Invoke(zoomInCommand, new object[] { null });
             yield return null;
 
-            Assert.That(viewModelType.GetProperty("BoardZoom")?.GetValue(viewModel), Is.EqualTo(1.25f));
-            Assert.That(board.GetType().GetProperty("Zoom")?.GetValue(board), Is.EqualTo(1.25f));
+            Assert.That(viewModelType.GetProperty("BoardZoom")?.GetValue(viewModel), Is.EqualTo(1.75f));
+            Assert.That(board.GetType().GetProperty("Zoom")?.GetValue(board), Is.EqualTo(1.75f));
 
             var resetZoomCommand = viewModelType.GetProperty("ResetZoomCommand")?.GetValue(viewModel);
             resetZoomCommand?.GetType().GetMethod("Execute")?.Invoke(resetZoomCommand, new object[] { null });
@@ -1311,7 +1427,7 @@ namespace SaltyGame.PlayModeTests
             var previousActive = RenderTexture.active;
             var parent = (Noesis.FrameworkElement)board.Parent;
             var previousTransform = parent.RenderTransform;
-            var previousSprites = new[] { "animalSprites", "grassTerrainTiles", "desertTerrainTiles" }
+            var previousSprites = new[] { "animalSprites", "grassTerrainTiles", "desertTerrainTiles", "waterTerrainTiles" }
                 .Select(name => boardType.GetField(name, flags).GetValue(board)).ToArray();
             var previousFlourishes = boardType.GetField("forestEdgeFlourishes", flags).GetValue(board);
             try
@@ -1320,7 +1436,7 @@ namespace SaltyGame.PlayModeTests
                 texture.Apply();
                 var tile = new Noesis.CroppedBitmap(new Noesis.TextureSource(texture), new Noesis.Int32Rect(0, 0, 64, 64));
                 var tiles = Enumerable.Repeat(tile, 256).ToArray();
-                boardType.GetMethod("SetSpriteVisuals").Invoke(board, new object[] { null, tiles, null });
+                boardType.GetMethod("SetSpriteVisuals").Invoke(board, new object[] { null, tiles, null, null });
                 boardType.GetMethod("SetForestEdgeFlourishes").Invoke(board, new object[] { null });
                 foreach (var zoom in new[] { 0.75f, 1.13704991f, 2f, 4f })
                 {

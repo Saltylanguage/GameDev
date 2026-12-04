@@ -403,6 +403,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d2e3f4a5b6c74899a0b1c2d3e4f56789, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SaltyGame.VM_SimulationBoard
+  creatureNames: {fileID: 11400000, guid: 54e4c26ae34b42c7a11045a25be2e52d, type: 2}
 --- !u!114 &100016
 MonoBehaviour:
   m_ObjectHideFlags: 0

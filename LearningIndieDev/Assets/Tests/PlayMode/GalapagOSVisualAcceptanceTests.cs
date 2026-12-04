@@ -22,8 +22,12 @@ namespace SaltyGame.PlayModeTests
         const string LegacyDefaultSettingsKey = "SaltyGame.SpeciesSimulationPreview.DefaultSettings.v3";
 
         [UnityTest]
-        public IEnumerator FieldLedgerScrollReachesTrackingUnderRabbitLossCard()
+        public IEnumerator FieldEventsSelectAndKeepTheCorrectCreatureOrCarcass()
         {
+            var output = TryGetVisualOutputDirectory();
+            if (output != null)
+                Screen.SetResolution(GetVisualDimension("CELLSIM_VISUAL_WIDTH", 1920),
+                    GetVisualDimension("CELLSIM_VISUAL_HEIGHT", 1080), false);
             yield return SceneManager.LoadSceneAsync("CellularAutomataPrototype");
             yield return null;
             var runtime = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>();
@@ -33,50 +37,523 @@ namespace SaltyGame.PlayModeTests
             var board = camera.GetComponent("SaltyGame.VM_SimulationBoard");
             var shell = camera.GetComponent("SaltyGame.VM_SimulationShell");
             var rabbitId = new SpeciesId("rabbit");
-            var cells = preview.Run.Cells;
+            var run = preview.Run;
+            var cells = run.Cells;
             var rabbit = cells.Topology.PlayableCoordinates.First(cell => cells.GetCell(cell.x, cell.y).SpeciesId == rabbitId);
-            Assert.That(board.GetType().GetMethod("SelectCell").Invoke(board, new object[] { rabbit.x, rabbit.y }), Is.True);
-
+            var creature = cells.GetCell(rabbit.x, rabbit.y);
+            var carcass = cells.Topology.PlayableCoordinates.First(cell => !cells.GetCell(cell.x, cell.y).IsCreature);
+            var dead = new SpeciesCell(rabbitId);
             const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
-            shell.GetType().GetMethod("ClearEventReaction", instance).Invoke(shell, null);
-            Assert.That(shell.GetType().GetMethod("PresentEventReaction", instance).Invoke(shell, new object[]
+            var clear = shell.GetType().GetMethod("ClearEventReaction", instance);
+            shell.GetType().GetMethod("PresentFoxHuntReaction", instance).Invoke(shell, null);
+            var metrics = run.Metrics;
+            var metricsType = metrics.GetType();
+            var metricsTick = metricsType.GetField("currentTick", instance);
+            var recordDeath = metricsType.GetMethod("RecordDeath", instance);
+            metricsTick.SetValue(metrics, run.Tick + 1);
+            metricsType.GetMethod("RecordBirth", instance).Invoke(metrics, new object[]
             {
-                "RABBITS LOST",
-                "Recent Rabbit losses: 1 in combat, 0 starved, 0 other. Also 16 Rabbit and 0 Fox births.",
-                false,
-                3,
-            }), Is.True);
+                rabbitId, dead.EntityId, carcass.x, carcass.y, -1, -1, creature.EntityId, carcass.x, carcass.y,
+            });
+            recordDeath.Invoke(metrics, new object[]
+            {
+                dead, carcass.x, carcass.y, SpeciesDeathCause.Combat, 0, false, new SpeciesCell(new SpeciesId("fox")),
+            });
+            var next = cells.Copy();
+            next.SetCell(carcass.x, carcass.y, next.GetCell(carcass.x, carcass.y).WithMeatResource(rabbitId, 7));
+            AdvancePausedRun(run, next, preview.StepInterval);
             yield return null;
 
             var content = (Noesis.FrameworkElement)GetProperty(camera.GetComponent("NoesisView"), "Content");
             var window = content.FindName("SimulationWindow") as Noesis.HeaderedContentControl;
             var panel = window.Content as Noesis.FrameworkElement;
+            var habitat = (Noesis.StackPanel)(content.FindName("SimulationHabitatOverview") ?? panel.FindName("SimulationHabitatOverview"));
+            var feed = (Noesis.ListBox)(content.FindName("HabitatFieldUpdates") ?? panel.FindName("HabitatFieldUpdates"));
+            var coverage = (Noesis.TextBlock)(content.FindName("HabitatCoverageText") ?? panel.FindName("HabitatCoverageText"));
+            var habitatButton = (Noesis.Button)(content.FindName("ReturnToHabitatButton") ?? panel.FindName("ReturnToHabitatButton"));
+            var carcassCard = (Noesis.Border)(content.FindName("CarcassInspectionCard") ?? panel.FindName("CarcassInspectionCard"));
+            var eventDetails = (Noesis.Border)(content.FindName("SelectedFieldUpdateDetails") ?? panel.FindName("SelectedFieldUpdateDetails"));
+            Assert.That(habitat.IsVisible, Is.True);
+            var snapshot = (SimulationBoardSnapshot)GetProperty(board, "Snapshot");
+            Assert.That(coverage.Text, Does.Contain($"{snapshot.PlayableCellCount} land tiles"));
+            Assert.That(feed.Items.Count, Is.EqualTo(2), "A generic reaction must not enter the species log.");
+            var deathEvent = feed.Items.Cast<object>().Single(item => Equals(GetProperty(item, "Kind"), "Death"));
+            var birthEvent = feed.Items.Cast<object>().Single(item => Equals(GetProperty(item, "Kind"), "Birth"));
+            Assert.That(GetProperty(deathEvent, "IsPlayerLoss"), Is.True);
+            Assert.That(GetProperty(deathEvent, "TargetsRabbit"), Is.False);
+            Assert.That(GetProperty(birthEvent, "TargetsRabbit"), Is.True);
+            if (output != null)
+                yield return CaptureCamera(output, "habitat-field-updates", camera.GetComponent<Camera>());
+
+            var ui = Noesis.View.Find(content);
+            PressKey(ui, Noesis.Key.Tab);
+            yield return null;
+            Assert.That(habitat.IsVisible, Is.False);
+            Assert.That(GetProperty(shell, "SelectedFieldUpdate"), Is.SameAs(deathEvent));
+            Assert.That(feed.SelectedItem, Is.SameAs(deathEvent));
+            Assert.That(GetProperty(board, "IsTrackingCreature"), Is.False);
+            Assert.That(GetProperty(board, "InspectionText"), Does.Contain("CARCASS").And.Contain("Food 7"));
+            Assert.That(carcassCard.IsVisible, Is.True);
+            var deathRow = (Noesis.ListBoxItem)feed.ItemContainerGenerator.ContainerFromItem(deathEvent);
+            deathRow.ApplyTemplate();
+            var selectedSurface = (Noesis.Border)deathRow.Template.FindName("FieldUpdateSurface", deathRow);
+            var arrow = (Noesis.Path)deathRow.Template.FindName("FieldUpdateArrow", deathRow);
+            Assert.That(deathRow.IsSelected, Is.True);
+            Assert.That(selectedSurface.Background, Is.SameAs(content.FindResource("Chrono_Lime")));
+            Assert.That(arrow.IsVisible, Is.True);
+            Assert.That(arrow.Fill, Is.SameAs(content.FindResource("Simulation.FieldSelectionAccent")));
+            Assert.That(selectedSurface.BorderBrush, Is.SameAs(arrow.Fill));
+            const string reducedMotionKey = "GalapagOS.ReducedMotion";
+            var hadMotionPreference = PlayerPrefs.HasKey(reducedMotionKey);
+            var motionPreference = PlayerPrefs.GetInt(reducedMotionKey);
+            try
+            {
+                PlayerPrefs.SetInt(reducedMotionKey, 0);
+                var initialY = arrow.Margin.Top;
+                var deadline = Time.realtimeSinceStartup + 1f;
+                while (Mathf.Approximately(arrow.Margin.Top, initialY) && Time.realtimeSinceStartup < deadline)
+                    yield return null;
+                Assert.That(arrow.Margin.Top, Is.Not.EqualTo(initialY), "The selected pixel arrow should bob.");
+
+                PlayerPrefs.SetInt(reducedMotionKey, 1);
+                yield return null;
+                Assert.That(arrow.IsVisible, Is.True);
+                Assert.That(arrow.Margin.Top, Is.Zero, "Reduced motion should stop the pulse and leave the marker visible.");
+            }
+            finally
+            {
+                if (hadMotionPreference) PlayerPrefs.SetInt(reducedMotionKey, motionPreference);
+                else PlayerPrefs.DeleteKey(reducedMotionKey);
+            }
+            if (output != null)
+                yield return CaptureCamera(output, "selected-death-and-carcass", camera.GetComponent<Camera>());
+
+            PressKey(ui, Noesis.Key.Tab);
+            yield return null;
+            Assert.That(GetProperty(shell, "SelectedFieldUpdate"), Is.SameAs(birthEvent));
+            Assert.That(GetProperty(board, "SelectedX"), Is.EqualTo(rabbit.x));
+            Assert.That(GetProperty(board, "SelectedY"), Is.EqualTo(rabbit.y));
+            Assert.That(GetProperty(board, "IsTrackingCreature"), Is.True);
             var ledger = (content.FindName("FieldLedgerScroll") ?? panel.FindName("FieldLedgerScroll")) as Noesis.ScrollViewer;
             var tracking = (content.FindName("TrackCreatureButton") ?? panel.FindName("TrackCreatureButton")) as Noesis.Button;
             var zoom = (content.FindName("BoardZoomControls") ?? panel.FindName("BoardZoomControls")) as Noesis.FrameworkElement;
             Assert.That(ledger, Is.Not.Null);
             Assert.That(tracking, Is.Not.Null);
             Assert.That(zoom, Is.Not.Null);
-            Assert.That(ledger.ScrollableHeight, Is.GreaterThan(0f));
             var viewportBottom = ledger.PointToScreen(new Noesis.Point(0, ledger.ActualHeight)).Y;
-            Assert.That(tracking.PointToScreen(new Noesis.Point(0, tracking.ActualHeight)).Y, Is.GreaterThan(viewportBottom));
-            Assert.That(viewportBottom, Is.LessThan(zoom.PointToScreen(new Noesis.Point(0, 0)).Y));
-
-            ledger.RaiseEvent(new Noesis.MouseWheelEventArgs(ledger, Noesis.UIElement.MouseWheelEvent, -120));
-            yield return null;
-            Assert.That(ledger.VerticalOffset, Is.GreaterThan(0f));
-            ledger.ScrollToVerticalOffset(ledger.ScrollableHeight);
-            yield return null;
+            Assert.That(ledger.VerticalOffset, Is.Zero);
             Assert.That(tracking.PointToScreen(new Noesis.Point(0, tracking.ActualHeight)).Y, Is.LessThanOrEqualTo(viewportBottom));
+            Assert.That(viewportBottom, Is.LessThan(zoom.PointToScreen(new Noesis.Point(0, 0)).Y));
             Assert.That(tracking.PointToScreen(new Noesis.Point(0, 0)).Y,
                 Is.GreaterThanOrEqualTo(ledger.PointToScreen(new Noesis.Point(0, 0)).Y));
             ExecuteCommand(tracking.Command);
+            Assert.That(GetProperty(board, "IsTrackingCreature"), Is.False);
+            ExecuteCommand(tracking.Command);
             Assert.That(GetProperty(board, "IsTrackingCreature"), Is.True);
+
+            if (output != null)
+            {
+                yield return CaptureCamera(output, "selected-birth-and-follow", camera.GetComponent<Camera>());
+            }
+
+            PressKey(ui, Noesis.Key.Tab);
+            Assert.That(GetProperty(shell, "SelectedFieldUpdate"), Is.SameAs(deathEvent), "Tab wraps to the newest entry.");
+            yield return null;
+            var changed = run.Cells.Copy();
+            changed.SetCell(carcass.x, carcass.y, new SpeciesCell(rabbitId));
+            AdvancePausedRun(run, changed, preview.StepInterval);
+            yield return null;
+            Assert.That(feed.SelectedItem, Is.SameAs(deathEvent));
+            Assert.That(GetProperty(board, "HasSelection"), Is.False, "A stale carcass event must not select a new occupant.");
+            Assert.That(carcassCard.IsVisible, Is.False);
+            metricsTick.SetValue(metrics, run.Tick + 1);
+            recordDeath.Invoke(metrics, new object[]
+            {
+                new SpeciesCell(rabbitId), carcass.x, carcass.y, SpeciesDeathCause.Starvation, 0, false, default(SpeciesCell),
+            });
+            AdvancePausedRun(run, run.Cells.Copy(), preview.StepInterval);
+            yield return null;
+            Assert.That(feed.SelectedItem, Is.SameAs(deathEvent), "New entries must preserve the current event selection.");
+            feed.SelectedIndex = 0;
+            yield return null;
+            Assert.That(GetProperty(feed.SelectedItem, "Message"), Does.Contain("died of starvation"));
+            Assert.That(eventDetails.IsVisible, Is.True);
+            Assert.That(GetProperty(board, "HasSelection"), Is.False, "An informational event should open its details without tracking an unrelated animal.");
+            ExecuteCommand(habitatButton.Command);
+            clear.Invoke(shell, null);
+            yield return null;
+            Assert.That(habitat.IsVisible, Is.True);
+            Assert.That(GetProperty(board, "HasSelection"), Is.False);
+            Assert.That(feed.SelectedItem, Is.Null);
+            Assert.That(feed.Items.Count, Is.EqualTo(3), "Expiring a notification leaves the recent field updates in place.");
+            shell.GetType().GetMethod("ResetRunActivity", instance).Invoke(shell, null);
+            yield return null;
+            Assert.That(feed.Items.Count, Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator SimulationWindowMaximizesAndRestoresWithoutResettingTheRun()
+        {
+            var output = TryGetVisualOutputDirectory();
+            if (output != null)
+                Screen.SetResolution(GetVisualDimension("CELLSIM_VISUAL_WIDTH", 1920),
+                    GetVisualDimension("CELLSIM_VISUAL_HEIGHT", 1080), false);
+            yield return SceneManager.LoadSceneAsync("CellularAutomataPrototype");
+            yield return null;
+            var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
+            preview.PauseSimulation();
+            var run = preview.Run;
+            var tick = run.Tick;
+            var camera = GameObject.Find("Prototype Camera");
+            var shell = camera.GetComponent("SaltyGame.VM_SimulationShell");
+            var content = (Noesis.FrameworkElement)GetProperty(camera.GetComponent("NoesisView"), "Content");
+            var window = (Noesis.HeaderedContentControl)content.FindName("SimulationWindow");
+            var panel = (Noesis.FrameworkElement)window.Content;
+            var board = (Noesis.FrameworkElement)(content.FindName("SimulationBoard") ?? panel.FindName("SimulationBoard"));
+            var topStrip = (Noesis.FrameworkElement)panel.FindName("SimulationTopStrip");
+            var ledger = (Noesis.FrameworkElement)panel.FindName("FieldLedgerPanel");
+            var controlBar = (Noesis.FrameworkElement)panel.FindName("SimulationControlBar");
+            var surface = (Noesis.FrameworkElement)content.FindName("SimulationDesignSurface");
+            window.ApplyTemplate();
+            var maximize = (Noesis.Button)window.Template.FindName("MaximizeWindowButton", window);
+            Assert.That(maximize, Is.Not.Null);
+            Assert.That(maximize.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+            Assert.That(window.Margin.Left, Is.GreaterThan(0f));
+            var boardWidth = board.ActualWidth;
+            var boardHeight = board.ActualHeight;
+            if (output != null)
+                yield return CaptureCamera(output, "simulation-window-restored", camera.GetComponent<Camera>());
+
+            ExecuteCommand(maximize.Command);
+            yield return null;
+            yield return null;
+            Assert.That(GetProperty(shell, "IsWindowMaximized"), Is.EqualTo(true));
+            Assert.That(window.Margin.Left, Is.Zero);
+            Assert.That(window.ActualWidth, Is.EqualTo(surface.ActualWidth).Within(1f));
+            Assert.That(window.ActualHeight, Is.EqualTo(surface.ActualHeight).Within(1f));
+            var windowEdge = window.PointToScreen(new Noesis.Point(window.ActualWidth, window.ActualHeight));
+            var viewportEdge = content.PointToScreen(new Noesis.Point(content.ActualWidth, content.ActualHeight));
+            var viewportOrigin = content.PointToScreen(new Noesis.Point(0, 0));
+            var boardOrigin = board.PointToScreen(new Noesis.Point(0, 0));
+            var boardEdge = board.PointToScreen(new Noesis.Point(board.ActualWidth, board.ActualHeight));
+            var ledgerOrigin = ledger.PointToScreen(new Noesis.Point(0, 0));
+            var ledgerEdge = ledger.PointToScreen(new Noesis.Point(ledger.ActualWidth, ledger.ActualHeight));
+            var controlBarOrigin = controlBar.PointToScreen(new Noesis.Point(0, 0));
+            var controlBarEdge = controlBar.PointToScreen(new Noesis.Point(controlBar.ActualWidth, controlBar.ActualHeight));
+            Assert.That(windowEdge.X, Is.EqualTo(viewportEdge.X).Within(2f));
+            Assert.That(windowEdge.Y, Is.EqualTo(viewportEdge.Y).Within(2f));
+            Assert.That(boardOrigin.X, Is.EqualTo(viewportOrigin.X).Within(2f));
+            Assert.That(boardOrigin.Y, Is.EqualTo(topStrip.PointToScreen(new Noesis.Point(0, topStrip.ActualHeight)).Y).Within(2f));
+            Assert.That(boardEdge.X, Is.EqualTo(ledgerOrigin.X).Within(2f));
+            Assert.That(ledgerEdge.X, Is.EqualTo(viewportEdge.X).Within(2f));
+            Assert.That(boardEdge.Y, Is.EqualTo(controlBarOrigin.Y).Within(2f));
+            Assert.That(ledgerEdge.Y, Is.EqualTo(controlBarOrigin.Y).Within(2f));
+            Assert.That(controlBarOrigin.X, Is.EqualTo(viewportOrigin.X).Within(2f));
+            Assert.That(controlBarEdge.X, Is.EqualTo(viewportEdge.X).Within(2f));
+            Assert.That(controlBarEdge.Y, Is.EqualTo(viewportEdge.Y).Within(2f));
+            Assert.That(board.ActualWidth, Is.GreaterThan(boardWidth));
+            Assert.That(board.ActualHeight, Is.GreaterThan(boardHeight));
+            Assert.That(preview.Run, Is.SameAs(run));
+            Assert.That(run.Tick, Is.EqualTo(tick));
+            if (output != null)
+                yield return CaptureCamera(output, "simulation-window-maximized", camera.GetComponent<Camera>());
+
+            ExecuteCommand(GetProperty(shell, "ResetZoomCommand"));
+            yield return null;
+            var overviewOrigin = board.PointToScreen(new Noesis.Point(0, 0));
+            var overviewEdge = board.PointToScreen(new Noesis.Point(board.ActualWidth, board.ActualHeight));
+            Assert.That(overviewOrigin.X, Is.EqualTo(boardOrigin.X).Within(1f));
+            Assert.That(overviewOrigin.Y, Is.EqualTo(boardOrigin.Y).Within(1f));
+            Assert.That(overviewEdge.X, Is.EqualTo(boardEdge.X).Within(1f));
+            Assert.That(overviewEdge.Y, Is.EqualTo(boardEdge.Y).Within(1f));
+            Assert.That(ledger.PointToScreen(new Noesis.Point(0, 0)), Is.EqualTo(ledgerOrigin));
+            Assert.That(controlBar.PointToScreen(new Noesis.Point(0, 0)), Is.EqualTo(controlBarOrigin));
+            if (output != null)
+                yield return CaptureCamera(output, "simulation-window-maximized-overview", camera.GetComponent<Camera>());
+
+            ExecuteCommand(maximize.Command);
+            yield return null;
+            Assert.That(window.Margin.Left, Is.GreaterThan(0f));
+            Assert.That(board.ActualWidth, Is.EqualTo(boardWidth).Within(1f));
+            Assert.That(board.ActualHeight, Is.EqualTo(boardHeight).Within(1f));
+        }
+
+        [UnityTest]
+        public IEnumerator CreatureTimingAndProgressAppearInTheRabbitInspector()
+        {
+            var output = TryGetVisualOutputDirectory();
+            if (output != null)
+                Screen.SetResolution(GetVisualDimension("CELLSIM_VISUAL_WIDTH", 1920),
+                    GetVisualDimension("CELLSIM_VISUAL_HEIGHT", 1080), false);
+            yield return SceneManager.LoadSceneAsync("CellularAutomataPrototype");
+            yield return null;
+            var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
+            preview.StopSimulation();
+            Assert.That(preview.TryApplyContinuousPhases(true, "100", out var error), Is.True, error);
+            preview.StartSimulation();
+            preview.PauseSimulation();
+            var camera = GameObject.Find("Prototype Camera");
+            var board = camera.GetComponent("SaltyGame.VM_SimulationBoard");
+            var rabbit = new SpeciesId("rabbit");
+            var run = preview.Run;
+            var position = run.Cells.Topology.PlayableCoordinates.First(cell => run.Cells.GetCell(cell.x, cell.y).SpeciesId == rabbit);
+            var creature = run.Cells.GetCell(position.x, position.y);
+            Assert.That(run.TryGetCreatureExperience(rabbit, creature.EntityId, out _), Is.True);
+            foreach (var cell in run.Cells.Topology.PlayableCoordinates)
+            {
+                var other = run.Cells.GetCell(cell.x, cell.y);
+                if (other.IsCreature && other.EntityId != creature.EntityId)
+                    run.Cells.SetCell(cell.x, cell.y, other.WithoutEntity());
+            }
+            var mateId = new SpeciesCell(rabbit).EntityId;
+            var withGestation = typeof(SpeciesCell).GetMethod("WithGestation", BindingFlags.Instance | BindingFlags.NonPublic);
+            var gestationType = withGestation.GetParameters()[0].ParameterType;
+            var incubation = gestationType.GetConstructors().Single().Invoke(new object[] { 13, 1, mateId, 0, 24 });
+            var fed = creature.WithEntity(rabbit, creature.Health, creature.Energy, creature.Age,
+                foodEaten: 1, foodReserve: creature.FoodReserve, isAlpha: creature.IsAlpha);
+            run.Cells.SetCell(position.x, position.y, (SpeciesCell)withGestation.Invoke(fed, new[] { incubation }));
+            var progress = typeof(SimulationRunState).GetProperty("CreatureProgression",
+                BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run);
+            progress.GetType().GetMethod("ObservePairing").Invoke(progress, new object[] { creature.EntityId, mateId });
+            Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True);
+            yield return null;
+
+            // Seed established relationships for the binding check. Simulation tests exercise how bonds are earned.
+            var neighborId = new SpeciesCell(rabbit).EntityId;
+            var parentId = new SpeciesCell(rabbit).EntityId;
+            var lineage = typeof(SimulationRunState).GetMethod("GetPlayedSpeciesLineage",
+                BindingFlags.Instance | BindingFlags.NonPublic).Invoke(run, null);
+            lineage.GetType().GetMethod("RecordPairing").Invoke(lineage, new object[] { creature.EntityId, mateId });
+            lineage.GetType().GetMethod("RecordShelterDenied").Invoke(lineage, new object[] { creature.EntityId, neighborId });
+            lineage.GetType().GetMethod("RecordBirth").Invoke(lineage, new object[] { creature.EntityId, parentId, 0L });
+
+            position = run.Cells.Topology.PlayableCoordinates.Single(cell => run.Cells.GetCell(cell.x, cell.y).EntityId == creature.EntityId);
+            Assert.That(board.GetType().GetMethod("SelectCell").Invoke(board, new object[] { position.x, position.y }), Is.True);
+            yield return null;
+
+            var content = (Noesis.FrameworkElement)GetProperty(camera.GetComponent("NoesisView"), "Content");
+            var panel = (Noesis.FrameworkElement)((Noesis.HeaderedContentControl)content.FindName("SimulationWindow")).Content;
+            var names = GetCreatureNameLibrary(board);
+            var label = (Noesis.TextBlock)(content.FindName("CreatureExperienceText") ?? panel.FindName("CreatureExperienceText"));
+            var bar = (Noesis.ProgressBar)(content.FindName("CreatureExperienceProgress") ?? panel.FindName("CreatureExperienceProgress"));
+            var history = (Noesis.TextBlock)(content.FindName("CreatureExperienceHistory") ?? panel.FindName("CreatureExperienceHistory"));
+            var relationships = (Noesis.TextBlock)(content.FindName("CreatureRelationshipsText") ?? panel.FindName("CreatureRelationshipsText"));
+            var bonds = (Noesis.Expander)(content.FindName("CreatureBondsDisclosure") ?? panel.FindName("CreatureBondsDisclosure"));
+            bonds.ApplyTemplate();
+            var bondDetails = (Noesis.ContentPresenter)bonds.Template.FindName("Details", bonds);
+            Assert.That(bondDetails.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed));
+            var timing = (Noesis.TextBlock)(content.FindName("CreatureTimingText") ?? panel.FindName("CreatureTimingText"));
+            var timingBar = (Noesis.ProgressBar)(content.FindName("CreatureTimingProgress") ?? panel.FindName("CreatureTimingProgress"));
+            Assert.That(label.Text, Does.Contain("LEVEL 1").And.Contain("2/5 XP"));
+            Assert.That(bar.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed));
+            Assert.That(history.Text, Does.Contain("First forage").And.Contain("+2 XP"));
+            Assert.That(relationships.Text, Does.Contain($"Mate {names.GetName(rabbit, mateId)} · Liked")
+                .And.Contain("Paired successfully"));
+            Assert.That(relationships.Text, Does.Contain($"Acquaintance {names.GetName(rabbit, neighborId)} · Disliked")
+                .And.Contain("Couldn't use their private burrow")
+                .And.Contain($"Parent {names.GetName(rabbit, parentId)} · Neutral"));
+            Assert.That(timing.Text, Is.EqualTo("Litter due in 12 ticks"));
+            Assert.That(timingBar.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+            Assert.That(timingBar.Value, Is.EqualTo(0.5).Within(0.001));
+            Assert.That(run.GetCreatureBoardCues(creature.EntityId), Is.EqualTo(CreatureBoardCue.Pairing));
+            if (output != null)
+            {
+                label.BringIntoView();
+                yield return null;
+                yield return CaptureCamera(output, "rabbit-event-timing-inspector", camera.GetComponent<Camera>());
+            }
+            bonds.IsExpanded = true;
+            yield return null;
+            Assert.That(bondDetails.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+            if (output != null)
+                yield return CaptureCamera(output, "rabbit-creature-card-bonds", camera.GetComponent<Camera>());
+            Assert.That(timing.Text, Is.EqualTo("Litter due in 12 ticks"), "The paused board keeps the same timer.");
+            Assert.That(GetProperty(board, "IsTrackingCreature"), Is.True);
+            for (var tick = 0; tick < 4; tick++) Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True);
+            yield return null;
+            Assert.That(timing.Text, Is.EqualTo("Litter due in 8 ticks"));
+            Assert.That(timingBar.Value, Is.EqualTo(2d / 3d).Within(0.001));
+
+            progress.GetType().GetMethod("RecordLitter").Invoke(progress, new object[] { creature, mateId });
+            for (var tick = 0; tick < 3; tick++) Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True);
+            yield return null;
+            Assert.That(label.Text, Does.Contain("LEVEL 2").And.Contain("6/12 XP"));
+            Assert.That(bar.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+            Assert.That(bar.Value, Is.EqualTo(0.5).Within(0.001));
+            Assert.That(timing.Text, Is.EqualTo("Litter due in 5 ticks"));
+            Assert.That(timingBar.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+
+            position = run.Cells.Topology.PlayableCoordinates.Single(cell =>
+                run.Cells.GetCell(cell.x, cell.y).EntityId == creature.EntityId);
+            var current = run.Cells.GetCell(position.x, position.y);
+            var injured = current.WithEntity(rabbit, 1, current.Energy, current.Age, current.FoodEaten, current.FoodReserve);
+            var shortLitter = gestationType.GetConstructors().Single().Invoke(new object[] { 3, 1, mateId, 0, 5 });
+            var next = run.Cells.Copy();
+            next.SetCell(position.x, position.y, (SpeciesCell)withGestation.Invoke(injured, new[] { shortLitter }));
+            AdvancePausedRun(run, next, preview.StepInterval);
+            yield return null;
+            Assert.That(timing.Text, Is.EqualTo("Litter due in 3 ticks"));
+            Assert.That(timingBar.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed));
+            Assert.That(GetProperty(board, "CreatureHealthHearts"), Is.EqualTo(new[] { true, false }));
+            if (output != null)
+                yield return CaptureCamera(output, "creature-card-short-ranges", camera.GetComponent<Camera>());
+
+            var beginTick = progress.GetType().GetMethod("BeginTick");
+            var completeMating = progress.GetType().GetMethod("TryCompleteMating");
+            var half = SimulationRunState.CreatureMatingDurationTicks / 2;
+            for (var elapsed = 0; elapsed <= half; elapsed++)
+            {
+                beginTick.Invoke(progress, new object[] { run.Tick + 1 - half + elapsed });
+                Assert.That(completeMating.Invoke(progress, new object[] { creature.EntityId, mateId }), Is.False);
+            }
+            next = run.Cells.Copy();
+            next.SetCell(position.x, position.y, (SpeciesCell)withGestation.Invoke(injured, new[] { Activator.CreateInstance(gestationType) }));
+            AdvancePausedRun(run, next, preview.StepInterval);
+            yield return null;
+            Assert.That(timing.Text, Is.EqualTo($"Mating · {half} ticks left"));
+            Assert.That(timingBar.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+            Assert.That(timingBar.Value, Is.EqualTo(0.5d).Within(0.001));
+            if (output != null)
+            {
+                timing.BringIntoView();
+                yield return null;
+                yield return CaptureCamera(output, "mating-progress-inspector", camera.GetComponent<Camera>());
+            }
+
+            progress.GetType().GetMethod("ClearBoardEvents").Invoke(progress, null);
+            var foxPosition = run.Cells.Topology.PlayableCoordinates
+                .Where(cell => !run.Cells.GetCell(cell.x, cell.y).IsCreature)
+                .OrderBy(cell => Mathf.Abs(cell.x - position.x) + Mathf.Abs(cell.y - position.y)).First();
+            var fox = new SpeciesCell(new SpeciesId("fox"), energy: 10);
+            var observeHunt = progress.GetType().GetMethod("ObserveHunt");
+            var completeTick = progress.GetType().GetMethod("CompleteTick");
+            for (var elapsed = 0; elapsed <= 6; elapsed++)
+            {
+                next = run.Cells.Copy();
+                next.SetCell(foxPosition.x, foxPosition.y, fox);
+                var nextTick = run.Tick + 1;
+                beginTick.Invoke(progress, new object[] { nextTick });
+                observeHunt.Invoke(progress, new object[] { fox.EntityId, creature.EntityId });
+                completeTick.Invoke(progress, new object[] { run.Cells, next, preview.ActiveSpeciesRules, nextTick });
+                AdvancePausedRun(run, next, preview.StepInterval);
+                yield return null;
+                if (elapsed == 0)
+                {
+                    Assert.That(board.GetType().GetMethod("SelectCell").Invoke(board, new object[] { foxPosition.x, foxPosition.y }), Is.True);
+                    yield return null;
+                }
+                if (elapsed % 3 != 0) continue;
+                var (title, icon, fileName) = elapsed switch
+                {
+                    0 => ("Sniffing around", "Searching", "fox-sniffing"),
+                    3 => ("Spotted prey!", "Alert", "fox-spotted-prey"),
+                    _ => ("Preparing to strike", "Hunting", "fox-pursuit"),
+                };
+                Assert.That(timing.Text, Does.StartWith(title));
+                Assert.That(GetProperty(board, "CreatureActivity"), Is.EqualTo("Fox"));
+                Assert.That(GetProperty(board, "CreatureTimingIcon"), Is.EqualTo(icon));
+                Assert.That(timingBar.Value, Is.EqualTo((double)elapsed / CreatureHuntTiming.AttackPreparationTicks).Within(0.001));
+                if (output != null)
+                {
+                    timing.BringIntoView();
+                    yield return null;
+                    yield return CaptureCamera(output, fileName, camera.GetComponent<Camera>());
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SimulationFeedbackIconsRenderAndExpireOnSimulationTicks()
+        {
+            yield return SceneManager.LoadSceneAsync("CellularAutomataPrototype");
+            yield return null;
+            var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
+            preview.StopSimulation();
+            preview.StartSimulation();
+            preview.PauseSimulation();
+            var run = preview.Run;
+            var camera = GameObject.Find("Prototype Camera");
+            var boardModel = camera.GetComponent("SaltyGame.VM_SimulationBoard");
+            var content = (Noesis.FrameworkElement)GetProperty(camera.GetComponent("NoesisView"), "Content");
+            var panel = (Noesis.FrameworkElement)((Noesis.HeaderedContentControl)content.FindName("SimulationWindow")).Content;
+            var board = (Noesis.FrameworkElement)(content.FindName("SimulationBoard") ?? panel.FindName("SimulationBoard"));
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+            var positions = new List<Vector2Int>();
+            var center = new Vector2Int(run.Cells.Width / 2, run.Cells.Height / 2);
+            foreach (var position in run.Cells.Topology.PlayableCoordinates.OrderBy(cell => Vector2Int.Distance(cell, center)))
+            {
+                var tile = run.Cells.GetCell(position.x, position.y);
+                if (tile.IsCreature) run.Cells.SetCell(position.x, position.y, tile.WithoutEntity());
+                if (positions.Count < 10 && positions.All(other => Vector2Int.Distance(other, position) >= 4))
+                    positions.Add(position);
+            }
+            Assert.That(positions, Has.Count.EqualTo(10));
+
+            var rabbit = new SpeciesId("rabbit");
+            var fox = new SpeciesId("fox");
+            var parent = new SpeciesCell(rabbit, energy: 20).WithBehaviorState(SpeciesBehaviorState.Mating, 1);
+            var child = new SpeciesCell(rabbit, energy: 12);
+            SetAt(0, parent);
+            SetAt(1, new SpeciesCell(fox, energy: 10).WithBehaviorState(SpeciesBehaviorState.Hunting, 1));
+            SetAt(2, new SpeciesCell(rabbit, energy: 14).WithBehaviorState(SpeciesBehaviorState.Threatened, 1));
+            SetAt(3, child);
+            SetAt(9, new SpeciesCell(fox, energy: 10).WithBehaviorState(SpeciesBehaviorState.Hunting, 1)
+                .WithTrackingTarget(child.EntityId, positions[3].x, positions[3].y, 5));
+
+            var metrics = run.Metrics;
+            var metricsType = typeof(SpeciesSimulationMetrics);
+            metricsType.GetMethod("BeginTick", privateInstance).Invoke(metrics, new object[] { run.Tick + 1 });
+            metricsType.GetMethod("RecordBirth", privateInstance).Invoke(metrics, new object[]
+            {
+                rabbit, parent.EntityId, positions[0].x, positions[0].y, -1, -1,
+                child.EntityId, positions[3].x, positions[3].y,
+            });
+            metricsType.GetMethod("RecordDeath", privateInstance).Invoke(metrics, new object[]
+            {
+                new SpeciesCell(rabbit), positions[4].x, positions[4].y, SpeciesDeathCause.Combat, 0, false, default(SpeciesCell),
+            });
+            var record = metricsType.GetMethod("RecordActionCue", privateInstance);
+            record.Invoke(metrics, new object[] { SimulationActionKind.Hit, positions[5].x, positions[5].y, parent, default(SpeciesCell) });
+            record.Invoke(metrics, new object[] { SimulationActionKind.StoppedAttack, positions[6].x, positions[6].y, parent, default(SpeciesCell) });
+            record.Invoke(metrics, new object[] { SimulationActionKind.Ate, positions[7].x, positions[7].y, parent, default(SpeciesCell) });
+            record.Invoke(metrics, new object[] { SimulationActionKind.ReproductiveDrive, positions[8].x, positions[8].y, parent, default(SpeciesCell) });
+            AdvanceFixture(4);
+            yield return null;
+            yield return null;
+
+            var names = new[] { "Mating", "Searching", "Alert", "Birth", "Death", "Hit", "StoppedAttack", "Ate", "ReproductiveDrive", "Hunting" };
+            Assert.That(VisibleIcons(), Is.EquivalentTo(names));
+            foreach (var name in names.Concat(new[] { "Burrowing", "Escape", "LevelUp", "QuickStride" }))
+                Assert.That(board.TryFindResource($"GalapagOS.Image.Simulation.Event.{name}"), Is.InstanceOf<Noesis.BitmapImage>(), name);
 
             var output = TryGetVisualOutputDirectory();
             if (output != null)
             {
-                yield return CaptureCamera(output, "field-ledger-scrolled-with-event", camera.GetComponent<Camera>());
+                yield return CaptureCamera(output, "simulation-feedback-icons", camera.GetComponent<Camera>());
+                var rendered = (System.Collections.IDictionary)board.GetType().GetField("feedbackImages", privateInstance).GetValue(board);
+                Assert.That(rendered.Keys.Cast<object>().Select(key => key.ToString()), Is.SupersetOf(names));
+            }
+            Assert.That(VisibleIcons(), Is.EquivalentTo(names), "Pausing holds the board cues.");
+            AdvanceFixture(9);
+            yield return null;
+            yield return null;
+            Assert.That(VisibleIcons(), Is.EquivalentTo(new[] { "Mating", "Searching", "Alert", "Hunting" }));
+
+            void AdvanceFixture(int ticks)
+            {
+                run.Resume();
+                for (var i = 0; i < ticks; i++) run.Advance(run.Cells.Copy(), 0.2f);
+                run.Pause();
+            }
+
+            void SetAt(int index, SpeciesCell creature) =>
+                run.Cells.SetCell(positions[index].x, positions[index].y, creature);
+
+            IEnumerable<string> VisibleIcons()
+            {
+                var list = (System.Collections.IEnumerable)boardModel.GetType().GetProperty("EventIcons", privateInstance).GetValue(boardModel);
+                return list.Cast<object>().Select(item => GetProperty(item, "Icon").ToString()).ToArray();
             }
         }
 
@@ -170,10 +647,11 @@ namespace SaltyGame.PlayModeTests
             Assert.That(select.Invoke(board, new object[] { arrivalX, row }), Is.True);
             Assert.That(button.Command.CanExecute(null), Is.False);
             Assert.That(select.Invoke(board, new object[] { sourceX, row }), Is.True);
-            ExecuteCommand(button.Command);
             yield return null;
-            Assert.That(button.Content, Is.EqualTo("STOP TRACKING"));
-            Assert.That(GetProperty(board, "InspectionText"), Does.Contain($"TRACKING RABBIT #{creature.EntityId}"));
+            Assert.That(button.Content, Is.EqualTo("Following"));
+            var name = GetCreatureNameLibrary(board).GetName(rabbit, creature.EntityId);
+            Assert.That(name, Is.Not.Null.And.Not.Empty);
+            Assert.That(GetProperty(board, "CreatureTitle"), Is.EqualTo(name));
             if (output != null)
             {
                 yield return CaptureCamera(output, "creature-tracking-before-wrap", camera);
@@ -194,7 +672,8 @@ namespace SaltyGame.PlayModeTests
             Assert.That(GetProperty(board, "IsTrackingCreature"), Is.True);
             Assert.That(GetProperty(board, "SelectedX"), Is.EqualTo(arrivalX));
             Assert.That(GetProperty(board, "SelectedY"), Is.EqualTo(row));
-            Assert.That(GetProperty(board, "InspectionText"), Does.Contain($"TRACKING RABBIT #{creature.EntityId}"));
+            Assert.That(GetProperty(board, "CreatureTitle"), Is.EqualTo(name));
+            Assert.That(GetProperty(board, "CreatureIdentity"), Is.EqualTo($"Rabbit #{creature.EntityId}"));
             if (output != null)
             {
                 yield return CaptureCamera(output, "creature-tracking-after-wrap", camera);
@@ -220,6 +699,101 @@ namespace SaltyGame.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator SimulationHotkeysUseCurrentRunAndOptions()
+        {
+            var output = TryGetVisualOutputDirectory();
+            if (output != null)
+                Screen.SetResolution(GetVisualDimension("CELLSIM_VISUAL_WIDTH", 1920),
+                    GetVisualDimension("CELLSIM_VISUAL_HEIGHT", 1080), false);
+            yield return SceneManager.LoadSceneAsync("CellularAutomataPrototype");
+            yield return null;
+
+            var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
+            var camera = GameObject.Find("Prototype Camera");
+            var shell = camera.GetComponent("SaltyGame.VM_SimulationShell");
+            var content = (Noesis.FrameworkElement)GetProperty(camera.GetComponent("NoesisView"), "Content");
+            var ui = Noesis.View.Find(content);
+            var menu = (Noesis.Grid)content.FindName("SimulationOptions");
+            var close = (Noesis.Button)content.FindName("CloseSimulationOptions");
+            Assert.That(preview.State.ToString(), Is.EqualTo("Running"));
+
+            ui.KeyDown(Noesis.Key.Space);
+            Assert.That(preview.State.ToString(), Is.EqualTo("Paused"));
+            ui.KeyDown(Noesis.Key.Space);
+            Assert.That(preview.State.ToString(), Is.EqualTo("Paused"), "A held key must not toggle playback again.");
+            ui.KeyUp(Noesis.Key.Space);
+
+            foreach (var (key, speed, indicator) in new[]
+            {
+                (Noesis.Key.D4, 4f, "IsQuadSpeed"), (Noesis.Key.D3, 3f, "IsTripleSpeed"),
+                (Noesis.Key.NumPad2, 2f, "IsDoubleSpeed"), (Noesis.Key.D1, 1f, "IsNormalSpeed"),
+            })
+            {
+                PressKey(ui, key);
+                Assert.That(preview.PlaybackSpeed, Is.EqualTo(speed));
+                Assert.That(GetProperty(shell, indicator), Is.True);
+                Assert.That(preview.State.ToString(), Is.EqualTo("Paused"));
+            }
+
+            PressKey(ui, Noesis.Key.Escape);
+            Assert.That(menu.IsVisible, Is.True);
+            yield return null;
+            Assert.That(close.IsKeyboardFocused, Is.True);
+            PressKey(ui, Noesis.Key.D4);
+            Assert.That(preview.PlaybackSpeed, Is.EqualTo(1f));
+            PressKey(ui, Noesis.Key.Tab);
+            Assert.That(menu.IsKeyboardFocusWithin, Is.True);
+            Assert.That(close.IsKeyboardFocused, Is.False);
+
+            const string muteKey = "GalapagOS.Muted";
+            var hadMutePreference = PlayerPrefs.HasKey(muteKey);
+            var oldMute = PlayerPrefs.GetInt(muteKey);
+            var oldVolume = AudioListener.volume;
+            try
+            {
+                PressKey(ui, Noesis.Key.Space);
+                Assert.That(PlayerPrefs.GetInt(muteKey), Is.EqualTo(1 - oldMute));
+                Assert.That(AudioListener.volume, Is.EqualTo(oldMute == 0 ? 0f : PlayerPrefs.GetFloat("GalapagOS.MasterVolume", 0.8f)));
+            }
+            finally
+            {
+                if (hadMutePreference) PlayerPrefs.SetInt(muteKey, oldMute);
+                else PlayerPrefs.DeleteKey(muteKey);
+                PlayerPrefs.Save();
+                AudioListener.volume = oldVolume;
+            }
+
+            PressKey(ui, Noesis.Key.Escape);
+            Assert.That(menu.IsVisible, Is.False);
+            Assert.That(preview.State.ToString(), Is.EqualTo("Paused"));
+
+            PressKey(ui, Noesis.Key.Space);
+            Assert.That(preview.State.ToString(), Is.EqualTo("Running"));
+            PressKey(ui, Noesis.Key.Escape);
+            Assert.That(menu.IsVisible, Is.True);
+            Assert.That(preview.State.ToString(), Is.EqualTo("Paused"));
+            yield return null;
+            if (output != null)
+                yield return CaptureCamera(output, "simulation-options", camera.GetComponent<Camera>());
+
+            PressKey(ui, Noesis.Key.Space);
+            Assert.That(menu.IsVisible, Is.False);
+            Assert.That(preview.State.ToString(), Is.EqualTo("Running"));
+
+            ExecuteCommand(GetProperty(shell, "EndCommand"));
+            Assert.That(preview.State.ToString(), Is.EqualTo("Paused"));
+            PressKey(ui, Noesis.Key.Space);
+            Assert.That(preview.State.ToString(), Is.EqualTo("Paused"), "Space must not resume through confirmation.");
+            ExecuteCommand(GetProperty(shell, "CancelEndConfirmationCommand"));
+        }
+
+        static void PressKey(Noesis.View view, Noesis.Key key)
+        {
+            view.KeyDown(key);
+            view.KeyUp(key);
+        }
+
+        [UnityTest]
         public IEnumerator LiveBoardInspectionAndSpeedControlsUseCurrentRun()
         {
             yield return SceneManager.LoadSceneAsync("CellularAutomataPrototype");
@@ -230,6 +804,14 @@ namespace SaltyGame.PlayModeTests
             var preview = runtime.SpeciesPreview;
             var board = camera.GetComponent("SaltyGame.VM_SimulationBoard");
             Assert.That(board, Is.Not.Null);
+            var names = GetCreatureNameLibrary(board);
+            foreach (var species in new[] { "rabbit", "fox", "deer", "owl", "wolf" }.Select(id => new SpeciesId(id)))
+            {
+                var assigned = Enumerable.Range(1, 32).Select(id => names.GetName(species, id)).ToArray();
+                Assert.That(assigned.All(name => !string.IsNullOrWhiteSpace(name)), Is.True, species.Value);
+                Assert.That(assigned.Distinct().Count(), Is.GreaterThan(10), species.Value);
+            }
+            Assert.That(names.GetName(new SpeciesId("unknown"), 47), Is.Null);
             preview.StopSimulation();
             preview.StartSimulation();
             preview.PauseSimulation();
@@ -237,33 +819,62 @@ namespace SaltyGame.PlayModeTests
 
             var snapshot = (SimulationBoardSnapshot)board.GetType().GetProperty("Snapshot").GetValue(board);
             Assert.That(snapshot, Is.Not.Null);
-            var rabbit = new SpeciesId("rabbit");
-            var found = false;
-            for (var y = 0; y < snapshot.Height && !found; y++)
-            for (var x = 0; x < snapshot.Width && !found; x++)
-            {
-                var cell = snapshot.GetCell(x, y);
-                if (!cell.IsCreature || cell.SpeciesId != rabbit) continue;
-                Assert.That(board.GetType().GetMethod("SelectCell").Invoke(board, new object[] { x, y }), Is.True);
-                var inspection = (string)board.GetType().GetProperty("InspectionText").GetValue(board);
-                Assert.That(inspection, Does.Contain("RABBIT").And.Contain("Health"));
-                found = true;
-            }
-            Assert.That(found, Is.True);
-            yield return null;
             var content = (Noesis.FrameworkElement)GetProperty(camera.GetComponent("NoesisView"), "Content");
-            var inspectionText = content.FindName("CellInspectionText") as Noesis.TextBlock;
-            if (inspectionText == null)
-            {
-                var window = content.FindName("SimulationWindow") as Noesis.HeaderedContentControl;
-                inspectionText = (window?.Content as Noesis.FrameworkElement)?.FindName("CellInspectionText")
-                    as Noesis.TextBlock;
-            }
-            Assert.That(inspectionText, Is.Not.Null);
-            Assert.That(inspectionText.Text, Does.Contain("RABBIT"));
+            var window = (Noesis.HeaderedContentControl)content.FindName("SimulationWindow");
+            var panel = (Noesis.FrameworkElement)window.Content;
+            var card = (Noesis.Border)(content.FindName("CreatureCard") ?? panel.FindName("CreatureCard"));
+            var inspectionText = (Noesis.TextBlock)(content.FindName("CellInspectionText") ?? panel.FindName("CellInspectionText"));
+            Assert.That(card, Is.Not.Null);
+            Assert.That(card.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed));
+
+            var selectCell = board.GetType().GetMethod("SelectCell");
+            var terrain = preview.Run.Cells.Topology.PlayableCoordinates.First(position =>
+                !snapshot.GetCell(position.x, position.y).IsCreature);
+            Assert.That(selectCell.Invoke(board, new object[] { terrain.x, terrain.y }), Is.True);
+            yield return null;
+            Assert.That(card.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed));
+            Assert.That(inspectionText.Text, Does.StartWith("CELL"));
+
+            var rabbit = new SpeciesId("rabbit");
+            var rabbitPosition = preview.Run.Cells.Topology.PlayableCoordinates.First(position =>
+                snapshot.GetCell(position.x, position.y).SpeciesId == rabbit);
+            var creature = snapshot.GetCell(rabbitPosition.x, rabbitPosition.y);
+            Assert.That(selectCell.Invoke(board, new object[] { rabbitPosition.x, rabbitPosition.y }), Is.True);
+            yield return null;
+            var title = (Noesis.TextBlock)(content.FindName("CreatureTitle") ?? panel.FindName("CreatureTitle"));
+            var portrait = (Noesis.Image)(content.FindName("CreaturePortrait") ?? panel.FindName("CreaturePortrait"));
+            var health = (Noesis.ProgressBar)(content.FindName("CreatureHealthMeter") ?? panel.FindName("CreatureHealthMeter"));
+            var hearts = (Noesis.ItemsControl)(content.FindName("CreatureHealthHearts") ?? panel.FindName("CreatureHealthHearts"));
+            var energy = (Noesis.ProgressBar)(content.FindName("CreatureEnergyMeter") ?? panel.FindName("CreatureEnergyMeter"));
+            Assert.That(card.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+            Assert.That(title.Text, Is.EqualTo(names.GetName(rabbit, creature.EntityId)));
+            Assert.That(title.ToolTip, Is.EqualTo($"Rabbit #{creature.EntityId}"));
+            Assert.That(portrait.Source, Is.SameAs(content.FindResource("GalapagOS.Image.Simulation.Rabbit.64")));
+            Assert.That(health.Maximum, Is.EqualTo(preview.ActiveSpeciesRules[rabbit].MaximumHealth));
+            Assert.That(health.Value, Is.EqualTo(creature.Health));
+            Assert.That(health.IsVisible, Is.False);
+            Assert.That(hearts.Items.Count, Is.EqualTo(2));
+            Assert.That(energy.Maximum, Is.EqualTo(preview.ActiveSpeciesRules[rabbit].MaximumEnergy));
+            Assert.That(energy.Value, Is.EqualTo(creature.Energy));
+            Assert.That(energy.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+
+            var fox = new SpeciesId("fox");
+            var foxPosition = preview.Run.Cells.Topology.PlayableCoordinates.First(position =>
+                snapshot.GetCell(position.x, position.y).SpeciesId == fox);
+            Assert.That(selectCell.Invoke(board, new object[] { foxPosition.x, foxPosition.y }), Is.True);
+            yield return null;
+            var foxCell = snapshot.GetCell(foxPosition.x, foxPosition.y);
+            Assert.That(title.Text, Is.EqualTo(names.GetName(fox, foxCell.EntityId)));
+            Assert.That(title.ToolTip, Is.EqualTo($"Fox #{foxCell.EntityId}"));
+            Assert.That(portrait.Source, Is.SameAs(content.FindResource("GalapagOS.Image.Species.Fox.64")));
+            Assert.That(energy.Maximum, Is.EqualTo(preview.ActiveSpeciesRules[fox].MaximumEnergy));
+
+            Assert.That(selectCell.Invoke(board, new object[] { terrain.x, terrain.y }), Is.True);
+            yield return null;
+            Assert.That(card.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed));
 
             var shell = camera.GetComponent("SaltyGame.VM_SimulationShell");
-            Assert.That(shell.GetType().GetProperty("ObjectiveText").GetValue(shell), Does.Contain("GOAL"));
+            Assert.That(shell.GetType().GetProperty("ObjectiveText").GetValue(shell), Is.EqualTo("Keep the rabbits alive."));
             var speedCommand = shell.GetType().GetProperty("SetPlaybackSpeedCommand").GetValue(shell);
             speedCommand.GetType().GetMethod("Execute").Invoke(speedCommand, new object[] { "4" });
             Assert.That(preview.PlaybackSpeed, Is.EqualTo(4f));
@@ -272,11 +883,34 @@ namespace SaltyGame.PlayModeTests
             Assert.That(preview.PlaybackSpeed, Is.EqualTo(4f));
 
             preview.StopSimulation();
+            var rules = preview.GetSpeciesRuleEditValues(rabbit);
+            rules.StartingEnergy = "3";
+            rules.MaximumEnergy = "5";
+            Assert.That(preview.TryApplySpeciesRuleEditValues(rabbit, rules, out var error), Is.True, error);
             preview.StartSimulation();
+            preview.PauseSimulation();
             yield return null;
             Assert.That(board.GetType().GetProperty("HasSelection").GetValue(board), Is.False);
             Assert.That(board.GetType().GetProperty("InspectionText").GetValue(board),
-                Is.EqualTo("Click a cell, or Tab to the board and use arrow keys to inspect it."));
+                Is.EqualTo("Click a cell, or use Shift+Tab to focus the board and arrow keys to inspect it."));
+
+            var shortRangeCell = preview.Run.Cells.Topology.PlayableCoordinates.First(position =>
+                preview.Run.Cells.GetCell(position.x, position.y).SpeciesId == rabbit);
+            Assert.That(selectCell.Invoke(board, new object[] { shortRangeCell.x, shortRangeCell.y }), Is.True);
+            yield return null;
+            var energyCount = (Noesis.TextBlock)(content.FindName("CreatureEnergyCount") ?? panel.FindName("CreatureEnergyCount"));
+            Assert.That(energy.Maximum, Is.EqualTo(5));
+            Assert.That(energy.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed));
+            Assert.That(energyCount.Text, Is.EqualTo($"{preview.Run.Cells.GetCell(shortRangeCell.x, shortRangeCell.y).Energy}/5"));
+            Assert.That(Noesis.DockPanel.GetDock(energyCount), Is.EqualTo(Noesis.Dock.Left));
+        }
+
+        internal static CreatureNameLibraryAsset GetCreatureNameLibrary(Component board)
+        {
+            var field = board.GetType().GetField("creatureNames", BindingFlags.Instance | BindingFlags.NonPublic);
+            var library = (CreatureNameLibraryAsset)field.GetValue(board);
+            Assert.That(library, Is.Not.Null);
+            return library;
         }
 
         [UnityTest]
@@ -316,8 +950,8 @@ namespace SaltyGame.PlayModeTests
             }
         }
 
-        [Test]
-        public void SimulationAudioPaletteCreatesDistinctCuesAndTwoLoopingBeds()
+        [UnityTest]
+        public IEnumerator SimulationAudioPaletteCreatesDistinctCuesAndTwoLoopingBeds()
         {
             var palette = AppDomain.CurrentDomain.GetAssemblies()
                 .Select(assembly => assembly.GetType("SaltyGame.SimulationSoundPalette"))
@@ -325,9 +959,17 @@ namespace SaltyGame.PlayModeTests
             Assert.That(palette, Is.Not.Null);
             var sound = palette.Assembly.GetType("SaltyGame.SimulationSound");
             var owner = new GameObject("Audio palette check");
-            var clips = new AudioClip[5];
+            var secondOwner = new GameObject("Audio burst check");
+            var names = Enum.GetNames(sound);
+            var clips = new List<AudioClip>(names.Length);
+            var previousVolume = AudioListener.volume;
+            var previousPause = AudioListener.pause;
             try
             {
+                AudioListener.volume = 0f;
+                palette.GetMethod("Play").Invoke(null, new[] { (object)owner, Enum.Parse(sound, "Birth") });
+                Assert.That(owner.GetComponent<AudioSource>(), Is.Null, "Muted events should not queue a sound.");
+                AudioListener.volume = previousVolume;
                 palette.GetMethod("StartBed").Invoke(null, new object[] { owner });
                 var bed = owner.transform.Find("Simulation Audio Bed");
                 Assert.That(bed, Is.Not.Null);
@@ -337,16 +979,34 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(loops[0].clip, Is.Not.SameAs(loops[1].clip));
                 Assert.That(loops[1].clip.name, Is.EqualTo("CozyPond"));
                 var createCue = palette.GetMethod("CreateCue", BindingFlags.NonPublic | BindingFlags.Static);
-                var names = new[] { "Selection", "Upgrade", "Danger", "Success", "Failure" };
-                for (var index = 0; index < names.Length; index++)
-                    clips[index] = (AudioClip)createCue.Invoke(null, new object[] { Enum.Parse(sound, names[index]) });
+                foreach (var name in names)
+                    clips.Add((AudioClip)createCue.Invoke(null, new[] { Enum.Parse(sound, name) }));
                 Assert.That(clips.All(clip => clip != null), Is.True);
-                Assert.That(clips.Select(clip => clip.name).Distinct().Count(), Is.EqualTo(5));
+                Assert.That(clips.Select(clip => clip.name).Distinct().Count(), Is.EqualTo(names.Length));
+                foreach (var name in new[] { "Birth", "Hunt", "Loss" })
+                {
+                    var cue = clips.Single(clip => clip.name == "Field station " + name);
+                    Assert.That(cue.length, Is.InRange(0.12f, 0.35f));
+                    var samples = new float[cue.samples];
+                    Assert.That(cue.GetData(samples, 0), Is.True);
+                    Assert.That(samples.Max(sample => Mathf.Abs(sample)), Is.InRange(0.1f, 0.30f));
+                }
+                AudioListener.volume = 0.8f;
+                AudioListener.pause = false;
+                yield return new WaitForSecondsRealtime(0.65f);
+                palette.GetMethod("Play").Invoke(null, new[] { (object)owner, Enum.Parse(sound, "Birth") });
+                Assert.That(owner.GetComponent<AudioSource>().isPlaying, Is.True);
+                palette.GetMethod("Play").Invoke(null, new[] { (object)secondOwner, Enum.Parse(sound, "Hunt") });
+                Assert.That(secondOwner.GetComponent<AudioSource>(), Is.Null,
+                    "Different field sounds should also respect the spacing between cues.");
                 palette.GetMethod("StopBed").Invoke(null, new object[] { owner });
             }
             finally
             {
+                AudioListener.volume = previousVolume;
+                AudioListener.pause = previousPause;
                 foreach (var clip in clips) if (clip != null) UnityEngine.Object.DestroyImmediate(clip);
+                UnityEngine.Object.DestroyImmediate(secondOwner);
                 UnityEngine.Object.DestroyImmediate(owner);
             }
         }

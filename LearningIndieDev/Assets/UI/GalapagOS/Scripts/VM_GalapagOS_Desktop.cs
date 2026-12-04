@@ -47,11 +47,11 @@ namespace SaltyGame
         public string ClockText => "10:32 AM";
         public string DayPhaseText => "DAYLIGHT";
         public string NotificationCountText => "3";
-        public string VolumeText => muted ? "MUTED" : $"{Math.Round(volume * 100f):0}%";
+        public string VolumeText => AudioMuted ? "MUTED" : $"{Math.Round(ReadSavedVolume() * 100f):0}%";
         public string ReducedMotionText => ReducedMotionEnabled ? "ON" : "OFF";
         public static bool ReducedMotionEnabled => PlayerPrefs.GetInt(ReducedMotionPreference, 0) == 1;
-        public static float SavedAudioVolume => PlayerPrefs.GetInt(MutePreference, 0) == 1
-            ? 0f : ReadSavedVolume();
+        internal static bool AudioMuted => PlayerPrefs.GetInt(MutePreference, 0) == 1;
+        public static float SavedAudioVolume => AudioMuted ? 0f : ReadSavedVolume();
 
         static float ReadSavedVolume()
         {
@@ -157,9 +157,13 @@ namespace SaltyGame
             ToggleVolumeCommand = new DelegateCommand(ToggleVolume);
             ToggleNotificationsCommand = new DelegateCommand(ToggleNotifications);
             ToggleGameSpeedCommand = new DelegateCommand(ToggleGameSpeed);
-            VolumeDownCommand = new DelegateCommand(VolumeDown);
-            VolumeUpCommand = new DelegateCommand(VolumeUp);
-            ToggleMuteCommand = new DelegateCommand(ToggleMute);
+            VolumeDownCommand = new DelegateCommand(() => ChangeVolume(-0.1f));
+            VolumeUpCommand = new DelegateCommand(() => ChangeVolume(0.1f));
+            ToggleMuteCommand = new DelegateCommand(() =>
+            {
+                SetAudioMuted(!AudioMuted);
+                RefreshAudioSettings();
+            });
             ToggleReducedMotionCommand = new DelegateCommand(ToggleReducedMotion);
             SetGameSpeedCommand = new DelegateCommand(SetGameSpeed);
             SelectPlannerScenarioCommand = new DelegateCommand(SelectPlannerScenario);
@@ -167,9 +171,7 @@ namespace SaltyGame
             ContinuePlannerCommand = new DelegateCommand(() => SetPlannerStep(Math.Min(2, plannerStep + 1)));
             BackPlannerCommand = new DelegateCommand(() => SetPlannerStep(Math.Max(0, plannerStep - 1)));
             LaunchPlannerCommand = new DelegateCommand(() => simulationLauncher?.Invoke(true));
-            volume = ReadSavedVolume();
-            muted = PlayerPrefs.GetInt(MutePreference, 0) == 1;
-            ApplyAudioVolume();
+            AudioListener.volume = SavedAudioVolume;
         }
 
         void OnEnable()
@@ -474,30 +476,11 @@ namespace SaltyGame
             NotifyPanelVisibility();
         }
 
-        void VolumeDown()
+        void ChangeVolume(float delta)
         {
-            volume = Math.Max(0f, volume - 0.1f);
-            muted = false;
-            ApplyAudioVolume();
-            OnPropertyChanged(nameof(VolumeText));
-            SaveAudioPreferences();
-        }
-
-        void VolumeUp()
-        {
-            volume = Math.Min(1f, volume + 0.1f);
-            muted = false;
-            ApplyAudioVolume();
-            OnPropertyChanged(nameof(VolumeText));
-            SaveAudioPreferences();
-        }
-
-        void ToggleMute()
-        {
-            muted = !muted;
-            ApplyAudioVolume();
-            OnPropertyChanged(nameof(VolumeText));
-            SaveAudioPreferences();
+            PlayerPrefs.SetFloat(VolumePreference, Mathf.Clamp01(ReadSavedVolume() + delta));
+            SetAudioMuted(false);
+            RefreshAudioSettings();
         }
 
         void ToggleReducedMotion()
@@ -507,17 +490,14 @@ namespace SaltyGame
             OnPropertyChanged(nameof(ReducedMotionText));
         }
 
-        void SaveAudioPreferences()
+        internal static void SetAudioMuted(bool muted)
         {
-            PlayerPrefs.SetFloat(VolumePreference, volume);
             PlayerPrefs.SetInt(MutePreference, muted ? 1 : 0);
+            AudioListener.volume = SavedAudioVolume;
             PlayerPrefs.Save();
         }
 
-        void ApplyAudioVolume()
-        {
-            AudioListener.volume = muted ? 0f : volume;
-        }
+        internal void RefreshAudioSettings() => OnPropertyChanged(nameof(VolumeText));
 
         void SetGameSpeed(object parameter)
         {
@@ -557,9 +537,7 @@ namespace SaltyGame
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        float volume = 0.8f;
         float gameSpeed = 1f;
-        bool muted;
         bool startMenuOpen;
         bool labWindowOpen;
         bool desktopAppOpen;

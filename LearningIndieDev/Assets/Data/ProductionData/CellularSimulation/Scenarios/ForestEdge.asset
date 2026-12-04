@@ -12,8 +12,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 30a9d289a2854be9bf7f1f3c2839d814, type: 3}
   m_Name: ForestEdge
   m_EditorClassIdentifier: SaltyGame.Runtime::SaltyGame.ScenarioDefinitionAsset
-  width: 34
-  height: 19
+  mapLayout:
+    shape: 8
+    mapSeed: 12312314
+    edgeRoughness: 64
+    mainlandRadiusPercent: 94
+    keepOuterWaterRim: 1
+    interiorHole: 1
+    detachedIsland: 0
+    explicitLayout: 0
+    rectangle: 0
+    cells: []
+    connections: []
+    generationInputs: authored-map-v1
+  width: 46
+  height: 29
   runDurationSeconds: 20
   stepInterval: 0.2
   runTicks: 600

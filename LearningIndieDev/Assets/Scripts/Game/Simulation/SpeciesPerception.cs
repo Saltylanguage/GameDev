@@ -524,7 +524,7 @@ namespace SaltyGame
             return bestDistance != int.MaxValue;
         }
 
-        static bool IsInAttackRange(
+        internal static bool IsInAttackRange(
             Grid<SpeciesCell> cells,
             int attackerX,
             int attackerY,

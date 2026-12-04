@@ -158,8 +158,9 @@ namespace SaltyGame
         bool phaseOpen;
         int phaseLengthTicks;
         int nextBoundaryTick;
-        RabbitLineage rabbitLineage;
+        PlayedSpeciesLineage playedSpeciesLineage;
         RabbitBurrows rabbitBurrows;
+        internal CreatureProgression CreatureProgression { get; private set; }
 
         public SimulationRunState(
             Grid<SpeciesCell> cells,
@@ -167,7 +168,8 @@ namespace SaltyGame
             int seed,
             float durationSeconds,
             int targetTicks = 0,
-            GenomeSimulationSnapshot activeGenomeSnapshot = null)
+            GenomeSimulationSnapshot activeGenomeSnapshot = null,
+            bool enableCreatureProgression = false)
         {
             if (cells == null)
             {
@@ -187,6 +189,7 @@ namespace SaltyGame
             initialCells = cells.Copy();
             Cells = cells;
             PlayerSpeciesId = playerSpecies;
+            if (enableCreatureProgression) CreatureProgression = new CreatureProgression(playerSpecies);
             Seed = seed;
             DurationSeconds = durationSeconds;
             TargetTicks = targetTicks;
@@ -235,32 +238,71 @@ namespace SaltyGame
         public IReadOnlyList<SpeciesPopulationSnapshot> PopulationHistory { get; }
 
         public bool IsRabbitDescendant(long rabbitId, long ancestorId) =>
-            rabbitLineage?.IsDescendant(rabbitId, ancestorId) ?? false;
+            PlayerSpeciesId == RabbitBurrows.Rabbit && IsPlayedSpeciesDescendant(rabbitId, ancestorId);
 
-        internal RabbitLineage GetRabbitJourneyLineage() => SupportsContinuation && PlayerSpeciesId.Value == "rabbit"
-            ? (rabbitLineage ??= new RabbitLineage())
-            : null;
+        public bool IsPlayedSpeciesDescendant(long creatureId, long ancestorId) =>
+            playedSpeciesLineage?.IsDescendant(creatureId, ancestorId) ?? false;
+
+        public bool TryGetCreatureExperience(SpeciesId species, long creatureId, out CreatureExperience experience)
+        {
+            experience = default;
+            if (CreatureProgression == null || species != PlayerSpeciesId || creatureId <= 0) return false;
+            experience = CreatureProgression.Get(creatureId);
+            return true;
+        }
+
+        public IReadOnlyList<CreatureRelationship> GetCreatureRelationships(SpeciesId species, long creatureId) =>
+            CreatureProgression != null && species == PlayerSpeciesId && playedSpeciesLineage != null
+                ? playedSpeciesLineage.GetRelationships(creatureId) : Array.Empty<CreatureRelationship>();
+
+        public bool TryGetCreatureHunt(long creatureId, out CreatureHuntTiming hunt)
+        {
+            hunt = default;
+            return CreatureProgression != null && CreatureProgression.TryGetHunt(creatureId, out hunt);
+        }
+
+        public const int CreatureMatingDurationTicks = SaltyGame.CreatureProgression.MatingDurationTicks;
+
+        public bool TryGetCreatureMating(long creatureId, out int elapsedTicks)
+        {
+            elapsedTicks = 0;
+            return CreatureProgression != null && CreatureProgression.TryGetMatingElapsedTicks(creatureId, out elapsedTicks);
+        }
+
+        public CreatureBoardCue GetCreatureBoardCues(long creatureId) =>
+            CreatureProgression?.GetRecentCues(creatureId, Tick) ?? CreatureBoardCue.None;
+
+        public IEnumerable<(long EntityId, CreatureBoardCue Cue, int Tick)> GetCreatureCueEventsAfter(int tick) =>
+            CreatureProgression?.CueEventsAfter(tick)
+            ?? Array.Empty<(long EntityId, CreatureBoardCue Cue, int Tick)>();
+
+        internal PlayedSpeciesLineage GetPlayedSpeciesLineage() => SupportsContinuation
+            ? (playedSpeciesLineage ??= new PlayedSpeciesLineage(PlayerSpeciesId)) : null;
 
         public int HiddenRabbitCount => rabbitBurrows?.HiddenCount ?? 0;
 
-        internal int[] CopyRabbitBurrowCellIndices() => rabbitBurrows?.CopyCellIndices(Cells.Width) ?? Array.Empty<int>();
+        public int[] CopyRabbitBurrowCellIndices(bool occupiedOnly = false) =>
+            rabbitBurrows?.CopyCellIndices(Cells.Width, occupiedOnly) ?? Array.Empty<int>();
 
         internal bool HasStarterBurrowing => PlayerSpeciesId == RabbitBurrows.Rabbit
             && ActiveGenomeSnapshot.TryGetSpeciesGenome(RabbitBurrows.Rabbit, out var genome)
             && genome.HasActiveNode(FieldDataPermanentProgressionDefinition.BornBurrowerNodeId);
 
         public string GetRabbitBurrowStateFingerprint() => rabbitBurrows == null
-            ? null : RabbitBurrows.Fingerprint(Cells, rabbitLineage, rabbitBurrows);
+            ? null : RabbitBurrows.Fingerprint(Cells, playedSpeciesLineage, rabbitBurrows);
 
-        // Ancestry can affect hiding later, even before the player acquires Burrowing.
-        public string GetRabbitJourneyStateFingerprint() => rabbitBurrows != null || rabbitLineage?.ParentRecords.Count > 0
-            ? RabbitBurrows.Fingerprint(Cells, rabbitLineage, rabbitBurrows) : null;
+        public string GetRabbitJourneyStateFingerprint() => PlayerSpeciesId == RabbitBurrows.Rabbit
+            ? GetPlayedSpeciesJourneyStateFingerprint() : null;
+
+        public string GetPlayedSpeciesJourneyStateFingerprint() =>
+            rabbitBurrows != null || playedSpeciesLineage?.ParentRecords.Count > 0 || CreatureProgression != null
+                ? RabbitBurrows.Fingerprint(Cells, playedSpeciesLineage, rabbitBurrows, CreatureProgression) : null;
 
         internal SpeciesPopulationSnapshot CapturePopulation() => SpeciesPopulationSnapshot.Create(Cells, Tick, HiddenRabbitCount);
 
-        internal Grid<SpeciesCell> PrepareRabbitBurrows(IReadOnlyDictionary<SpeciesId, SpeciesRules> rules, RabbitLineage lineage)
+        internal Grid<SpeciesCell> PrepareRabbitBurrows(IReadOnlyDictionary<SpeciesId, SpeciesRules> rules, PlayedSpeciesLineage lineage)
         {
-            if (lineage == null) return Cells;
+            if (lineage == null || PlayerSpeciesId != RabbitBurrows.Rabbit) return Cells;
             var canDig = HasStarterBurrowing;
             var shared = false;
             var expansionRank = 0;
@@ -276,7 +318,8 @@ namespace SaltyGame
             }
             if (canDig) rabbitBurrows ??= new RabbitBurrows();
             return rabbitBurrows?.PrepareStep(Cells, rules, lineage, Tick + 1, canDig, shared,
-                3 + Math.Min(expansionRank, SpeciesUpgradeCatalog.ExpandedBurrowsMaxLevel)) ?? Cells;
+                3 + Math.Min(expansionRank, SpeciesUpgradeCatalog.ExpandedBurrowsMaxLevel),
+                recordRelationships: CreatureProgression != null) ?? Cells;
         }
         public IReadOnlyList<SpeciesUpgradeSnapshot> UpgradeLoadout { get; }
         public IReadOnlyList<SimulationUpgradeAcquisition> UpgradeAcquisitionTimeline { get; }
@@ -431,9 +474,10 @@ namespace SaltyGame
             if (after.GetCount(PlayerSpeciesId) != before.GetCount(PlayerSpeciesId))
                 throw new InvalidOperationException("The played species population must carry into the next node.");
 
+            PlaceSurvivingCreatures(nextCells);
             Cells = nextCells;
-            rabbitLineage = null;
             rabbitBurrows = null;
+            CreatureProgression?.ClearBoardEvents();
             var species = new HashSet<SpeciesId>(before.Counts.Keys);
             species.UnionWith(after.Counts.Keys);
             var orderedSpecies = new List<SpeciesId>(species);
@@ -451,6 +495,29 @@ namespace SaltyGame
             }
             // The closed phase keeps its pre-reset snapshot; the next phase starts from this fresh grid.
             populationHistory[populationHistory.Count - 1] = after;
+        }
+
+        void PlaceSurvivingCreatures(Grid<SpeciesCell> nextCells)
+        {
+            var survivors = new List<SpeciesCell>();
+            foreach (var position in Cells.Topology.PlayableCoordinates)
+            {
+                var cell = Cells.GetCell(position.x, position.y);
+                if (cell.IsCreature && cell.SpeciesId == PlayerSpeciesId) survivors.Add(cell);
+            }
+            rabbitBurrows?.AddHiddenOccupantsTo(survivors);
+
+            // Reuse the seeded starting positions. Tracking and scent coordinates belong to the old board.
+            var index = 0;
+            foreach (var position in nextCells.Topology.PlayableCoordinates)
+            {
+                var tile = nextCells.GetCell(position.x, position.y);
+                if (!tile.IsCreature || tile.SpeciesId != PlayerSpeciesId) continue;
+                var survivor = survivors[index++];
+                if (survivor.TrackingTargetEntityId != 0) survivor = survivor.WithTrackingTarget(0, 0, 0, 0);
+                if (survivor.ScentMemory.IsActive) survivor = survivor.WithScentMemory(default);
+                nextCells.SetCell(position.x, position.y, survivor.PlaceCreatureOn(tile));
+            }
         }
 
         internal void SetUpgradeLoadout(
@@ -615,8 +682,9 @@ namespace SaltyGame
                 if (action.Amount > 0) boundaryPopulationAdded[action.Species] -= action.Amount;
             populationInterventions.Clear();
             Cells = initialCells.Copy();
-            rabbitLineage = null;
+            playedSpeciesLineage = null;
             rabbitBurrows = null;
+            if (CreatureProgression != null) CreatureProgression = new CreatureProgression(PlayerSpeciesId);
             ElapsedSeconds = 0f;
             Tick = 0;
             PhaseIndex = 1;
@@ -758,8 +826,9 @@ namespace SaltyGame
                 boundaryPopulationAdded,
                 populationInterventions,
                 previousCells,
-                rabbitLineage,
-                rabbitBurrows);
+                playedSpeciesLineage,
+                rabbitBurrows,
+                CreatureProgression);
         }
 
         void ClosePhase(int endTickInclusive)
@@ -807,8 +876,9 @@ namespace SaltyGame
             }
 
             run.Cells = checkpoint.CopyCells();
-            run.rabbitLineage = checkpoint.CopyRabbitLineage();
+            run.playedSpeciesLineage = checkpoint.CopyPlayedSpeciesLineage();
             run.rabbitBurrows = checkpoint.CopyRabbitBurrows();
+            run.CreatureProgression = checkpoint.CopyCreatureProgression();
             run.ElapsedSeconds = checkpoint.ElapsedSeconds;
             run.Tick = checkpoint.Tick;
             run.PhaseIndex = checkpoint.PhaseIndex;
@@ -928,8 +998,9 @@ namespace SaltyGame
         readonly IReadOnlyDictionary<SpeciesId, int> boundaryPopulationAdded;
         readonly IReadOnlyList<PopulationIntervention> populationInterventions;
         readonly Grid<SpeciesCell> previousCells;
-        readonly RabbitLineage rabbitLineage;
+        readonly PlayedSpeciesLineage playedSpeciesLineage;
         readonly RabbitBurrows rabbitBurrows;
+        readonly CreatureProgression creatureProgression;
 
         internal SimulationRunCheckpoint(
             Grid<SpeciesCell> cells,
@@ -952,8 +1023,9 @@ namespace SaltyGame
             IReadOnlyDictionary<SpeciesId, int> boundaryPopulationAdded,
             IReadOnlyList<PopulationIntervention> populationInterventions,
             Grid<SpeciesCell> previousCells,
-            RabbitLineage rabbitLineage,
-            RabbitBurrows rabbitBurrows)
+            PlayedSpeciesLineage playedSpeciesLineage,
+            RabbitBurrows rabbitBurrows,
+            CreatureProgression creatureProgression)
         {
             this.cells = cells.Copy();
             PlayerSpeciesId = playerSpeciesId;
@@ -976,8 +1048,9 @@ namespace SaltyGame
                 new Dictionary<SpeciesId, int>(boundaryPopulationAdded));
             this.populationInterventions = new List<PopulationIntervention>(populationInterventions).AsReadOnly();
             this.previousCells = previousCells == null ? null : previousCells.Copy();
-            this.rabbitLineage = rabbitLineage?.Copy();
+            this.playedSpeciesLineage = playedSpeciesLineage?.Copy();
             this.rabbitBurrows = rabbitBurrows?.Copy();
+            this.creatureProgression = creatureProgression?.Copy();
         }
 
         public SpeciesId PlayerSpeciesId { get; }
@@ -1009,9 +1082,10 @@ namespace SaltyGame
             return previousCells?.Copy();
         }
 
-        internal RabbitLineage CopyRabbitLineage() => rabbitLineage?.Copy();
+        internal PlayedSpeciesLineage CopyPlayedSpeciesLineage() => playedSpeciesLineage?.Copy();
 
         internal RabbitBurrows CopyRabbitBurrows() => rabbitBurrows?.Copy();
+        internal CreatureProgression CopyCreatureProgression() => creatureProgression?.Copy();
 
         public SimulationRunState Restore()
         {

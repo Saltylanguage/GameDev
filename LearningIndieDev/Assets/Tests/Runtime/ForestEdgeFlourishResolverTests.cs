@@ -14,9 +14,9 @@ namespace SaltyGame.Tests
                 grass.WithEntity(new SpeciesId("rabbit"), 1, 12, 0, 0, 0f), TerrainTileResolver.FullMask);
             var variants = new HashSet<int>();
             var decorated = 0;
-            for (var y = 0; y < 20; y++)
+            for (var y = 0; y < 64; y++)
             {
-                for (var x = 0; x < 36; x++)
+                for (var x = 0; x < 64; x++)
                 {
                     var index = ForestEdgeFlourishResolver.Resolve(fullGrass, x, y);
                     Assert.That(ForestEdgeFlourishResolver.Resolve(animalOnGrass, x, y), Is.EqualTo(index));
@@ -30,7 +30,7 @@ namespace SaltyGame.Tests
             }
             Assert.That(ForestEdgeFlourishResolver.SpriteNames.Count, Is.EqualTo(10));
             Assert.That(variants.Count, Is.EqualTo(ForestEdgeFlourishResolver.SpriteNames.Count));
-            Assert.That(decorated, Is.InRange(180, 300));
+            Assert.That(decorated / (64f * 64f), Is.EqualTo(1f / 30f).Within(0.007f));
         }
     }
 }

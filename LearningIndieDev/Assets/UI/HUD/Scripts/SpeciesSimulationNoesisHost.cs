@@ -83,7 +83,7 @@ namespace SaltyGame
                 trackedProfileTick = trackedProfileRun?.Tick ?? 0;
             }
 
-            viewModel.Initialize(preview, animalAtlas, terrainAtlas, foxSprite, rabbitSprite);
+            viewModel.Initialize(preview, animalAtlas, terrainAtlas, foxSprite, rabbitSprite, boardViewModel);
             viewModel.BindSceneTransition(sceneTransition, profileSession);
 
             boardViewModel.Initialize(preview);
@@ -101,7 +101,8 @@ namespace SaltyGame
             simulationBoard.SetSpriteVisuals(
                 viewModel.AnimalSprites,
                 viewModel.GrassTerrainTiles,
-                viewModel.DesertTerrainTiles);
+                viewModel.DesertTerrainTiles,
+                viewModel.WaterTerrainTiles);
             boardViewModel.PropertyChanged += HandleBoardPropertyChanged;
             viewModel.PropertyChanged += HandleViewModelPropertyChanged;
             ApplyBoardSnapshot();
@@ -161,6 +162,7 @@ namespace SaltyGame
         void Update()
         {
             TrackSimulationTicks();
+            simulationBoard?.UpdateSelectionMarker();
             simulationBoard?.UpdateFoxHuntCue();
             simulationBoard?.UpdateMatingCue(
                 preview != null && preview.State == SpeciesPreviewState.Paused);
@@ -252,11 +254,8 @@ namespace SaltyGame
             simulationBoard.SetBirthCues(boardViewModel.RecentBirths);
             if (currentRun != null && currentRun.Tick > lastReactionTick)
             {
-                if (viewModel != null && viewModel.PresentRunActivity(
-                    currentRun, lastReactionTick, boardViewModel.FoxHuntCueTick > lastReactionTick))
-                {
-                    SimulationBirthChime.Play(gameObject);
-                }
+                viewModel?.PresentRunActivity(
+                    currentRun, lastReactionTick, boardViewModel.FoxHuntCueTick > lastReactionTick);
                 lastReactionTick = currentRun.Tick;
             }
         }
@@ -276,7 +275,8 @@ namespace SaltyGame
 
         void HandleCellSelected(int x, int y)
         {
-            boardViewModel?.SelectCell(x, y);
+            if (boardViewModel?.SelectCell(x, y) != true) return;
+            if (viewModel != null) viewModel.SelectedFieldUpdate = null;
             SimulationSoundPalette.Play(gameObject, SimulationSound.Selection);
         }
 

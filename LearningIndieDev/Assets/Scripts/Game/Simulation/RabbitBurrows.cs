@@ -48,27 +48,35 @@ namespace SaltyGame
             return copy;
         }
 
-        public int[] CopyCellIndices(int width)
+        internal void AddHiddenOccupantsTo(List<SpeciesCell> occupants)
         {
-            var result = new int[burrows.Count];
-            for (var i = 0; i < burrows.Count; i++)
-                result[i] = burrows[i].X + burrows[i].Y * width;
-            return result;
+            foreach (var burrow in burrows) occupants.AddRange(burrow.Occupants);
+        }
+
+        public int[] CopyCellIndices(int width, bool occupiedOnly = false)
+        {
+            var result = new List<int>(burrows.Count);
+            foreach (var burrow in burrows)
+                if (!occupiedOnly || burrow.Occupants.Count > 0) result.Add(burrow.X + burrow.Y * width);
+            return result.ToArray();
         }
 
         // Entity IDs are process-wide. Their order within a run is stable, including
         // identities that remain relevant after a Rabbit dies or leaves the surface.
-        public static string Fingerprint(Grid<SpeciesCell> cells, RabbitLineage lineage, RabbitBurrows state)
+        public static string Fingerprint(Grid<SpeciesCell> cells, PlayedSpeciesLineage lineage, RabbitBurrows state,
+            CreatureProgression progression = null)
         {
             var diggers = state?.diggers;
             IReadOnlyList<Burrow> burrows = state == null ? Array.Empty<Burrow>() : state.burrows;
             var ids = diggers == null ? new SortedSet<long>() : new SortedSet<long>(diggers);
-            foreach (var entry in lineage.ParentRecords)
-            {
-                ids.Add(entry.Key);
-                ids.Add(entry.Value.Parent);
-                ids.Add(entry.Value.Mate);
-            }
+            if (lineage != null)
+                foreach (var entry in lineage.ParentRecords)
+                {
+                    ids.Add(entry.Key);
+                    ids.Add(entry.Value.Parent);
+                    ids.Add(entry.Value.Mate);
+                }
+            if (progression != null) lineage?.AddBondIdsTo(ids);
             foreach (var burrow in burrows)
                 foreach (var occupant in burrow.Occupants) AddCellIds(occupant);
             for (var y = 0; y < cells.Height; y++)
@@ -80,6 +88,7 @@ namespace SaltyGame
             foreach (var id in ids) labels.Add(id, labels.Count + 1);
             int Label(long id) => id == 0 ? 0 : labels[id];
             var key = new StringBuilder();
+            if (progression != null) key.Append("creature-progression-v1|");
             for (var y = 0; y < cells.Height; y++)
                 for (var x = 0; x < cells.Width; x++)
                 {
@@ -91,8 +100,10 @@ namespace SaltyGame
             foreach (var id in ids)
             {
                 if (diggers?.Contains(id) == true) key.Append(FormattableString.Invariant($"dug:{Label(id)}|"));
-                if (lineage.ParentRecords.TryGetValue(id, out var parents))
+                if (lineage != null && lineage.ParentRecords.TryGetValue(id, out var parents))
                     key.Append(FormattableString.Invariant($"birth:{Label(id)},{Label(parents.Parent)},{Label(parents.Mate)}|"));
+                progression?.AppendFingerprint(key, id, labels);
+                if (progression != null) lineage?.AppendBondFingerprint(key, id, labels);
             }
             foreach (var burrow in burrows)
             {
@@ -101,7 +112,7 @@ namespace SaltyGame
                 {
                     var memory = cell.ScentMemory;
                     key.Append(FormattableString.Invariant($"hidden:{Label(cell.EntityId)},{cell.Health},{cell.Energy},{FloatBits(cell.EnergyRemainder)},{cell.CrowdingEnergyRemainder},{cell.Age},{cell.FoodEaten},{FloatBits(cell.FoodReserve)},{cell.IsAlpha},{cell.BehaviorState},{cell.BehaviorStateTicks},{cell.AttackCooldownTicksRemaining},{cell.ReproductionCooldownTicksRemaining},{cell.ForagePhase}|"));
-                    key.Append(FormattableString.Invariant($"gestation:{cell.GestationTicksRemaining},{cell.PendingLitterSize},{Label(cell.Gestation.MateEntityId)},{cell.Gestation.OffspringEnergyPool}|"));
+                    key.Append(FormattableString.Invariant($"gestation:{cell.GestationTicksRemaining},{cell.GestationTotalTicks},{cell.PendingLitterSize},{Label(cell.Gestation.MateEntityId)},{cell.Gestation.OffspringEnergyPool}|"));
                     key.Append(FormattableString.Invariant($"tracking:{Label(cell.TrackingTargetEntityId)},{cell.TrackingTargetX},{cell.TrackingTargetY},{cell.TrackingTicksRemaining},{Label(memory.TargetEntityId)},{memory.X},{memory.Y},{memory.TicksRemaining},{memory.SniffedDropping}|"));
                 }
             }
@@ -120,7 +131,7 @@ namespace SaltyGame
         static int FloatBits(float value) => BitConverter.ToInt32(BitConverter.GetBytes(value), 0);
 
         public Grid<SpeciesCell> PrepareStep(Grid<SpeciesCell> source, IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
-            RabbitLineage lineage, int tick, bool canDig, bool shared, int capacity)
+            PlayedSpeciesLineage lineage, int tick, bool canDig, bool shared, int capacity, bool recordRelationships)
         {
             var cells = source.Copy();
             var threatened = FindFoxAttackTiles(source, rules);
@@ -178,10 +189,10 @@ namespace SaltyGame
             foreach (var burrow in burrows)
             {
                 if (!canDig || tick >= burrow.Expires) continue;
-                TryHide(burrow, cells, threatened, lineage, shared, capacity, burrow.X, burrow.Y, emerged);
+                TryHide(burrow, cells, threatened, lineage, shared, capacity, burrow.X, burrow.Y, emerged, recordRelationships);
                 foreach (var offset in cells.GetPattern(burrow.X, burrow.Y, Neighbors).Offsets)
                     if (cells.TryResolveOffset(burrow.X, burrow.Y, offset, out var hideX, out var hideY))
-                        TryHide(burrow, cells, threatened, lineage, shared, capacity, hideX, hideY, emerged);
+                        TryHide(burrow, cells, threatened, lineage, shared, capacity, hideX, hideY, emerged, recordRelationships);
             }
             return cells;
         }
@@ -208,15 +219,18 @@ namespace SaltyGame
             return threatened;
         }
 
-        static void TryHide(Burrow burrow, Grid<SpeciesCell> cells, bool[] threatened, RabbitLineage lineage,
-            bool shared, int capacity, int x, int y, HashSet<long> emerged)
+        static void TryHide(Burrow burrow, Grid<SpeciesCell> cells, bool[] threatened, PlayedSpeciesLineage lineage,
+            bool shared, int capacity, int x, int y, HashSet<long> emerged, bool recordRelationships)
         {
             if (burrow.Occupants.Count >= capacity || !cells.TryResolveCoordinates(ref x, ref y)
                 || !threatened[x + y * cells.Width]) return;
             var rabbit = cells.GetCell(x, y);
             if (!IsRabbit(rabbit) || emerged.Contains(rabbit.EntityId)) return;
             if (rabbit.EntityId != burrow.Owner && !shared && !(lineage?.IsDescendant(rabbit.EntityId, burrow.Owner) ?? false))
+            {
+                if (recordRelationships) lineage?.RecordShelterDenied(rabbit.EntityId, burrow.Owner);
                 return;
+            }
             burrow.Occupants.Add(rabbit);
             cells.SetCell(x, y, rabbit.WithoutEntity());
         }

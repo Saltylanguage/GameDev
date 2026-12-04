@@ -4,8 +4,9 @@ Chrono's handmade 64x64 originals are the source of truth:
 
 - Fox: `Assets/Art/Species/Animals/Chrono_Fox 1.png`
 - Rabbit/rabbit: `Assets/Art/Species/Animals/Chrono_Rabbit_Tile_Face.png`
+- Deer, Owl, and Wolf: `Assets/Art/Species/Animals/Chrono_<Species>_Tile_Face.png`
 
-Use **Salty Game > Art > Rebuild Chrono Species Icons** after changing either
+Use **Salty Game > Art > Rebuild Chrono Species Icons** after changing an
 original. The command uses nearest-neighbor sampling, retains transparency and
 the original palette, and imports the exports with Point filtering, no mipmaps,
 and no lossy texture compression. It does not modify the original files.
@@ -21,8 +22,11 @@ The generated files deliberately keep the existing `Animals_01_Fox.png` and
 
 All paths above are relative to `Assets/Art/Species/Animals/`. The
 `Animals_01.spriteatlasv2` atlas packs the 32-pixel folder and uses Point
-filtering and uncompressed textures. Its Fox/Rabbit sprite names remain stable.
-The other six animals are unchanged.
+  filtering and uncompressed textures. Its Fox/Rabbit sprite names remain stable.
+
+Deer, Owl, and Wolf have 64×64 exports for the Species Catalog and Noesis
+portraits. Deer and Wolf also have 128×128 exports for their locked-species
+silhouettes. The 64×64 Owl export uses `Animals_01_Owl.png`.
 
 Noesis views continue to use the semantic Fox/Rabbit keys in
 `Assets/UI/ImageResources.xaml`; changing their standardized PNGs updates the

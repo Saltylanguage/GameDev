@@ -1,0 +1,185 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 46e67a0e2a004760a13c936b09c8f7f4, type: 3}
+  m_Name: CreatureNameLibrary
+  m_EditorClassIdentifier: SaltyGame.Runtime::SaltyGame.CreatureNameLibraryAsset
+  speciesNames:
+  - speciesId: rabbit
+    names:
+    - Clover
+    - Pip
+    - Thimble
+    - Juniper
+    - Mochi
+    - Fern
+    - Bramble
+    - Pebble
+    - Nettle
+    - Button
+    - Acorn
+    - Tansy
+    - Poppy
+    - Biscuit
+    - Fennel
+    - Sprig
+    - Dewdrop
+    - Bunty
+    - Cricket
+    - Crumble
+    - Buttercup
+    - Oats
+    - Sorrel
+    - Huckle
+    - Chive
+    - Marmalade
+    - Hazel
+    - Twig
+    - Patch
+    - Honey
+    - Bramley
+    - Whisk
+    - Radish
+    - Puddle
+    - Mallow
+    - Posy
+    - Chicory
+    - Teasel
+    - Dill
+    - Muffin
+    - Dandelion
+    - Lentil
+    - Pippin
+    - Moss
+    - Turnip
+    - Chutney
+    - Primrose
+    - Berry
+    - Rhubarb
+    - Tulip
+    - Fig
+    - Scout
+    - Tupelo
+    - Pancake
+    - Snicket
+    - Wicket
+    - Marigold
+    - Caper
+    - Crumpet
+    - Bumble
+    - Fiddle
+    - Chickpea
+    - Saffron
+    - Sunnie
+  - speciesId: fox
+    names:
+    - Ember
+    - Rusty
+    - Flint
+    - Copper
+    - Cinder
+    - Russet
+    - Cinnamon
+    - Auburn
+    - Toffee
+    - Bramblefox
+    - Kestrel
+    - Roux
+    - Maple
+    - Cayenne
+    - Sparky
+    - Tawny
+    - Gingersnap
+    - Paprika
+    - Rowan
+    - Kindle
+    - Sumac
+    - Marten
+    - Riddle
+    - Sorbet
+  - speciesId: deer
+    names:
+    - Willow
+    - Alder
+    - Birch
+    - Aspen
+    - Cedar
+    - Laurel
+    - Briar
+    - Autumn
+    - Sage
+    - Rosehip
+    - Linden
+    - Fawn
+    - Fable
+    - Sylvie
+    - Dapple
+    - Dogwood
+    - Hemlock
+    - Ivy
+    - Cypress
+    - Balsam
+    - Jasper
+    - Buckeye
+    - Lark
+    - Holly
+  - speciesId: owl
+    names:
+    - Hush
+    - Dusk
+    - Nimbus
+    - Starling
+    - Sable
+    - Nocturne
+    - Echo
+    - Vesper
+    - Halo
+    - Ink
+    - Moth
+    - Lyra
+    - Speckle
+    - Drizzle
+    - Orion
+    - Fablewing
+    - Glimmer
+    - Stargaze
+    - Murmur
+    - Nightjar
+    - Cloud
+    - Crescent
+    - Zephyr
+    - Selene
+  - speciesId: wolf
+    names:
+    - Timber
+    - Slate
+    - Rime
+    - Ridge
+    - Tundra
+    - Storm
+    - Ash
+    - Vale
+    - Boulder
+    - Frost
+    - Quartz
+    - Onyx
+    - Shale
+    - Cairn
+    - Sequoia
+    - Granite
+    - Raven
+    - Steppe
+    - Gale
+    - Brook
+    - Peak
+    - Talus
+    - North
+    - Drift

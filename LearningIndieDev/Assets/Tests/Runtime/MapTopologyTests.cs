@@ -29,12 +29,8 @@ namespace SaltyGame.Tests
                         : true;
                     if (inside) cells.Add(new Vector2Int(x, y));
                 }
-            var edges = new List<MapBoundaryConnection>();
-            foreach (var row in cells.GroupBy(cell => cell.y))
-                edges.Add(new MapBoundaryConnection(row.OrderBy(cell => cell.x).First(), Vector2Int.left, row.OrderBy(cell => cell.x).Last()));
-            foreach (var column in cells.GroupBy(cell => cell.x))
-                edges.Add(new MapBoundaryConnection(column.OrderBy(cell => cell.y).First(), Vector2Int.down, column.OrderBy(cell => cell.y).Last()));
-            return new MapTopology(9, 7, cells, edges, shape + ":seed=17;size=9x7;roughness=0;holes=" + (shape == "irregular" ? 1 : 0));
+            return new MapTopology(9, 7, cells,
+                generationInputs: shape + ":seed=17;size=9x7;roughness=0;holes=" + (shape == "irregular" ? 1 : 0));
         }
 
         [TestCase("rectangle"), TestCase("square"), TestCase("circle"), TestCase("oval"), TestCase("diamond"), TestCase("cross"), TestCase("irregular")]
@@ -53,7 +49,7 @@ namespace SaltyGame.Tests
         }
 
         [Test]
-        public void AuthoredCellLayoutAlwaysReceivesBothAxisConnectionsWhileInteriorGapsStayAbsent()
+        public void AuthoredCellLayoutWrapsOnlyAtPairedScreenEdges()
         {
             var fixture = Layout("irregular");
             var map = new MapTopology(9, 7, fixture.CopyCells(), generationInputs: "irregular;seed=17");
@@ -61,24 +57,24 @@ namespace SaltyGame.Tests
             Assert.That(left, Is.EqualTo(new Vector2Int(8, 3)));
             Assert.That(map.TryResolve(3, 0, Vector2Int.down, out var down), Is.True);
             Assert.That(down, Is.EqualTo(new Vector2Int(3, 6)));
+            Assert.That(map.TryResolve(2, 0, Vector2Int.left, out _), Is.False);
+            Assert.That(map.TryResolve(8, 0, Vector2Int.right, out _), Is.False);
+            Assert.That(map.TryResolve(0, 2, Vector2Int.down, out _), Is.False);
+            Assert.That(map.TryResolve(0, 6, Vector2Int.up, out _), Is.False);
             Assert.That(map.TryResolve(3, 3, Vector2Int.right, out _), Is.False);
         }
 
         [Test]
-        public void SharedRowsAndColumnsWrapWithinEachLandmass()
+        public void OppositeScreenEdgesCannotLinkSeparateLandmasses()
         {
             var cells = new[] { new Vector2Int(0, 0), new Vector2Int(1, 0), new Vector2Int(0, 1),
                 new Vector2Int(4, 0), new Vector2Int(5, 0), new Vector2Int(0, 4), new Vector2Int(0, 5) };
             var topology = new MapTopology(6, 6, cells);
 
-            Assert.That(topology.TryResolve(0, 0, Vector2Int.left, out var west), Is.True);
-            Assert.That(west, Is.EqualTo(cells[1]));
-            Assert.That(topology.TryResolve(4, 0, Vector2Int.left, out var east), Is.True);
-            Assert.That(east, Is.EqualTo(cells[4]));
-            Assert.That(topology.TryResolve(0, 0, Vector2Int.down, out var south), Is.True);
-            Assert.That(south, Is.EqualTo(cells[2]));
-            Assert.That(topology.TryResolve(0, 4, Vector2Int.down, out var north), Is.True);
-            Assert.That(north, Is.EqualTo(cells[6]));
+            Assert.That(topology.TryResolve(0, 0, Vector2Int.left, out _), Is.False);
+            Assert.That(topology.TryResolve(4, 0, Vector2Int.left, out _), Is.False);
+            Assert.That(topology.TryResolve(0, 0, Vector2Int.down, out _), Is.False);
+            Assert.That(topology.TryResolve(0, 4, Vector2Int.down, out _), Is.False);
             Assert.That(topology.GetDistance(0, 0, 4, 0), Is.EqualTo(int.MaxValue));
             Assert.That(topology.GetDistance(0, 0, 0, 4), Is.EqualTo(int.MaxValue));
 
@@ -129,16 +125,14 @@ namespace SaltyGame.Tests
             var left = new GridPattern(new[] { Vector2Int.left });
             var rules = new SpeciesRules(0f, none, none, 0, none, 0, none, null, left,
                 0, 1f, reproductionFoodRequired: 1, metabolism: 0, gestationTicks: 1);
-            var cells = shaped ? new Grid<SpeciesCell>(9, 7, topology: Layout("diamond")) : new Grid<SpeciesCell>(9, 7, true);
-            var x = shaped ? 2 : 0;
-            var target = shaped ? 6 : 8;
-            cells.SetCell(x, 2, new SpeciesCell(SpeciesIds.Carnivore, energy: 10));
+            var cells = shaped ? new Grid<SpeciesCell>(9, 7, topology: Layout("cross")) : new Grid<SpeciesCell>(9, 7, true);
+            cells.SetCell(0, 3, new SpeciesCell(SpeciesIds.Carnivore, energy: 10));
             var definitions = new Dictionary<SpeciesId, SpeciesRules> { [SpeciesIds.Carnivore] = rules };
             cells = SpeciesSimulation.Step(cells, definitions, 11);
-            Assert.That(cells.GetCell(x, 2).PendingLitterSize, Is.EqualTo(1));
+            Assert.That(cells.GetCell(0, 3).PendingLitterSize, Is.EqualTo(1));
             cells = SpeciesSimulation.Step(cells, definitions, 11);
-            Assert.That(cells.GetCell(target, 2).IsCreature, Is.True);
-            Assert.That(cells.GetCell(x, 2).PendingLitterSize, Is.Zero);
+            Assert.That(cells.GetCell(8, 3).IsCreature, Is.True);
+            Assert.That(cells.GetCell(0, 3).PendingLitterSize, Is.Zero);
         }
 
         public static CellularSimData Data(MapTopology topology)
@@ -207,9 +201,9 @@ namespace SaltyGame.Tests
         [Test]
         public void ShapeSeamsDriveMovementPerceptionCombatAndNavigation()
         {
-            var topology = Layout("diamond");
-            var origin = new Vector2Int(2, 2);
-            var target = new Vector2Int(6, 2);
+            var topology = Layout("cross");
+            var origin = new Vector2Int(0, 3);
+            var target = new Vector2Int(8, 3);
             var left = new GridPattern(new[] { Vector2Int.left });
             var empty = new GridPattern(Array.Empty<Vector2Int>());
             var herbivore = new SpeciesRules(1f, left, left, 0, empty, 0, left, null, empty, 0, 0f, 0);
@@ -228,7 +222,7 @@ namespace SaltyGame.Tests
             var result = SpeciesSimulation.Step(grid, rules, 42, combatResolutionMode: SpeciesCombatResolutionMode.LegacyFixedDamage);
             Assert.That(result.GetCell(target.x, target.y).SpeciesId, Is.Not.EqualTo(SpeciesIds.Herbivore));
             grid.SetCell(target.x, target.y, SpeciesCell.Empty);
-            Assert.That(SpeciesNavigation.TryFindNextStep(grid, origin, new Vector2Int(5, 2), Cardinal,
+            Assert.That(SpeciesNavigation.TryFindNextStep(grid, origin, new Vector2Int(7, 3), Cardinal,
                 left, new System.Random(42), out var next), Is.True);
             Assert.That(next, Is.EqualTo(target));
         }

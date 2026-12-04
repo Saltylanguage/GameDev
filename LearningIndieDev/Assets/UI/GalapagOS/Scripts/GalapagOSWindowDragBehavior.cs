@@ -15,6 +15,7 @@ namespace SaltyGame
         {
             AssociatedObject.PreviewMouseLeftButtonDown += OnMouseLeftButtonDown;
             AssociatedObject.LostMouseCapture += OnLostMouseCapture;
+            AssociatedObject.SizeChanged += OnSizeChanged;
         }
 
         protected override void OnDetaching()
@@ -26,6 +27,7 @@ namespace SaltyGame
             {
                 element.PreviewMouseLeftButtonDown -= OnMouseLeftButtonDown;
                 element.LostMouseCapture -= OnLostMouseCapture;
+                element.SizeChanged -= OnSizeChanged;
                 element.ReleaseMouseCapture();
             }
 
@@ -34,9 +36,13 @@ namespace SaltyGame
 
         void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            var window = AssociatedObject.TemplatedParent;
+            if (window != null && GalapagOSWindow.GetIsMaximized(window)) return;
+            var controlWidth = window != null && GalapagOSWindow.GetMaximizeCommand(window) != null
+                ? RightControlWidth * 2f : RightControlWidth;
             Point position = e.GetPosition(AssociatedObject);
             if (position.Y < 0.0f || position.Y > HeaderHeight ||
-                position.X > AssociatedObject.ActualWidth - RightControlWidth)
+                position.X > AssociatedObject.ActualWidth - controlWidth)
             {
                 return;
             }
@@ -55,6 +61,14 @@ namespace SaltyGame
             {
                 EndDrag();
             }
+        }
+
+        void OnSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            var window = AssociatedObject.TemplatedParent;
+            if (_transform == null || window == null || !GalapagOSWindow.GetIsMaximized(window)) return;
+            _transform.X = 0f;
+            _transform.Y = 0f;
         }
 
         void OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)

@@ -45,6 +45,26 @@ namespace SaltyGame.Tests
         }
 
         [Test]
+        public void WaterSamplesEmptyMapSpaceAndKeepsPlayableBareLandDry()
+        {
+            var land = new[]
+            {
+                new UnityEngine.Vector2Int(0, 0), new UnityEngine.Vector2Int(0, 1),
+                new UnityEngine.Vector2Int(1, 0), new UnityEngine.Vector2Int(1, 1),
+            };
+            var topology = new MapTopology(4, 2, land);
+            var cells = new Grid<SpeciesCell>(4, 2, (_, _) => SpeciesCell.Empty, topology);
+            cells.SetCell(1, 1, SpeciesCell.Grass(1f));
+
+            Assert.That(TerrainTileResolver.ResolveVertexMask(cells, 1, 1, TerrainVisualFamily.Water), Is.Zero);
+            Assert.That(TerrainTileResolver.ResolveVertexMask(cells, 2, 1, TerrainVisualFamily.Water), Is.EqualTo(31));
+            Assert.That(TerrainTileResolver.ResolveVertexMask(cells, 3, 1, TerrainVisualFamily.Water),
+                Is.EqualTo(TerrainTileResolver.FullMask));
+            Assert.That(TerrainTileResolver.ResolveVertexMask(cells, 0, 1, TerrainVisualFamily.Water), Is.Zero,
+                "The land at the left screen edge must not acquire a water border from outside the board.");
+        }
+
+        [Test]
         public void EveryRawMaskNormalizesToOneOf47BlobMasks()
         {
             var normalized = new System.Collections.Generic.HashSet<int>();

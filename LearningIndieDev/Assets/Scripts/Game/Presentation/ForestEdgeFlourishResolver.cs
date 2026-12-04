@@ -24,7 +24,7 @@ namespace SaltyGame
             // Coordinate hashing keeps decorations still without consuming simulation randomness.
             var hash = unchecked((uint)x * 73856093u ^ (uint)y * 19349663u);
             hash = unchecked((hash ^ (hash >> 13)) * 1274126177u);
-            return hash % 3u == 0 ? (int)((hash / 3u) % (uint)Names.Length) : -1;
+            return hash % 30u == 0 ? (int)((hash / 30u) % (uint)Names.Length) : -1;
         }
     }
 }

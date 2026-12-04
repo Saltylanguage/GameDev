@@ -22,6 +22,7 @@ namespace SaltyGame
     public sealed class MapTopologyDefinition
     {
         private const int MaximumRoughness = 100;
+        private const int DefaultMainlandRadiusPercent = 70;
         private const int MinimumHoleSize = 16;
         private const int MinimumIslandMapWidth = 24;
         private const int MinimumIslandMapHeight = 16;
@@ -51,6 +52,12 @@ namespace SaltyGame
         [SerializeField, Range(0, MaximumRoughness)]
         [Tooltip("Irregular Land only. Higher values make the bays and lobes more pronounced.")]
         private int edgeRoughness = 35;
+        [SerializeField, Range(DefaultMainlandRadiusPercent, 100)]
+        [Tooltip("Irregular Land only. Higher values expand the mainland toward the edges without scaling the lake.")]
+        private int mainlandRadiusPercent = DefaultMainlandRadiusPercent;
+        [SerializeField]
+        [Tooltip("Irregular Land only. Reserve a water cell at each outside edge when the map is at least 3 by 3.")]
+        private bool keepOuterWaterRim;
         [SerializeField]
         [Tooltip("Irregular Land only. Adds an impassable interior gap when Width and Height are at least 16.")]
         private bool interiorHole;
@@ -102,18 +109,21 @@ namespace SaltyGame
             _ = checked(width * height);
             var roughness = Math.Clamp(edgeRoughness, 0, MaximumRoughness);
             var variation = Math.Sqrt((double)roughness / MaximumRoughness);
+            var radiusPercent = Math.Clamp(mainlandRadiusPercent, DefaultMainlandRadiusPercent, 100);
+            var waterRim = keepOuterWaterRim && width >= 3 && height >= 3 ? 1 : 0;
             var hasIsland = detachedIsland && width >= MinimumIslandMapWidth && height >= MinimumIslandMapHeight;
             var mainlandWidth = hasIsland ? width - width / 4 : width;
             var hasHole = interiorHole && mainlandWidth >= MinimumHoleSize && height >= MinimumHoleSize;
             var random = new System.Random(mapSeed);
-            var land = BuildLandmass(mainlandWidth, height, random, variation, hasHole);
+            var land = BuildLandmass(mainlandWidth, height, random, variation, hasHole, radiusPercent / 100.0, waterRim);
             if (hasIsland)
             {
                 var islandWidth = width - mainlandWidth - 1;
                 var islandHeight = height / 3;
                 var islandStartY = random.Next(height - islandHeight + 1);
                 // Reserve one empty column so even a diagonal step cannot cross to the island.
-                foreach (var cell in BuildLandmass(islandWidth, islandHeight, random, variation, hasHole: false))
+                foreach (var cell in BuildLandmass(islandWidth, islandHeight, random, variation, hasHole: false,
+                    DefaultMainlandRadiusPercent / 100.0, waterRim))
                 {
                     land.Add(new Vector2Int(mainlandWidth + 1 + cell.x, islandStartY + cell.y));
                 }
@@ -123,10 +133,14 @@ namespace SaltyGame
                 "irregular-land-v2:seed={0};width={1};height={2};roughness={3};hole={4}",
                 mapSeed, width, height, roughness, hasHole ? 1 : 0);
             if (hasIsland) inputs += ";island=1";
+            if (radiusPercent != DefaultMainlandRadiusPercent)
+                inputs += ";mainlandRadius=" + radiusPercent.ToString(CultureInfo.InvariantCulture);
+            if (waterRim != 0) inputs += ";waterRim=1";
             return new MapTopology(width, height, land, generationInputs: inputs, wrapEdges: wrapEdges);
         }
 
-        private static List<Vector2Int> BuildLandmass(int width, int height, System.Random random, double variation, bool hasHole)
+        private static List<Vector2Int> BuildLandmass(int width, int height, System.Random random, double variation,
+            bool hasHole, double baseRadius, int waterRim)
         {
             var broadPhase = random.NextDouble() * 2 * Math.PI;
             var mediumPhase = random.NextDouble() * 2 * Math.PI;
@@ -138,10 +152,10 @@ namespace SaltyGame
             var minimumRadiusSquared = Math.Max(0.36 * 0.36,
                 centerOffsetX * centerOffsetX + centerOffsetY * centerOffsetY);
             var candidates = new HashSet<Vector2Int>();
-            for (var y = 0; y < height; y++)
+            for (var y = waterRim; y < height - waterRim; y++)
             {
                 var dy = (2.0 * y + 1 - height) / height;
-                for (var x = 0; x < width; x++)
+                for (var x = waterRim; x < width - waterRim; x++)
                 {
                     var dx = (2.0 * x + 1 - width) / width;
                     var distanceSquared = dx * dx + dy * dy;
@@ -152,7 +166,7 @@ namespace SaltyGame
                     var waves = 0.22 * Math.Cos(3 * angle + broadPhase)
                         + 0.14 * Math.Cos(5 * angle + mediumPhase)
                         + 0.065 * Math.Cos(8 * angle + smallPhase);
-                    var radius = Math.Min(0.70 + variation * waves, 1.0);
+                    var radius = Math.Min(baseRadius + variation * waves, 1.0);
                     if (distanceSquared <= Math.Max(radius * radius, minimumRadiusSquared))
                     {
                         candidates.Add(new Vector2Int(x, y));
@@ -238,7 +252,8 @@ namespace SaltyGame
         readonly MapBoundaryConnection[] connections;
 
         public MapTopology(int width, int height, IEnumerable<Vector2Int> cells = null,
-            IEnumerable<MapBoundaryConnection> connections = null, string generationInputs = "rectangle-v1", bool wrapEdges = true)
+            IEnumerable<MapBoundaryConnection> connections = null, string generationInputs = "rectangle-v1", bool wrapEdges = true,
+            bool useSavedConnections = false)
         {
             if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
             Width = width;
@@ -275,17 +290,27 @@ namespace SaltyGame
             var pairs = new List<MapBoundaryConnection>(connections ?? Array.Empty<MapBoundaryConnection>());
             foreach (var pair in pairs)
             {
+                var adjacent = new Vector2Int(pair.source.x + pair.direction.x, pair.source.y + pair.direction.y);
                 if (!IsValidCell(pair.source.x, pair.source.y) || !IsValidCell(pair.target.x, pair.target.y)
                     || pair.direction == Vector2Int.zero || Math.Abs(pair.direction.x) > 1 || Math.Abs(pair.direction.y) > 1
-                    || validCells.Contains(new Vector2Int(pair.source.x + pair.direction.x, pair.source.y + pair.direction.y)) || validCells.Contains(new Vector2Int(pair.target.x - pair.direction.x, pair.target.y - pair.direction.y)))
+                    || validCells.Contains(adjacent)
+                    || validCells.Contains(new Vector2Int(pair.target.x - pair.direction.x, pair.target.y - pair.direction.y)))
                     throw new ArgumentException("Boundary pairings must join valid cells at opposite missing neighbors.");
                 if (landmasses[pair.source] != landmasses[pair.target])
                     throw new ArgumentException("Boundary pairings must stay on the same landmass.");
+                if (!useSavedConnections && !CrossesScreenEdge(adjacent, pair.target)) continue;
                 AddBoundary(pair.source, pair.direction, pair.target);
                 AddBoundary(pair.target, new Vector2Int(-pair.direction.x, -pair.direction.y), pair.source);
             }
-            AddOuterSeams(landmasses, horizontal: true);
-            AddOuterSeams(landmasses, horizontal: false);
+            // Portable replays use their exact captured connections, including legacy shoreline seams.
+            if (!useSavedConnections)
+            {
+                foreach (var cell in this.cells)
+                {
+                    if (cell.x == 0) ConnectScreenEdge(cell, Vector2Int.left, new Vector2Int(Width - 1, cell.y), landmasses);
+                    if (cell.y == 0) ConnectScreenEdge(cell, Vector2Int.down, new Vector2Int(cell.x, Height - 1), landmasses);
+                }
+            }
             pairs.Clear();
             foreach (var edge in boundaries)
                 pairs.Add(new MapBoundaryConnection(edge.Key.Item1, edge.Key.Item2, edge.Value));
@@ -318,19 +343,10 @@ namespace SaltyGame
             return landmasses;
         }
 
-        private void AddOuterSeams(Dictionary<Vector2Int, int> landmasses, bool horizontal)
+        private bool CrossesScreenEdge(Vector2Int adjacent, Vector2Int target)
         {
-            var extents = new Dictionary<(int Landmass, int Line), (Vector2Int First, Vector2Int Last)>();
-            // Cells are sorted by row then column, so each line's endpoints arrive in order.
-            foreach (var cell in cells)
-            {
-                var key = (landmasses[cell], horizontal ? cell.y : cell.x);
-                var first = extents.TryGetValue(key, out var existing) ? existing.First : cell;
-                extents[key] = (first, cell);
-            }
-            var direction = horizontal ? Vector2Int.left : Vector2Int.down;
-            foreach (var endpoints in extents.Values)
-                ConnectOuterEndpoints(endpoints.First, direction, endpoints.Last);
+            return (adjacent.x < 0 || adjacent.x >= Width || adjacent.y < 0 || adjacent.y >= Height)
+                && target == new Vector2Int(Modulo(adjacent.x, Width), Modulo(adjacent.y, Height));
         }
 
         public int Width { get; }
@@ -451,17 +467,12 @@ namespace SaltyGame
             }
         }
 
-        void ConnectOuterEndpoints(Vector2Int first, Vector2Int direction, Vector2Int last)
+        void ConnectScreenEdge(Vector2Int source, Vector2Int direction, Vector2Int target,
+            Dictionary<Vector2Int, int> landmasses)
         {
-            var reverse = new Vector2Int(-direction.x, -direction.y);
-            if (boundaries.ContainsKey((first, direction)))
-            {
-                if (!boundaries.ContainsKey((last, reverse)))
-                    throw new ArgumentException("Custom seams must pair every outer boundary endpoint.");
-                return;
-            }
-            AddBoundary(first, direction, last);
-            AddBoundary(last, reverse, first);
+            if (!landmasses.TryGetValue(target, out var landmass) || landmass != landmasses[source]) return;
+            AddBoundary(source, direction, target);
+            AddBoundary(target, new Vector2Int(-direction.x, -direction.y), source);
         }
 
         void AddBoundary(Vector2Int source, Vector2Int direction, Vector2Int target)

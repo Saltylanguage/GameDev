@@ -7,6 +7,7 @@ namespace SaltyGame
     {
         Desert,
         Grass,
+        Water,
     }
 
     public static class TerrainVisualFamilies
@@ -57,7 +58,7 @@ namespace SaltyGame
 
         public static string GetSpritePrefix(TerrainVisualFamily family)
         {
-            return family == TerrainVisualFamily.Grass ? "Grass" : "Desert";
+            return family.ToString();
         }
     }
 
@@ -105,8 +106,8 @@ namespace SaltyGame
 
         static bool SampleFamily(Grid<SpeciesCell> cells, int x, int y, TerrainVisualFamily family)
         {
-            // Extend the border's own terrain to the clip edge; wrapped boards sample the opposite side.
-            if (!cells.WrapEdges)
+            // Keep shaped coasts local to the visible board. Fully wrapped rectangles can sample across the screen.
+            if (!cells.WrapEdges || cells.Topology is MapTopology { IsRectangle: false })
             {
                 x = Math.Max(0, Math.Min(cells.Width - 1, x));
                 y = Math.Max(0, Math.Min(cells.Height - 1, y));
@@ -185,7 +186,10 @@ namespace SaltyGame
 
         static bool IsFamily(Grid<SpeciesCell> cells, int x, int y, TerrainVisualFamily family)
         {
-            return cells.TryGetCell(x, y, out var cell)
+            var isPlayable = cells.TryGetCell(x, y, out var cell);
+            if (family == TerrainVisualFamily.Water) return !isPlayable;
+
+            return isPlayable
                 && TerrainVisualFamilies.TryGet(cell.TerrainId, out var cellFamily)
                 && cellFamily == family;
         }

@@ -645,7 +645,7 @@ namespace SaltyGame
         public float PlaybackSpeed => playbackSpeed;
         public bool TrySetPlaybackSpeed(float value)
         {
-            if (value != 0.5f && value != 1f && value != 2f && value != 4f) return false;
+            if (value != 0.5f && value != 1f && value != 2f && value != 3f && value != 4f) return false;
             playbackSpeed = value;
             return true;
         }
@@ -2972,7 +2972,8 @@ namespace SaltyGame
                 seed + runNumber,
                 durationSeconds,
                 targetTicks,
-                activeGenomeSnapshot);
+                activeGenomeSnapshot,
+                enableCreatureProgression: true);
             if (continuousRun)
             {
                 run.ConfigureContinuousPhases(phaseLengthTicks);

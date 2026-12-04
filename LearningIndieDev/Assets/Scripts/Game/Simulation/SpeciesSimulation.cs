@@ -308,8 +308,9 @@ namespace SaltyGame
             Grid<SpeciesCell> previousSource,
             float stepIntervalSeconds,
             GenomeSimulationSnapshot genomeSnapshot,
-            RabbitLineage rabbitLineage,
-            int hiddenRabbits = 0)
+            PlayedSpeciesLineage playedSpeciesLineage,
+            int hiddenRabbits = 0,
+            CreatureProgression creatureProgression = null)
         {
             if (source == null)
             {
@@ -347,7 +348,8 @@ namespace SaltyGame
                 random,
                 metrics,
                 experimentalOptions,
-                previousSource);
+                previousSource,
+                creatureProgression);
             return CompleteStep(
                 source,
                 next,
@@ -364,8 +366,9 @@ namespace SaltyGame
                 experimentalOptions: experimentalOptions,
                 stepIntervalSeconds: stepIntervalSeconds,
                 genomeSnapshot: genomeSnapshot,
-                rabbitLineage: rabbitLineage,
-                hiddenRabbits: hiddenRabbits);
+                playedSpeciesLineage: playedSpeciesLineage,
+                hiddenRabbits: hiddenRabbits,
+                creatureProgression: creatureProgression);
         }
 
         public static SpeciesPairedStepResult StepPaired(
@@ -530,7 +533,8 @@ namespace SaltyGame
             System.Random random,
             SpeciesSimulationMetrics metrics,
             SpeciesExperimentalOptions experimentalOptions = null,
-            Grid<SpeciesCell> previousSource = null)
+            Grid<SpeciesCell> previousSource = null,
+            CreatureProgression creatureProgression = null)
         {
             ResolveAging(next, rules);
             ResolveResourceGrowthTimers(next, rules, terrainDefinitions);
@@ -538,8 +542,8 @@ namespace SaltyGame
             ResolveReproductionCooldowns(next);
             ResolveGestationTimers(next);
             ResolveScentDecay(next);
-            SpeciesBehaviorSystem.Update(
-                source, next, rules, random, metrics, previousSource, experimentalOptions);
+            SpeciesBehaviorSystem.UpdateWithEncounters(
+                source, next, rules, random, metrics, previousSource, experimentalOptions, creatureProgression);
         }
 
         static void ResolveScentDecay(Grid<SpeciesCell> next)
@@ -583,8 +587,9 @@ namespace SaltyGame
             SpeciesExperimentalOptions experimentalOptions = null,
             float stepIntervalSeconds = 0.1f,
             GenomeSimulationSnapshot genomeSnapshot = null,
-            RabbitLineage rabbitLineage = null,
-            int hiddenRabbits = 0)
+            PlayedSpeciesLineage playedSpeciesLineage = null,
+            int hiddenRabbits = 0,
+            CreatureProgression creatureProgression = null)
         {
             RecordSpeciesExposureStep(source, rules, metrics, experimentalOptions);
             ResolveAttacks(
@@ -597,15 +602,16 @@ namespace SaltyGame
                 attackOpportunityMode,
                 seed,
                 forcedOpportunity,
-                experimentalOptions);
-            ResolveMovement(source, next, rules, random, metrics);
+                experimentalOptions,
+                creatureProgression);
+            ResolveMovement(source, next, rules, random, metrics, creatureProgression);
             ResolveMetabolism(next, rules);
             ResolveTerrainRegrowth(next, terrainDefinitions);
             ResolveCrowdingMetabolism(next, rules, metrics, hiddenRabbits);
             ResolveStarvation(next, rules, metrics);
             ResolveSeedDrops(next, rules, terrainDefinitions, random, metrics, genomeSnapshot);
             ResolveWilt(next, rules, random, metrics);
-            ResolveGestationBirths(next, rules, alphaOffspringRules, random, metrics, rabbitLineage);
+            ResolveGestationBirths(next, rules, alphaOffspringRules, random, metrics, playedSpeciesLineage, creatureProgression);
             ResolveReproduction(
                 next,
                 rules,
@@ -614,8 +620,9 @@ namespace SaltyGame
                 random,
                 metrics,
                 stepIntervalSeconds,
-                rabbitLineage,
-                hiddenRabbits);
+                playedSpeciesLineage,
+                hiddenRabbits,
+                creatureProgression);
             ResolvePopulationLimit(next, maxPopulation, random, metrics, hiddenRabbits);
             return next;
         }
@@ -777,7 +784,8 @@ namespace SaltyGame
             SpeciesAttackOpportunityMode attackOpportunityMode,
             int seed,
             SpeciesAttackOpportunity? forcedOpportunity,
-            SpeciesExperimentalOptions experimentalOptions = null)
+            SpeciesExperimentalOptions experimentalOptions = null,
+            CreatureProgression creatureProgression = null)
         {
             var controlled = attackOpportunityMode == SpeciesAttackOpportunityMode.FixedRateDiagnostic;
             var paired = attackOpportunityMode == SpeciesAttackOpportunityMode.PairedLockstepDiagnostic;
@@ -892,6 +900,15 @@ namespace SaltyGame
                         var isCarnivoreHerbivoreInteraction = attackerRules.Role == SpeciesRole.Carnivore
                             && hasTargetRules
                             && targetRules.Role == SpeciesRole.Herbivore;
+                        var timedHunt = !controlled && !paired && creatureProgression != null
+                            && attackerRules.Role == SpeciesRole.Carnivore && target.IsCreature
+                            && (target.SpeciesId == creatureProgression.Species || attacker.SpeciesId == creatureProgression.Species);
+                        if (timedHunt)
+                        {
+                            if (next.GetCell(targetX, targetY).EntityId != target.EntityId) continue;
+                            creatureProgression.ObserveHunt(attacker.EntityId, target.EntityId);
+                            if (!creatureProgression.TryCompleteAttack(attacker.EntityId, target.EntityId)) break;
+                        }
                         var isPredatorPreyInteraction = collectSpeciesStatLines
                             && attackerRules.Role == SpeciesRole.Carnivore
                             && target.IsCreature
@@ -908,6 +925,9 @@ namespace SaltyGame
                                 targetX,
                                 targetY))
                         {
+                            if (creatureProgression != null
+                                && next.GetCell(targetX, targetY).EntityId == target.EntityId)
+                                creatureProgression.RecordAvoidedAttack(target, attacker.EntityId);
                             if (metrics != null && target.SpeciesId == metrics.MutationSpecies
                                 && metrics.MutationAvoidanceBonus > 0f
                                 && next.TryGetCell(targetX, targetY, out var stillPresent)
@@ -919,6 +939,11 @@ namespace SaltyGame
                                 metrics.RecordMutationAvoidedContact();
                             // Bev experimental pre-contact avoidance removes the interaction
                             // before ECN/PREY accounting and combat resolution.
+                            if (timedHunt)
+                            {
+                                metrics?.RecordActionCue(SimulationActionKind.AvoidedAttack, targetX, targetY, target, attacker);
+                                break;
+                            }
                             continue;
                         }
 
@@ -1030,6 +1055,7 @@ namespace SaltyGame
                                 damageDealt: Math.Min(damage, currentTarget.Health));
                             if (remainingHealth > 0)
                             {
+                                metrics?.RecordActionCue(SimulationActionKind.Hit, targetX, targetY, currentTarget, currentAttacker);
                                 if (metrics != null && attackerRules.Role == SpeciesRole.Carnivore
                                     && currentTarget.SpeciesId == metrics.MutationSpecies
                                     && metrics.MutationHealthBonus > 0f
@@ -1072,7 +1098,8 @@ namespace SaltyGame
                                     currentTarget,
                                     targetX,
                                     targetY,
-                                    SpeciesDeathCause.Combat);
+                                    SpeciesDeathCause.Combat,
+                                    attacker: currentAttacker);
                                 metrics?.Record(attacker.SpeciesId, combatKills: 1);
                             }
 
@@ -1081,6 +1108,7 @@ namespace SaltyGame
                         {
                             if (currentTarget.IsCreature)
                             {
+                                metrics?.RecordActionCue(SimulationActionKind.StoppedAttack, targetX, targetY, currentTarget, currentAttacker);
                                 metrics?.RecordCombatAttempt(
                                     attacker.SpeciesId,
                                     hit: false,
@@ -1532,9 +1560,11 @@ namespace SaltyGame
             Grid<SpeciesCell> next,
             IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
             System.Random random,
-            SpeciesSimulationMetrics metrics)
+            SpeciesSimulationMetrics metrics,
+            CreatureProgression creatureProgression)
         {
             var lowestMovementCost = float.MaxValue;
+            var fastestLeveledSpeed = 0f;
             for (var y = 0; y < source.Height; y++)
             {
                 for (var x = 0; x < source.Width; x++)
@@ -1545,6 +1575,13 @@ namespace SaltyGame
                     {
                         lowestMovementCost = Math.Min(lowestMovementCost, cell.MovementCost);
                     }
+                    if (creatureProgression != null && cell.IsCreature && cell.SpeciesId == creatureProgression.Species
+                        && rules.TryGetValue(cell.SpeciesId, out var baseRules))
+                    {
+                        var movementRules = creatureProgression.GetMovementRules(cell, baseRules);
+                        fastestLeveledSpeed = Math.Max(fastestLeveledSpeed,
+                            movementRules.MovementSpeed + movementRules.FleeMovementSpeedBonus);
+                    }
                 }
             }
 
@@ -1553,7 +1590,7 @@ namespace SaltyGame
                 lowestMovementCost = 1f;
             }
 
-            var movementPasses = 1;
+            var movementPasses = Math.Max(1, (int)Math.Ceiling(fastestLeveledSpeed / lowestMovementCost));
             foreach (var speciesRules in rules.Values)
             {
                 movementPasses = Math.Max(
@@ -1566,7 +1603,7 @@ namespace SaltyGame
             for (var pass = 0; pass < movementPasses; pass++)
             {
                 var movementSource = pass == 0 ? source : next.Copy();
-                ResolveMovementPass(movementSource, next, rules, pass, random, metrics);
+                ResolveMovementPass(movementSource, next, rules, pass, random, metrics, creatureProgression);
             }
         }
 
@@ -1621,7 +1658,8 @@ namespace SaltyGame
             IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
             int movementPass,
             System.Random random,
-            SpeciesSimulationMetrics metrics)
+            SpeciesSimulationMetrics metrics,
+            CreatureProgression creatureProgression)
         {
             var moved = new bool[source.StorageCount];
             var claimed = new bool[source.StorageCount];
@@ -1644,6 +1682,9 @@ namespace SaltyGame
                 {
                     continue;
                 }
+
+                if (creatureProgression != null && currentCell.SpeciesId == creatureProgression.Species)
+                    speciesRules = creatureProgression.GetMovementRules(currentCell, speciesRules);
 
                 if (speciesRules.TryGetBehaviorStateRule(currentCell.BehaviorState, out var behaviorStateRule)
                     && behaviorStateRule.StopsMovement)
@@ -2919,7 +2960,8 @@ namespace SaltyGame
             IReadOnlyDictionary<SpeciesId, AlphaOffspringRule> alphaOffspringRules,
             System.Random random,
             SpeciesSimulationMetrics metrics,
-            RabbitLineage rabbitLineage)
+            PlayedSpeciesLineage playedSpeciesLineage,
+            CreatureProgression creatureProgression)
         {
             // Newborns have no pending litter, and occupied cells cannot be birth sites.
             // This pass can read and write the same grid without copying it.
@@ -3025,9 +3067,9 @@ namespace SaltyGame
                         }
 
                         next.SetCell(childX, childY, offspring);
-                        if (rabbitLineage != null && parent.SpeciesId == RabbitSpeciesId)
+                        if (playedSpeciesLineage?.Species == parent.SpeciesId)
                         {
-                            rabbitLineage.RecordBirth(offspring.EntityId, parent.EntityId, parent.Gestation.MateEntityId);
+                            playedSpeciesLineage.RecordBirth(offspring.EntityId, parent.EntityId, parent.Gestation.MateEntityId);
                         }
                         offspringLocations?.Add(new Vector2Int(childX, childY));
                         births++;
@@ -3049,6 +3091,7 @@ namespace SaltyGame
                         continue;
                     }
 
+                    creatureProgression?.RecordLitter(parent, parent.Gestation.MateEntityId);
                     if (offspringLocations != null)
                     {
                         var energyPerOffspring = parent.Gestation.OffspringEnergyPool / births;
@@ -3091,7 +3134,9 @@ namespace SaltyGame
             SpeciesId species,
             SpeciesRules speciesRules,
             int requestedLitter,
-            SpeciesSimulationMetrics metrics)
+            SpeciesSimulationMetrics metrics,
+            PlayedSpeciesLineage relationshipLineage,
+            CreatureProgression creatureProgression)
         {
             var parent = next.GetCell(x, y);
             var hasMate = mateX >= 0;
@@ -3162,6 +3207,8 @@ namespace SaltyGame
                 }
 
                 next.SetCell(mateX, mateY, updatedMate.WithReproductionCooldown(cooldown));
+                if (relationshipLineage?.Species == species) relationshipLineage.RecordPairing(parent.EntityId, mate.EntityId);
+                if (creatureProgression?.Species == species) creatureProgression.ObservePairing(parent.EntityId, mate.EntityId);
             }
 
             // The reproduction funnel classifies the mating attempt here;
@@ -3177,8 +3224,9 @@ namespace SaltyGame
             System.Random random,
             SpeciesSimulationMetrics metrics,
             float stepIntervalSeconds,
-            RabbitLineage rabbitLineage,
-            int hiddenRabbits)
+            PlayedSpeciesLineage playedSpeciesLineage,
+            int hiddenRabbits,
+            CreatureProgression creatureProgression)
         {
             var source = next.Copy();
             var claimed = new bool[source.StorageCount];
@@ -3249,6 +3297,7 @@ namespace SaltyGame
                     var sameSpeciesNeighbors = 0;
                     var mateX = -1;
                     var mateY = -1;
+                    var timedMating = parent.IsCreature && creatureProgression?.Species == parent.SpeciesId;
                     if (speciesRules.ReproductionNeighborCount > 0
                         || speciesRules.MaxReproductionGroupSize > 0)
                     {
@@ -3260,6 +3309,7 @@ namespace SaltyGame
                             {
                                 sameSpeciesNeighbors++;
                                 if (mateX < 0
+                                    && (!timedMating || creatureProgression.CanPair(parent.EntityId, neighbor.EntityId))
                                     && (speciesRules.GestationTicks == 0
                                         || (neighbor.PendingLitterSize == 0
                                             && next.GetCell(resolvedMateX, resolvedMateY)
@@ -3314,6 +3364,14 @@ namespace SaltyGame
                         continue;
                     }
 
+                    if (timedMating && speciesRules.ReproductionNeighborCount > 0
+                        && (!hasMatingPartner || currentParent.BehaviorState == SpeciesBehaviorState.Threatened
+                            || matingPartner.BehaviorState == SpeciesBehaviorState.Threatened
+                            || !creatureProgression.TryCompleteMating(parent.EntityId, matingPartner.EntityId)))
+                    {
+                        continue;
+                    }
+
                     var reproductionPattern = source.GetPattern(x, y, speciesRules.ReproductionPattern);
                     var startOffset = reproductionPattern.Count == 0 ? 0 : random.Next(reproductionPattern.Count);
                     var chanceRoll = random.NextDouble();
@@ -3332,7 +3390,10 @@ namespace SaltyGame
                         && metrics.MutationReproductionBonus > 0f && chanceRollSucceeded
                         && chanceRoll > Math.Max(0f, speciesRules.ReproductionChance
                             - metrics.MutationReproductionBonus))
+                    {
                         metrics.RecordMutationChangedReproductionRoll();
+                        if (parent.IsCreature) metrics.RecordActionCue(SimulationActionKind.ReproductiveDrive, x, y, parent);
+                    }
 
                     var reproductionSucceeded = usesTimedPlantGrowth || chanceRollSucceeded;
                     ApplyReproductionCooldown(
@@ -3371,7 +3432,9 @@ namespace SaltyGame
                             parent.SpeciesId,
                             speciesRules,
                             requestedLitter,
-                            metrics);
+                            metrics,
+                            creatureProgression != null ? playedSpeciesLineage : null,
+                            creatureProgression);
                         populationCounts[parent.SpeciesId] = currentSpeciesPopulation
                             + next.GetCell(x, y).PendingLitterSize;
                         continue;
@@ -3434,9 +3497,9 @@ namespace SaltyGame
 
                         next.SetCell(childX, childY, offspring);
                         populationCounts[parent.SpeciesId] = populationCounts[parent.SpeciesId] + 1;
-                        if (rabbitLineage != null && parent.SpeciesId == RabbitSpeciesId)
+                        if (!parentIsPlant && playedSpeciesLineage?.Species == parent.SpeciesId)
                         {
-                            rabbitLineage.RecordBirth(offspring.EntityId, parent.EntityId, matingPartner.EntityId);
+                            playedSpeciesLineage.RecordBirth(offspring.EntityId, parent.EntityId, matingPartner.EntityId);
                         }
                         distributedOffspringLocations?.Add(new Vector2Int(childX, childY));
                         claimed[childIndex] = true;
@@ -3459,6 +3522,11 @@ namespace SaltyGame
 
                     if (births > 0)
                     {
+                        creatureProgression?.RecordLitter(parent, matingPartner.EntityId);
+                        if (hasMatingPartner && creatureProgression != null && playedSpeciesLineage?.Species == parent.SpeciesId)
+                            playedSpeciesLineage.RecordPairing(parent.EntityId, matingPartner.EntityId);
+                        if (hasMatingPartner && creatureProgression?.Species == parent.SpeciesId)
+                            creatureProgression.ObservePairing(parent.EntityId, matingPartner.EntityId);
                         if (distributedOffspringLocations != null)
                         {
                             var energyPool = speciesRules.MatingEnergyCost
@@ -3649,6 +3717,7 @@ namespace SaltyGame
                         SpeciesBehaviorState.Eating,
                         Math.Max(1, eater.BehaviorStateTicks)));
             metrics?.RecordFoodAction(eater.SpeciesId, successful: true, consumedAmount: consumedEnergy);
+            metrics?.RecordActionCue(SimulationActionKind.Ate, eaterX, eaterY, eater);
             var remainingEnergy = availableEnergy - consumedEnergy;
             next.SetCell(plantX, plantY, plant.IsTerrainResource
                 ? remainingEnergy > 0f
@@ -3711,6 +3780,7 @@ namespace SaltyGame
                         Math.Max(1, currentEater.BehaviorStateTicks)));
             next.SetCell(meatX, meatY, meat.WithMeatEnergy(availableEnergy - consumedEnergy));
             metrics?.RecordFoodAction(eater.SpeciesId, successful: true, consumedAmount: consumedEnergy);
+            metrics?.RecordActionCue(SimulationActionKind.Ate, eaterX, eaterY, currentEater);
             return true;
         }
 
@@ -4004,7 +4074,18 @@ namespace SaltyGame
             System.Random random,
             SpeciesSimulationMetrics metrics = null,
             Grid<SpeciesCell> previousSource = null,
-            SpeciesExperimentalOptions experimentalOptions = null)
+            SpeciesExperimentalOptions experimentalOptions = null) =>
+            UpdateWithEncounters(source, next, rules, random, metrics, previousSource, experimentalOptions, null);
+
+        internal static void UpdateWithEncounters(
+            Grid<SpeciesCell> source,
+            Grid<SpeciesCell> next,
+            IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
+            System.Random random,
+            SpeciesSimulationMetrics metrics,
+            Grid<SpeciesCell> previousSource,
+            SpeciesExperimentalOptions experimentalOptions,
+            CreatureProgression creatureProgression)
         {
             if (source == null)
             {
@@ -4067,7 +4148,12 @@ namespace SaltyGame
                         speciesRules,
                         rules,
                         random,
-                        previousEntityPositions);
+                        previousEntityPositions,
+                        out var huntTargetId);
+                    if (creatureProgression != null && speciesRules.Role == SpeciesRole.Carnivore
+                        && (speciesRules.DietTargetId == creatureProgression.Species || cell.SpeciesId == creatureProgression.Species)
+                        && (state == SpeciesBehaviorState.Hunting || state == SpeciesBehaviorState.Attacking))
+                        creatureProgression.ObserveHunt(cell.EntityId, huntTargetId);
                     var transitioned = state != cell.BehaviorState;
                     var stateTicks = !transitioned
                         ? cell.BehaviorStateTicks + 1
@@ -4255,8 +4341,10 @@ namespace SaltyGame
             SpeciesRules speciesRules,
             IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
             System.Random random,
-            IReadOnlyDictionary<long, Vector2Int> previousEntityPositions)
+            IReadOnlyDictionary<long, Vector2Int> previousEntityPositions,
+            out long huntTargetId)
         {
+            huntTargetId = 0;
             if (previousEntityPositions != null
                 && SpeciesPerception.TryFindApproachingThreatTarget(
                     cells,
@@ -4302,6 +4390,7 @@ namespace SaltyGame
                     random,
                     out var priorityFood))
                 {
+                    huntTargetId = priorityFood.Cell.EntityId;
                     return IsAdjacent(cells, x, y, priorityFood.Location)
                         ? priorityFood.Cell.IsCreature
                             ? SpeciesBehaviorState.Attacking
@@ -4309,13 +4398,15 @@ namespace SaltyGame
                         : SpeciesBehaviorState.Hunting;
                 }
 
-                if (SpeciesPerception.TryFindTrackedFoodTarget(cells, cell, speciesRules, out _))
+                if (SpeciesPerception.TryFindTrackedFoodTarget(cells, cell, speciesRules, out var tracked))
                 {
+                    huntTargetId = tracked.Cell.EntityId;
                     return SpeciesBehaviorState.Hunting;
                 }
 
                 if (SpeciesPerception.TryFindScentMemoryTarget(cells, cell.ScentMemory, out _))
                 {
+                    huntTargetId = cell.ScentMemory.TargetEntityId;
                     return SpeciesBehaviorState.Hunting;
                 }
             }
@@ -4352,6 +4443,7 @@ namespace SaltyGame
                     random,
                     out var food))
             {
+                huntTargetId = food.Cell.EntityId;
                 return IsAdjacent(cells, x, y, food.Location)
                     ? food.Cell.IsCreature
                         ? SpeciesBehaviorState.Attacking
@@ -4360,14 +4452,16 @@ namespace SaltyGame
             }
 
             if (ShouldForage(cell, speciesRules)
-                && SpeciesPerception.TryFindTrackedFoodTarget(cells, cell, speciesRules, out _))
+                && SpeciesPerception.TryFindTrackedFoodTarget(cells, cell, speciesRules, out var trackedFood))
             {
+                huntTargetId = trackedFood.Cell.EntityId;
                 return SpeciesBehaviorState.Hunting;
             }
 
             if (ShouldForage(cell, speciesRules)
                 && SpeciesPerception.TryFindScentMemoryTarget(cells, cell.ScentMemory, out _))
             {
+                huntTargetId = cell.ScentMemory.TargetEntityId;
                 return SpeciesBehaviorState.Hunting;
             }
 

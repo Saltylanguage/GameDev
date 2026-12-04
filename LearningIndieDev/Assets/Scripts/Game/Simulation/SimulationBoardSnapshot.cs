@@ -11,6 +11,7 @@ namespace SaltyGame
         readonly SimulationCellSnapshot[] cells;
         readonly int[] grassVertices;
         readonly int[] desertVertices;
+        readonly int[] waterVertices;
         readonly HashSet<int> burrowCellIndices;
         readonly IReadOnlyDictionary<SpeciesId, SpeciesRole> speciesRoles;
 
@@ -21,9 +22,11 @@ namespace SaltyGame
             int tick,
             SimulationRunStatus status,
             SpeciesId playerSpecies,
+            bool usesCreatureCues,
             SimulationCellSnapshot[] cells,
             int[] grassVertices,
             int[] desertVertices,
+            int[] waterVertices,
             int[] burrowCellIndices,
             IReadOnlyDictionary<SpeciesId, SpeciesRole> speciesRoles)
         {
@@ -33,9 +36,11 @@ namespace SaltyGame
             Tick = tick;
             Status = status;
             PlayerSpecies = playerSpecies;
+            UsesCreatureCues = usesCreatureCues;
             this.cells = cells;
             this.grassVertices = grassVertices;
             this.desertVertices = desertVertices;
+            this.waterVertices = waterVertices;
             this.burrowCellIndices = new HashSet<int>(burrowCellIndices);
             this.speciesRoles = speciesRoles;
         }
@@ -58,19 +63,28 @@ namespace SaltyGame
                     if (!run.Cells.IsPlayableCell(x, y)) continue;
                     var cell = run.Cells.GetCell(x, y);
                     var terrainMask = TerrainTileResolver.ResolveTerrainMask(run.Cells, x, y, cell.TerrainId);
-                    cells[x + y * run.Cells.Width] = SimulationCellSnapshot.Create(cell, terrainMask);
+                    var cues = cell.IsCreature ? run.GetCreatureBoardCues(cell.EntityId) : CreatureBoardCue.None;
+                    var hasTrackingTarget = cell.IsCreature && cell.TrackingTargetEntityId > 0 && cell.TrackingTicksRemaining > 0
+                        && run.Cells.TryGetCell(cell.TrackingTargetX, cell.TrackingTargetY, out var trackedTarget)
+                        && trackedTarget.IsCreature && trackedTarget.EntityId == cell.TrackingTargetEntityId;
+                    cells[x + y * run.Cells.Width] = SimulationCellSnapshot.Create(cell, terrainMask, cues, hasTrackingTarget);
                 }
             }
 
             var vertexWidth = run.Cells.Width + 1;
             var grassVertices = new int[vertexWidth * (run.Cells.Height + 1)];
             var desertVertices = new int[grassVertices.Length];
+            var waterVertices = run.Cells.Count == run.Cells.StorageCount ? null : new int[grassVertices.Length];
             for (var y = 0; y <= run.Cells.Height; y++)
             for (var x = 0; x <= run.Cells.Width; x++)
             {
                 var index = x + y * vertexWidth;
                 grassVertices[index] = TerrainTileResolver.ResolveVertexMask(run.Cells, x, y, TerrainVisualFamily.Grass);
                 desertVertices[index] = TerrainTileResolver.ResolveVertexMask(run.Cells, x, y, TerrainVisualFamily.Desert);
+                if (waterVertices != null)
+                {
+                    waterVertices[index] = TerrainTileResolver.ResolveVertexMask(run.Cells, x, y, TerrainVisualFamily.Water);
+                }
             }
 
             var speciesRoles = new Dictionary<SpeciesId, SpeciesRole>();
@@ -89,9 +103,11 @@ namespace SaltyGame
                 run.Tick,
                 run.Status,
                 playerSpecies,
+                run.CreatureProgression != null,
                 cells,
                 grassVertices,
                 desertVertices,
+                waterVertices,
                 run.CopyRabbitBurrowCellIndices(),
                 speciesRoles);
         }
@@ -103,6 +119,7 @@ namespace SaltyGame
         public int Tick { get; }
         public SimulationRunStatus Status { get; }
         public SpeciesId PlayerSpecies { get; }
+        public bool UsesCreatureCues { get; }
         public IReadOnlyList<SimulationCellSnapshot> Cells => cells;
         public IReadOnlyDictionary<SpeciesId, SpeciesRole> SpeciesRoles => speciesRoles;
 
@@ -122,7 +139,13 @@ namespace SaltyGame
             {
                 throw new ArgumentOutOfRangeException(nameof(x), $"Vertex ({x}, {y}) is outside the board.");
             }
-            return (family == TerrainVisualFamily.Grass ? grassVertices : desertVertices)[x + y * (Width + 1)];
+            var index = x + y * (Width + 1);
+            return family switch
+            {
+                TerrainVisualFamily.Grass => grassVertices[index],
+                TerrainVisualFamily.Water => waterVertices?[index] ?? 0,
+                _ => desertVertices[index],
+            };
         }
 
         public SimulationCellSnapshot GetCell(int x, int y)
@@ -150,7 +173,7 @@ namespace SaltyGame
 
     public readonly struct SimulationCellSnapshot
     {
-        SimulationCellSnapshot(SpeciesCell cell, int terrainVariantMask)
+        SimulationCellSnapshot(SpeciesCell cell, int terrainVariantMask, CreatureBoardCue cues, bool hasTrackingTarget)
         {
             IsPlayable = true;
             IsOccupied = cell.IsOccupied;
@@ -173,13 +196,20 @@ namespace SaltyGame
             MovementCost = cell.MovementCost;
             BehaviorState = cell.BehaviorState;
             BehaviorStateTicks = cell.BehaviorStateTicks;
+            HasTrackingTarget = hasTrackingTarget;
+            IsFollowingScent = cell.ScentMemory.IsActive;
             AttackCooldownTicksRemaining = cell.AttackCooldownTicksRemaining;
+            PendingLitterSize = cell.PendingLitterSize;
+            GestationTicksRemaining = cell.GestationTicksRemaining;
+            GestationTotalTicks = cell.GestationTotalTicks;
+            CreatureCues = cues;
             TerrainVariantMask = terrainVariantMask;
         }
 
-        public static SimulationCellSnapshot Create(SpeciesCell cell, int terrainVariantMask)
+        public static SimulationCellSnapshot Create(SpeciesCell cell, int terrainVariantMask,
+            CreatureBoardCue cues = CreatureBoardCue.None, bool hasTrackingTarget = false)
         {
-            return new SimulationCellSnapshot(cell, terrainVariantMask);
+            return new SimulationCellSnapshot(cell, terrainVariantMask, cues, hasTrackingTarget);
         }
 
         public bool IsPlayable { get; }
@@ -203,7 +233,13 @@ namespace SaltyGame
         public float MovementCost { get; }
         public SpeciesBehaviorState BehaviorState { get; }
         public int BehaviorStateTicks { get; }
+        public bool HasTrackingTarget { get; }
+        public bool IsFollowingScent { get; }
         public int AttackCooldownTicksRemaining { get; }
+        public int PendingLitterSize { get; }
+        public int GestationTicksRemaining { get; }
+        public int GestationTotalTicks { get; }
+        public CreatureBoardCue CreatureCues { get; }
         public int TerrainVariantMask { get; }
     }
 }

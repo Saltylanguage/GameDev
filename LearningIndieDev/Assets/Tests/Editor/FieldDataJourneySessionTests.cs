@@ -184,6 +184,10 @@ namespace SaltyGame.EditorTests
                     manager.Advance(10f);
                     Assert.That(run.Tick, Is.EqualTo(boundary * 100),
                         "A round decision or shop must not advance simulation time.");
+                    var rabbitsBeforeNode = boundary % definition.RoundsPerNode == 0
+                        ? AllCells(run.Cells).Where(cell => cell.IsCreature && cell.SpeciesId == new SpeciesId("rabbit"))
+                            .ToDictionary(cell => cell.EntityId)
+                        : null;
                     Assert.That(ContinueSession(session), Is.True);
                     Assert.That(session.State, Is.EqualTo(FieldDataJourneyFlowState.Running));
                     Assert.That(session.Run, Is.SameAs(run));
@@ -195,8 +199,15 @@ namespace SaltyGame.EditorTests
                         Assert.That(run.PopulationHistory[run.Tick].GetCount(new SpeciesId("rabbit")),
                             Is.EqualTo(run.PhaseResults[boundary - 1].ClosingPopulation.GetCount(new SpeciesId("rabbit"))));
                         Assert.That(run.PopulationHistory[run.Tick].GetCount(new SpeciesId("plant")), Is.EqualTo(500));
-                        Assert.That(AllCells(run.Cells).Where(cell => cell.IsCreature && cell.SpeciesId == new SpeciesId("rabbit"))
-                            .All(cell => cell.Age == 0 && cell.Energy == 1000), Is.True);
+                        var carriedRabbits = AllCells(run.Cells)
+                            .Where(cell => cell.IsCreature && cell.SpeciesId == new SpeciesId("rabbit"))
+                            .ToDictionary(cell => cell.EntityId);
+                        Assert.That(carriedRabbits.Keys, Is.EquivalentTo(rabbitsBeforeNode.Keys));
+                        foreach (var rabbit in carriedRabbits)
+                        {
+                            Assert.That(rabbit.Value.Age, Is.EqualTo(rabbitsBeforeNode[rabbit.Key].Age));
+                            Assert.That(rabbit.Value.Energy, Is.EqualTo(rabbitsBeforeNode[rabbit.Key].Energy));
+                        }
                     }
                 }
 
@@ -220,7 +231,7 @@ namespace SaltyGame.EditorTests
 
         [TestCase("rabbit")]
         [TestCase("fox")]
-        public void NodeResetRestoresEveryNonplayedSpeciesAndRecreatesPlayedIndividuals(string playerId)
+        public void NodeResetRestoresEveryNonplayedSpeciesAndPreservesPlayedIndividuals(string playerId)
         {
             var rabbit = new SpeciesId("rabbit");
             var deer = new SpeciesId("deer");
@@ -239,8 +250,11 @@ namespace SaltyGame.EditorTests
 
             Assert.That(runner.AdvanceOneTick(), Is.True);
             var carried = run.PopulationHistory[run.Tick].GetCount(player);
-            var oldIds = AllCells(run.Cells).Where(cell => cell.IsCreature && cell.SpeciesId == player)
+            var oldIndividuals = AllCells(run.Cells).Where(cell => cell.IsCreature && cell.SpeciesId == player)
+                .ToDictionary(cell => cell.EntityId);
+            var oldRabbitIds = AllCells(run.Cells).Where(cell => cell.IsCreature && cell.SpeciesId == rabbit)
                 .Select(cell => cell.EntityId).ToArray();
+            var birthEventsBeforeNode = run.Metrics.BirthEvents.ToArray();
             Assert.That(runner.TryStartNextSimulationNode(2, out var error), Is.True, error);
 
             Assert.That(run.PopulationHistory[run.Tick].GetCount(player), Is.EqualTo(carried));
@@ -252,8 +266,18 @@ namespace SaltyGame.EditorTests
             Assert.That(run.PopulationInterventions.Where(action => action.Source == "node-reset-2")
                 .All(action => action.Amount == run.PopulationHistory[run.Tick].GetCount(action.Species)
                     - run.PhaseResults[0].ClosingPopulation.GetCount(action.Species)), Is.True);
-            Assert.That(AllCells(run.Cells).Where(cell => cell.IsCreature && cell.SpeciesId == player)
-                .All(cell => cell.Age == 0 && !oldIds.Contains(cell.EntityId)), Is.True);
+            var carriedIndividuals = AllCells(run.Cells).Where(cell => cell.IsCreature && cell.SpeciesId == player)
+                .ToDictionary(cell => cell.EntityId);
+            Assert.That(carriedIndividuals.Keys, Is.EquivalentTo(oldIndividuals.Keys));
+            foreach (var individual in carriedIndividuals)
+            {
+                Assert.That(individual.Value.Age, Is.EqualTo(oldIndividuals[individual.Key].Age));
+                Assert.That(individual.Value.Energy, Is.EqualTo(oldIndividuals[individual.Key].Energy));
+            }
+            Assert.That(run.Metrics.BirthEvents, Is.EquivalentTo(birthEventsBeforeNode));
+            if (player != rabbit)
+                Assert.That(AllCells(run.Cells).Where(cell => cell.IsCreature && cell.SpeciesId == rabbit)
+                    .All(cell => !oldRabbitIds.Contains(cell.EntityId)), Is.True);
         }
 
         static IEnumerable<SpeciesCell> AllCells(Grid<SpeciesCell> grid)
@@ -408,9 +432,14 @@ namespace SaltyGame.EditorTests
                 Assert.That(session.Run.PopulationHistory[session.Run.Tick].GetCount(species), Is.EqualTo(carriedRabbits));
                 Assert.That(session.Run.PopulationHistory[session.Run.Tick].GetCount(new SpeciesId("plant")), Is.EqualTo(500));
                 Assert.That(AllCells(session.Run.Cells).Where(cell => cell.IsCreature && cell.SpeciesId == species)
-                    .All(cell => cell.Age == 0 && cell.Energy == applied.StartingEnergy
-                        && !oldRabbitIds.Contains(cell.EntityId)), Is.True,
-                    "The shop starts a fresh node and carries only the Rabbit count.");
+                    .Select(cell => cell.EntityId), Is.EquivalentTo(oldRabbitIds));
+                var carriedCreature = AllCells(session.Run.Cells)
+                    .Single(cell => cell.IsCreature && cell.EntityId == creature.EntityId);
+                Assert.That(carriedCreature.Age, Is.EqualTo(23));
+                Assert.That(carriedCreature.Energy, Is.EqualTo(17));
+                Assert.That(carriedCreature.AttackCooldownTicksRemaining, Is.EqualTo(4));
+                Assert.That(carriedCreature.ReproductionCooldownTicksRemaining, Is.EqualTo(7));
+                Assert.That(carriedCreature.BehaviorState, Is.EqualTo(SpeciesBehaviorState.Sleeping));
 
                 for (var round = 7; round <= 12; round++)
                 {

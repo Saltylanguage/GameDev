@@ -24,6 +24,25 @@ namespace SaltyGame
                 typeof(GalapagOSWindow),
                 new PropertyMetadata(true));
 
+        public static readonly DependencyProperty MaximizeCommandProperty =
+            DependencyProperty.RegisterAttached("MaximizeCommand", typeof(ICommand), typeof(GalapagOSWindow));
+
+        public static readonly DependencyProperty IsMaximizedProperty =
+            DependencyProperty.RegisterAttached("IsMaximized", typeof(bool), typeof(GalapagOSWindow),
+                new PropertyMetadata(false));
+
+        public static void SetMaximizeCommand(DependencyObject element, ICommand value) =>
+            element.SetValue(MaximizeCommandProperty, value);
+
+        public static ICommand GetMaximizeCommand(DependencyObject element) =>
+            (ICommand)element.GetValue(MaximizeCommandProperty);
+
+        public static void SetIsMaximized(DependencyObject element, bool value) =>
+            element.SetValue(IsMaximizedProperty, value);
+
+        public static bool GetIsMaximized(DependencyObject element) =>
+            (bool)element.GetValue(IsMaximizedProperty);
+
         public static void SetIconSource(DependencyObject element, ImageSource value)
         {
             element.SetValue(IconSourceProperty, value);

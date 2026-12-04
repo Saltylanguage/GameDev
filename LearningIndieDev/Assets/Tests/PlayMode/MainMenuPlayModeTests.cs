@@ -489,7 +489,7 @@ namespace SaltyGame.PlayModeTests
             LaunchRabbitJourney(MapTopologyDefinition.FixedShape.AuthoredLayout);
 
         [UnityTest]
-        public IEnumerator DetachedIslandLaunchesFromMainMenuAndTracksASeamCrossing() =>
+        public IEnumerator DetachedIslandLaunchesFromMainMenuWithBoundedShorelines() =>
             LaunchRabbitJourney(MapTopologyDefinition.FixedShape.IrregularLand);
 
         private static IEnumerator LaunchRabbitJourney(MapTopologyDefinition.FixedShape? shape = null)
@@ -525,7 +525,7 @@ namespace SaltyGame.PlayModeTests
                     authored = Object.Instantiate(preview.SelectedScenario);
                     authored.name = preview.SelectedScenario.name;
                     var map = shape == MapTopologyDefinition.FixedShape.IrregularLand
-                        ? "{\"width\":68,\"height\":48,\"mapLayout\":{\"shape\":8,\"mapSeed\":17,\"edgeRoughness\":65,\"interiorHole\":true,\"detachedIsland\":true}}"
+                        ? "{\"width\":68,\"height\":48,\"mapLayout\":{\"shape\":8,\"mapSeed\":17,\"edgeRoughness\":65,\"mainlandRadiusPercent\":70,\"keepOuterWaterRim\":false,\"interiorHole\":true,\"detachedIsland\":true}}"
                         : "{\"width\":36,\"height\":20,\"mapLayout\":{\"shape\":0,\"explicitLayout\":false}}";
                     JsonUtility.FromJsonOverwrite(map, authored);
                     preview.ConfigureScenarioOptions(new[] { authored });
@@ -544,13 +544,61 @@ namespace SaltyGame.PlayModeTests
                     source.isPlaying && source.clip != null && source.clip.name == "CozyPond"), Is.True);
                 Assert.That(session.Current.UnlockedGenomeSpeciesIds, Is.Empty);
 
+                var outputDirectory = GalapagOSVisualAcceptanceTests.TryGetVisualOutputDirectory();
+                if (!shape.HasValue)
+                {
+                    var camera = GameObject.Find("GalapagOS Simulation View").GetComponent<Camera>();
+                    if (outputDirectory != null)
+                    {
+                        ExecuteCommand(desktop.GetComponent("SaltyGame.VM_SimulationShell"), "ResetZoomCommand");
+                        yield return GalapagOSVisualAcceptanceTests.CaptureCamera(outputDirectory, "forest-edge-shorelines", camera);
+                    }
+
+                    preview.PauseSimulation();
+                    yield return null;
+                    var board = desktop.GetComponent("SaltyGame.VM_SimulationBoard");
+                    var names = GalapagOSVisualAcceptanceTests.GetCreatureNameLibrary(board);
+                    var cells = preview.Run.Cells;
+                    var rabbit = new SpeciesId("rabbit");
+                    var position = cells.Topology.PlayableCoordinates.First(cell => cells.GetCell(cell.x, cell.y).SpeciesId == rabbit);
+                    var name = names.GetName(rabbit, cells.GetCell(position.x, position.y).EntityId);
+                    Assert.That(name, Is.Not.Null.And.Not.Empty);
+                    Assert.That(board.GetType().GetMethod("SelectCell").Invoke(board, new object[] { position.x, position.y }), Is.True);
+                    Assert.That(board.GetType().GetProperty("CreatureTitle").GetValue(board), Is.EqualTo(name));
+                    const string reducedMotionKey = "GalapagOS.ReducedMotion";
+                    var savedMotion = PlayerPrefs.GetInt(reducedMotionKey, -1);
+                    try
+                    {
+                        var view = camera.GetComponent("NoesisView");
+                        var content = (Noesis.FrameworkElement)view.GetType().GetProperty("Content").GetValue(view);
+                        var window = (Noesis.HeaderedContentControl)content.FindName("SimulationWindow");
+                        var panel = (Noesis.FrameworkElement)window.Content;
+                        var map = (Noesis.FrameworkElement)(content.FindName("SimulationBoard") ?? panel.FindName("SimulationBoard"));
+                        Assert.That(map.TryFindResource("Simulation.MapSelectionAccent"), Is.InstanceOf<Noesis.SolidColorBrush>());
+                        var lift = map.GetType().GetField("selectionMarkerLift", BindingFlags.Instance | BindingFlags.NonPublic);
+                        PlayerPrefs.SetInt(reducedMotionKey, 0);
+                        deadline = Time.realtimeSinceStartup + 1f;
+                        while ((int)lift.GetValue(map) == 0 && Time.realtimeSinceStartup < deadline) yield return null;
+                        Assert.That((int)lift.GetValue(map), Is.GreaterThan(0), "The Follow pointer should bob over the selected creature.");
+                        PlayerPrefs.SetInt(reducedMotionKey, 1);
+                        yield return null;
+                        Assert.That((int)lift.GetValue(map), Is.Zero, "Reduced Motion should hold the pointer steady.");
+                    }
+                    finally
+                    {
+                        if (savedMotion < 0) PlayerPrefs.DeleteKey(reducedMotionKey);
+                        else PlayerPrefs.SetInt(reducedMotionKey, savedMotion);
+                    }
+                    if (outputDirectory != null)
+                        yield return GalapagOSVisualAcceptanceTests.CaptureCamera(outputDirectory, "named-rabbit-journey", camera);
+                }
+
                 if (authored != null)
                 {
                     preview.PauseSimulation();
                     var topology = preview.Run.Cells.Topology;
                     Assert.That(topology.Fingerprint, Is.EqualTo(authored.CreateRuntimeData().Topology.Fingerprint));
                     var camera = GameObject.Find("GalapagOS Simulation View").GetComponent<Camera>();
-                    var outputDirectory = GalapagOSVisualAcceptanceTests.TryGetVisualOutputDirectory();
                     if (shape == MapTopologyDefinition.FixedShape.AuthoredLayout)
                     {
                         Assert.That(topology, Is.TypeOf<RectangularGridTopology>());
@@ -564,14 +612,14 @@ namespace SaltyGame.PlayModeTests
                         .OrderByDescending(cells => cells.Count()).First(cells =>
                         {
                             var first = cells.First();
-                            return topology.TryResolveOffset(first.x, first.y, Vector2Int.left, out var destination)
-                                && destination.x > first.x && destination != cells.Last();
+                            var last = cells.Last();
+                            return topology.GetDistance(first.x, first.y, last.x, last.y) == int.MaxValue;
                         });
                     var source = sharedRow.First();
                     var island = sharedRow.Last();
-                    Assert.That(topology.TryResolveOffset(source.x, source.y, Vector2Int.left, out var arrival), Is.True);
-                    Assert.That(topology.GetDistance(source.x, source.y, island.x, island.y), Is.EqualTo(int.MaxValue));
-                    var between = Enumerable.Range(arrival.x + 1, island.x - arrival.x - 1)
+                    Assert.That(topology.TryResolveOffset(source.x, source.y, Vector2Int.left, out _), Is.False);
+                    Assert.That(topology.TryResolveOffset(island.x, island.y, Vector2Int.right, out _), Is.False);
+                    var between = Enumerable.Range(source.x + 1, island.x - source.x - 1)
                         .First(x => !topology.IsPlayableCell(x, source.y));
                     var boardSnapshot = SimulationBoardSnapshot.Create(preview.Run, preview.ActiveSpeciesRules, preview.PlayerSpecies);
                     Assert.That(boardSnapshot.TryGetCell(between, source.y, out _), Is.False);
@@ -580,18 +628,6 @@ namespace SaltyGame.PlayModeTests
                     {
                         yield return GalapagOSVisualAcceptanceTests.CaptureCamera(outputDirectory, "irregular-land-with-detached-island", camera);
                     }
-                    var content = (Noesis.FrameworkElement)camera.GetComponent<NoesisView>().Content;
-                    var window = content.FindName("SimulationWindow") as Noesis.HeaderedContentControl;
-                    var panel = window?.Content as Noesis.FrameworkElement;
-                    var button = (content.FindName("TrackCreatureButton") ?? panel?.FindName("TrackCreatureButton")) as Noesis.Button;
-                    var ledger = (content.FindName("FieldLedgerScroll") ?? panel?.FindName("FieldLedgerScroll")) as Noesis.ScrollViewer;
-                    Assert.That(button, Is.Not.Null);
-                    Assert.That(ledger, Is.Not.Null);
-                    ledger.ScrollToVerticalOffset(ledger.ScrollableHeight);
-                    var board = desktop.GetComponent("SaltyGame.VM_SimulationBoard");
-                    yield return GalapagOSVisualAcceptanceTests.TrackSameCreatureAcrossRowSeam(
-                        preview, board, button, camera, outputDirectory,
-                        source.x, arrival.x, source.y);
                 }
             }
             finally

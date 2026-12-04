@@ -552,7 +552,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="HeaderedContentControl">
-          <Border Background="{DynamicResource GalapagOS.Window.HeaderBackground}"
+          <Border x:Name="WindowFrame" Background="{DynamicResource GalapagOS.Window.HeaderBackground}"
                   BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}"
                   CornerRadius="6">
@@ -560,7 +560,7 @@
               <game:GalapagOSWindowDragBehavior />
             </b:Interaction.Behaviors>
             <Grid>
-              <Border Height="36" VerticalAlignment="Top"
+              <Border x:Name="WindowHeader" Height="36" VerticalAlignment="Top"
                       Background="{DynamicResource GalapagOS.Window.HeaderBackground}"
                       BorderBrush="{DynamicResource GalapagOS.Window.BorderBrush}"
                       BorderThickness="0,0,0,1"
@@ -591,6 +591,18 @@
                                         TextElement.FontWeight="Bold"
                                         TextElement.Foreground="{DynamicResource GalapagOS.Window.HeaderForeground}"/>
                     </StackPanel>
+                    <Button x:Name="MaximizeWindowButton" Grid.Column="1"
+                            Width="32" Height="30" HorizontalAlignment="Right"
+                            Margin="4,0" Padding="4"
+                            Background="{DynamicResource GalapagOS.Window.CloseBackground}"
+                            BorderBrush="{DynamicResource GalapagOS.Window.CloseIconStroke}"
+                            Foreground="{DynamicResource GalapagOS.Window.CloseIcon}"
+                            Command="{Binding (game:GalapagOSWindow.MaximizeCommand), RelativeSource={RelativeSource TemplatedParent}}"
+                            ToolTip="Maximize or restore simulation">
+                      <Path x:Name="WindowSizeGlyph" Data="M1,1 H13 V13 H1 Z M1,4 H13"
+                            Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.5"
+                            Stroke="{DynamicResource GalapagOS.Window.CloseIcon}" />
+                    </Button>
                     <Button Grid.Column="2"
                             Width="32" Height="32" HorizontalAlignment="Right"
                             Background="{DynamicResource GalapagOS.Window.CloseBackground}"
@@ -606,7 +618,7 @@
                   </Grid>
                 </Grid>
               </Border>
-              <Border Margin="4,36,4,4"
+              <Border x:Name="WindowBody" Margin="4,36,4,4"
                       Background="{TemplateBinding Background}"
                       CornerRadius="0,0,4,4"
                       Padding="{TemplateBinding Padding}">
@@ -623,6 +635,17 @@
                          Value="{x:Null}">
               <Setter TargetName="HeaderIcon" Property="Visibility" Value="Collapsed"/>
             </DataTrigger>
+            <DataTrigger Binding="{Binding (game:GalapagOSWindow.MaximizeCommand), RelativeSource={RelativeSource TemplatedParent}}"
+                         Value="{x:Null}">
+              <Setter TargetName="MaximizeWindowButton" Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <Trigger Property="game:GalapagOSWindow.IsMaximized" Value="True">
+              <Setter TargetName="WindowFrame" Property="CornerRadius" Value="0"/>
+              <Setter TargetName="WindowHeader" Property="CornerRadius" Value="0"/>
+              <Setter TargetName="WindowBody" Property="CornerRadius" Value="0"/>
+              <Setter TargetName="WindowBody" Property="Margin" Value="0,36,0,0"/>
+              <Setter TargetName="WindowSizeGlyph" Property="Data" Value="M4,4 H1 V13 H10 V10 M4,1 H13 V10 H4 Z"/>
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

@@ -4,12 +4,197 @@
              xmlns:b="http://schemas.microsoft.com/xaml/behaviors"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d">
+             mc:Ignorable="d" Focusable="True" IsTabStop="False">
+    <b:Interaction.Behaviors>
+        <game:SimulationViewportBehavior />
+        <game:SimulationHotkeyBehavior />
+    </b:Interaction.Behaviors>
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="RD_SimulationShellResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Simulation.CreaturePortrait" TargetType="Image">
+                <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Icon.Sprout}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding CreatureSpeciesKey}" Value="rabbit">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Rabbit.64}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CreatureSpeciesKey}" Value="fox">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Species.Fox.64}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CreatureSpeciesKey}" Value="deer">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Species.Deer.64}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CreatureSpeciesKey}" Value="owl">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Species.Owl.64}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CreatureSpeciesKey}" Value="wolf">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Species.Wolf.64}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="Simulation.CreatureTimingIcon" TargetType="Image">
+                <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Hunting}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding CreatureTimingIcon}" Value="Birth">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Birth}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CreatureTimingIcon}" Value="Mating">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Mating}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CreatureTimingIcon}" Value="Escape">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Escape}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CreatureTimingIcon}" Value="Searching">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Searching}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding CreatureTimingIcon}" Value="Alert">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Alert}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="Simulation.FieldUpdateIcon" TargetType="Image">
+                <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Icon.Sprout}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Kind}" Value="Birth">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Birth}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Death">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Death}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Loss">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Death}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Hunt">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Hunting}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Hunting">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Hunting}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Searching">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Searching}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Alert">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Alert}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Mating">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Mating}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Burrowing">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Burrowing}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Ate">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Ate}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Hit">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Hit}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="StoppedAttack">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.StoppedAttack}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="ReproductiveDrive">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.ReproductiveDrive}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="Escape">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Escape}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="LevelUp">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.LevelUp}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding TargetsRabbit}" Value="True">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Rabbit.64}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <SolidColorBrush x:Key="Simulation.FieldSelectionAccent" Color="#FF597238" />
+            <SolidColorBrush x:Key="Simulation.MapSelectionAccent" Color="#FFFFCC54" />
+            <Style x:Key="Simulation.FieldUpdateItem" TargetType="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="FieldUpdateSurface" Padding="5,4" Margin="0,0,0,3" CornerRadius="5"
+                                    Background="{DynamicResource Chrono_VanillaCream}"
+                                    BorderBrush="{DynamicResource Chrono_Sand}" BorderThickness="1">
+                                <DockPanel>
+                                    <Path x:Name="FieldUpdateArrow" DockPanel.Dock="Left"
+                                          Data="M0,0 H4 V2 H6 V4 H8 V6 H10 V8 H8 V10 H6 V12 H4 V14 H0 V12 H2 V10 H4 V8 H6 V6 H4 V4 H2 V2 H0 Z"
+                                          Width="10" Height="14" Margin="{Binding SelectionArrowMargin}" VerticalAlignment="Center"
+                                          Fill="{DynamicResource Simulation.FieldSelectionAccent}"
+                                          Visibility="Collapsed" IsHitTestVisible="False" />
+                                    <ContentPresenter HorizontalAlignment="Stretch" />
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="FieldUpdateSurface" Property="BorderBrush" Value="{DynamicResource Chrono_Olive}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="FieldUpdateSurface" Property="BorderBrush" Value="{DynamicResource Chrono_TreeBark}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="FieldUpdateSurface" Property="Background" Value="{DynamicResource Chrono_Lime}" />
+                                    <Setter TargetName="FieldUpdateSurface" Property="BorderBrush" Value="{DynamicResource Simulation.FieldSelectionAccent}" />
+                                    <Setter TargetName="FieldUpdateSurface" Property="BorderThickness" Value="2,1,1,2" />
+                                    <Setter TargetName="FieldUpdateArrow" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="Simulation.CreatureDisclosureToggle" TargetType="ToggleButton">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="HeaderSurface" Background="Transparent" Padding="1,4"
+                                    BorderBrush="{DynamicResource Chrono_Sand}" BorderThickness="0,1,0,0">
+                                <DockPanel>
+                                    <Path x:Name="Caret" DockPanel.Dock="Left" Data="M0,0 L4,4 0,8"
+                                          Stroke="{DynamicResource Chrono_TreeBark}" StrokeThickness="1"
+                                          VerticalAlignment="Center" Margin="5,0,8,0" RenderTransformOrigin="0.5,0.5" />
+                                    <ContentPresenter VerticalAlignment="Center"
+                                                      TextElement.Foreground="{DynamicResource Chrono_TreeBark}"
+                                                      TextElement.FontSize="11" TextElement.FontWeight="Bold" />
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Caret" Property="RenderTransform">
+                                        <Setter.Value><RotateTransform Angle="90" /></Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource Chrono_LightCream}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource Chrono_Lime}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="Simulation.CreatureDisclosure" TargetType="Expander">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Expander">
+                            <StackPanel>
+                                <ToggleButton Style="{StaticResource Simulation.CreatureDisclosureToggle}"
+                                              Content="{TemplateBinding Header}"
+                                              IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
+                                <ContentPresenter x:Name="Details" Visibility="Collapsed" />
+                            </StackPanel>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsExpanded" Value="True">
+                                    <Setter TargetName="Details" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <DataTemplate x:Key="PopulationControlsTemplate">
                 <Border Padding="14,10"
                         Background="{DynamicResource Chrono_VanillaCream}"
@@ -45,16 +230,28 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <Viewbox Stretch="Uniform" StretchDirection="Both">
-    <Grid Width="1280"
+    <Grid x:Name="SimulationDesignSurface" Width="1280"
           Height="720">
         <HeaderedContentControl x:Name="SimulationWindow"
-                                Margin="24"
                                 Header="ECOLOGY SIMULATION"
                                 game:GalapagOSWindow.IconSource="{StaticResource GalapagOS.Image.Icon.Sprout}"
                                 game:GalapagOSWindow.CloseCommand="{Binding CloseWindowCommand}"
                                 game:GalapagOSWindow.CloseEnabled="{Binding CanCloseWindow}"
+                                game:GalapagOSWindow.MaximizeCommand="{Binding ToggleMaximizeCommand}"
+                                game:GalapagOSWindow.IsMaximized="{Binding IsWindowMaximized}"
                                 Background="{DynamicResource Chrono_LightCream}"
-                                Style="{StaticResource GalapagOS_HeaderedWindowStyle}">
+                                Padding="0">
+            <HeaderedContentControl.Style>
+                <Style TargetType="HeaderedContentControl" BasedOn="{StaticResource GalapagOS_HeaderedWindowStyle}">
+                    <Setter Property="Margin" Value="20" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsWindowMaximized}" Value="True">
+                            <Setter Property="Margin" Value="0" />
+                            <Setter Property="BorderThickness" Value="0" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </HeaderedContentControl.Style>
             <Grid>
                 <Image Source="{StaticResource GalapagOS.Image.Simulation.PaperTexture}"
                        Stretch="UniformToFill"
@@ -63,150 +260,87 @@
                 <Rectangle Fill="{StaticResource GalapagOS.Brush.PaperRules}"
                            Opacity="0.10"
                            IsHitTestVisible="False" />
-                <Border HorizontalAlignment="Stretch"
-                        VerticalAlignment="Top"
-                        Padding="12,7"
-                        Background="{DynamicResource Chrono_Lime}"
-                        BorderBrush="{DynamicResource Chrono_Olive}"
-                        BorderThickness="0,0,0,2">
+                <Border x:Name="SimulationTopStrip" Height="46" VerticalAlignment="Top"
+                        Padding="13,5" Background="{DynamicResource Chrono_Lime}"
+                        BorderBrush="{DynamicResource Chrono_Olive}" BorderThickness="0,0,0,2">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.25*" />
-                            <ColumnDefinition Width="1.15*" />
-                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1.1*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="1.05*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Image Grid.ColumnSpan="4"
-                               Source="{StaticResource GalapagOS.Image.Simulation.BotanicalSketch}"
-                               Width="340"
-                               Height="54"
-                               Margin="0,-4,18,-4"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Center"
-                               Stretch="Uniform"
-                               Opacity="0.20"
-                               IsHitTestVisible="False" />
-                        <StackPanel Orientation="Horizontal">
-                            <Image Source="{StaticResource GalapagOS.Image.Icon.FlowerPurple}"
-                                   Width="24"
-                                   Height="24"
-                                   Stretch="Uniform"
-                                   Margin="0,0,8,0" />
-                            <StackPanel>
-                                <TextBlock Text="ECOLOGY FIELD VIEW"
-                                           Foreground="{DynamicResource Chrono_TreeBark}"
-                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                           FontSize="11"
-                                           FontWeight="Bold" />
-                                <TextBlock Text="{Binding ScenarioText}"
-                                           Foreground="{DynamicResource Chrono_TreeBark}"
-                                           FontSize="14"
-                                           FontWeight="Bold"
-                                           Margin="0,2,0,0" />
-                            </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ScenarioText}" FontSize="14" FontWeight="Bold"
+                                       Foreground="{DynamicResource Chrono_TreeBark}" />
+                            <TextBlock Text="{Binding PlayerSpeciesText}" FontSize="10"
+                                       Foreground="{DynamicResource Chrono_TreeBark}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1"
-                                    Orientation="Horizontal"
-                                    HorizontalAlignment="Center">
-                            <Image Source="{StaticResource GalapagOS.Image.Simulation.Rabbit.64}"
-                                   Width="26"
-                                   Height="26"
-                                   Stretch="Uniform"
-                                   Margin="0,0,8,0" />
-                            <StackPanel>
-                                <TextBlock Text="PLAYER SPECIES"
-                                       Foreground="{DynamicResource Chrono_TreeBark}"
+                        <TextBlock Grid.Column="1" Text="{Binding ObjectiveText}"
+                                   Visibility="{Binding BoardVisibility}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Margin="6,0,12,0" FontSize="13" FontWeight="Bold"
+                                   Foreground="{DynamicResource Chrono_TreeBark}" />
+                        <StackPanel Grid.Column="2" Width="158" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding PhaseText}" FontSize="10" FontWeight="Bold"
                                        FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                       FontSize="11"
-                                       FontWeight="Bold" />
-                                <TextBlock Text="{Binding PlayerSpeciesText}"
-                                           Foreground="{DynamicResource Chrono_Olive}"
-                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                           FontSize="10"
-                                           FontWeight="Bold"
-                                           Margin="0,2,0,0" />
-                            </StackPanel>
+                                       Foreground="{DynamicResource Chrono_TreeBark}" />
+                            <ProgressBar x:Name="SimulationPhaseProgress" Visibility="{Binding BoardVisibility}"
+                                         Margin="0,3,0,0" Minimum="0" Maximum="1"
+                                         Value="{Binding PhaseProgress, Mode=OneWay}"
+                                         Style="{StaticResource GalapagOS.ProgressBar.Compact}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2"
-                                    Orientation="Horizontal"
-                                    HorizontalAlignment="Center">
-                            <Image Source="{StaticResource GalapagOS.Image.Icon.Sprout}"
-                                   Width="22"
-                                   Height="22"
-                                   Stretch="Uniform"
-                                   Margin="0,0,7,0" />
-                            <TextBlock Text="{Binding PhaseText}"
-                                       Foreground="{DynamicResource Chrono_TreeBark}"
-                                       FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                       FontSize="12"
-                                       FontWeight="Bold"
-                                       VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                            <TextBlock Text="RESEARCH DATA" FontSize="9" HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource Chrono_TreeBark}" />
+                            <TextBlock Text="{Binding CurrencyText}" FontSize="14" FontWeight="Bold"
+                                       HorizontalAlignment="Right" Foreground="{DynamicResource Chrono_TreeBark}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="3"
-                                    HorizontalAlignment="Right">
-                            <TextBlock Text="RESEARCH DATA"
-                                       Foreground="{DynamicResource Chrono_TreeBark}"
-                                       FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                       FontSize="10"
-                                       FontWeight="Bold"
-                                       HorizontalAlignment="Right" />
-                            <TextBlock Text="{Binding CurrencyText}"
-                                       Foreground="{DynamicResource Chrono_TreeBark}"
-                                       FontSize="14"
-                                       FontWeight="Bold"
-                                       HorizontalAlignment="Right" />
-                        </StackPanel>
+                        <Button Grid.Column="4" Content="OPTIONS" ToolTip="Options (Esc)"
+                                Command="{Binding ToggleOptionsCommand}" Margin="14,0,0,0"
+                                Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
+                                Height="28" MinHeight="0" VerticalAlignment="Center" Padding="10,3" FontSize="11" />
                     </Grid>
                 </Border>
 
-                <Border Visibility="{Binding BoardVisibility}"
-                      HorizontalAlignment="Stretch"
-                      VerticalAlignment="Stretch"
-                      Margin="18,68,302,76"
-                      Padding="10"
-                      Background="{DynamicResource Chrono_LightCream}"
-                      BorderBrush="{DynamicResource Chrono_Olive}"
-                      BorderThickness="3"
-                      CornerRadius="8"
-                      ClipToBounds="True">
+                <Border x:Name="SimulationBoardPanel" Visibility="{Binding BoardVisibility}"
+                        BorderBrush="{DynamicResource Chrono_Olive}" ClipToBounds="True">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Margin" Value="6,52,258,56" />
+                            <Setter Property="Padding" Value="3" />
+                            <Setter Property="Background" Value="{DynamicResource Chrono_LightCream}" />
+                            <Setter Property="BorderThickness" Value="3" />
+                            <Setter Property="CornerRadius" Value="8" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsWindowMaximized}" Value="True">
+                                    <Setter Property="Margin" Value="0,46,246,46" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Background" Value="#285762" />
+                                    <Setter Property="BorderThickness" Value="0" />
+                                    <Setter Property="CornerRadius" Value="0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Grid>
-                        <Image Source="{StaticResource GalapagOS.Image.Simulation.PaperTexture}"
-                               Stretch="UniformToFill"
-                               Opacity="0.30"
-                               IsHitTestVisible="False" />
-                        <Rectangle Fill="{StaticResource GalapagOS.Brush.PaperRules}"
-                                   Opacity="0.10"
-                                   IsHitTestVisible="False" />
+                        <Grid IsHitTestVisible="False">
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsWindowMaximized}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <Image Source="{StaticResource GalapagOS.Image.Simulation.PaperTexture}"
+                                   Stretch="UniformToFill" Opacity="0.30" />
+                            <Rectangle Fill="{StaticResource GalapagOS.Brush.PaperRules}" Opacity="0.10" />
+                        </Grid>
                         <game:SpeciesSimulationBoard x:Name="SimulationBoard"
                                                      HorizontalAlignment="Stretch"
                                                      VerticalAlignment="Stretch" />
-                        <Border Margin="-6"
-                                BorderBrush="{DynamicResource Chrono_VanillaCream}"
-                                BorderThickness="2"
-                                CornerRadius="6"
-                                IsHitTestVisible="False" />
-                        <Border Margin="-3"
-                                BorderBrush="{DynamicResource Chrono_Sand}"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Opacity="0.42"
-                                IsHitTestVisible="False" />
-                        <Border HorizontalAlignment="Left"
-                                VerticalAlignment="Top"
-                                Margin="10"
-                                Padding="8,5"
-                                Background="{DynamicResource Chrono_LightCream}"
-                                BorderBrush="{DynamicResource Chrono_Sand}"
-                                BorderThickness="1"
-                                CornerRadius="5"
-                                Opacity="0.92"
-                                IsHitTestVisible="False">
-                            <TextBlock Text="FIELD OBSERVATION BOARD"
-                                       FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                       FontSize="9"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource Chrono_TreeBark}" />
-                        </Border>
                         <Border HorizontalAlignment="Left"
                                 VerticalAlignment="Bottom"
                                 Margin="10"
@@ -235,594 +369,480 @@
                     </Grid>
                 </Border>
 
-                <Border Visibility="{Binding BoardVisibility}"
-                        HorizontalAlignment="Right"
-                        Width="264"
-                        Margin="0,68,18,76"
-                        Padding="22,12,12,10"
-                        Background="{DynamicResource Chrono_LightCream}"
-                        BorderBrush="{DynamicResource Chrono_Sand}"
-                        BorderThickness="2"
-                        CornerRadius="8"
-                        VerticalAlignment="Stretch"
+                <Border x:Name="FieldLedgerPanel" Visibility="{Binding BoardVisibility}"
+                        HorizontalAlignment="Right" Width="246" Padding="11,9"
+                        Background="{DynamicResource Chrono_LightCream}" BorderBrush="{DynamicResource Chrono_Sand}"
                         ClipToBounds="True">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Margin" Value="0,52,6,56" />
+                            <Setter Property="BorderThickness" Value="2" />
+                            <Setter Property="CornerRadius" Value="6" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsWindowMaximized}" Value="True">
+                                    <Setter Property="Margin" Value="0,46,0,46" />
+                                    <Setter Property="BorderThickness" Value="1,0,0,0" />
+                                    <Setter Property="CornerRadius" Value="0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Grid>
-                        <Image Source="{StaticResource GalapagOS.Image.Simulation.PaperTexture}"
-                               Stretch="UniformToFill"
-                               Opacity="0.40"
-                               IsHitTestVisible="False" />
-                        <Rectangle Fill="{StaticResource GalapagOS.Brush.PaperRules}"
-                                   Opacity="0.10"
-                                   IsHitTestVisible="False" />
-                        <Image Source="{StaticResource GalapagOS.Image.Simulation.BotanicalSketch}"
-                               Width="116"
-                               Height="42"
-                               Margin="0,-5,-4,0"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Top"
-                               Stretch="Uniform"
-                               Opacity="0.48"
-                               IsHitTestVisible="False" />
-                        <Border Margin="-18,-8,-8,-6"
-                                BorderBrush="{DynamicResource Chrono_VanillaCream}"
-                                BorderThickness="2"
-                                CornerRadius="6"
-                                IsHitTestVisible="False" />
-                        <Border Width="13"
-                                Margin="-17,3,0,3"
-                                HorizontalAlignment="Left"
-                                Background="{DynamicResource Chrono_Sand}"
-                                CornerRadius="5"
-                                Opacity="0.18"
-                                IsHitTestVisible="False" />
-                        <Border Width="4"
-                                Margin="-5,3,0,3"
-                                HorizontalAlignment="Left"
-                                Background="{DynamicResource Chrono_TreeBark}"
-                                Opacity="0.42"
-                                IsHitTestVisible="False" />
-                        <StackPanel Margin="-22,5,0,0"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Top"
-                                    IsHitTestVisible="False">
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                            <Border Style="{StaticResource GalapagOS.LedgerRing}" />
-                        </StackPanel>
-                        <ScrollViewer x:Name="FieldLedgerScroll"
-                                      Margin="8,0,0,0"
-                                      VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal">
-                                    <Image Source="{StaticResource GalapagOS.Image.Icon.Sprout}"
-                                           Width="22"
-                                           Height="22"
-                                           Stretch="Uniform"
-                                           Margin="0,0,7,0" />
-                                    <TextBlock Text="FIELD LEDGER"
-                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                               FontSize="11"
-                                               FontWeight="Bold"
-                                               Foreground="{DynamicResource Chrono_Olive}"
-                                               VerticalAlignment="Center" />
-                                </StackPanel>
-                                <TextBlock Text="{Binding RunStatusText}"
-                                           Margin="0,7,0,0"
-                                           Foreground="{DynamicResource Chrono_TreeBark}"
-                                           FontSize="15"
-                                           FontWeight="Bold" />
-                                <TextBlock Text="{Binding RunDetailsText}"
-                                           Margin="0,2,0,0"
-                                           Foreground="{DynamicResource Chrono_TreeBark}"
-                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                           FontSize="9"
-                                           TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding ObjectiveText}"
-                                           Margin="0,5,0,0"
-                                           Foreground="{DynamicResource Chrono_Olive}"
-                                           FontSize="13"
-                                           FontWeight="Bold"
-                                           TextWrapping="Wrap" />
-                                <Rectangle Height="1"
-                                           Margin="0,8,0,7"
-                                           Fill="Transparent"
-                                           Stroke="{DynamicResource Chrono_Sand}"
-                                           StrokeDashArray="7,4"
-                                           StrokeThickness="2" />
-                                <TextBlock Text="{Binding PhaseText}"
-                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                           FontSize="10"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource Chrono_TreeBark}" />
-                                <ItemsControl ItemsSource="{Binding PhaseTimelineItems}"
-                                              Style="{StaticResource GalapagOS.Timeline}"
-                                              ItemTemplate="{StaticResource GalapagOS_TimelineCompactItemTemplate}"
-                                              Margin="0,5,0,4" />
-                                <Border Margin="0,1,0,4"
-                                        Padding="5"
-                                        Background="{DynamicResource Chrono_VanillaCream}"
-                                        BorderBrush="{DynamicResource Chrono_GoldenPollen}"
-                                        BorderThickness="2"
-                                        CornerRadius="4"
-                                        Visibility="{Binding EventReactionVisibility}"
-                                        IsHitTestVisible="False">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="46" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border Width="44"
-                                                Height="44"
-                                                Background="{DynamicResource Chrono_Lime}"
-                                                BorderBrush="{DynamicResource Chrono_Olive}"
-                                                BorderThickness="2"
-                                                CornerRadius="3"
-                                                HorizontalAlignment="Left"
-                                                VerticalAlignment="Center">
-                                            <Grid>
-                                                <Image Source="{StaticResource GalapagOS.Image.Simulation.Rabbit.64}"
-                                                       Width="40"
-                                                       Height="40"
-                                                       Stretch="Uniform"
-                                                       Visibility="{Binding EventReactionRabbitVisibility}" />
-                                                <Image Source="{StaticResource GalapagOS.Image.Species.Fox.64}"
-                                                       Width="38"
-                                                       Height="38"
-                                                       Stretch="Uniform"
-                                                       Visibility="{Binding EventReactionFoxVisibility}" />
-                                            </Grid>
-                                        </Border>
-                                        <StackPanel Grid.Column="1"
-                                                    Margin="5,0,0,0"
-                                                    VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Image Source="{StaticResource GalapagOS.Image.Icon.FlowerPurple}"
-                                                       Width="11"
-                                                       Height="11"
-                                                       Stretch="Uniform"
-                                                       Margin="0,0,4,0"
-                                                       VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding EventReactionTitleText}"
-                                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                                           FontSize="9"
-                                                           FontWeight="Bold"
-                                                           Foreground="{DynamicResource Chrono_Olive}"
-                                                           VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <TextBlock Text="{Binding EventReactionMessageText}"
-                                                       Margin="0,2,0,0"
-                                                       FontSize="10"
-                                                       Foreground="{DynamicResource Chrono_TreeBark}"
-                                                       TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                                <Rectangle Height="1"
-                                           Margin="0,3,0,7"
-                                           Fill="Transparent"
-                                           Stroke="{DynamicResource Chrono_Sand}"
-                                           StrokeDashArray="7,4"
-                                           StrokeThickness="2" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="POPULATION"
-                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                               FontSize="10"
-                                               FontWeight="Bold"
-                                               Foreground="{DynamicResource Chrono_TreeBark}" />
-                                    <TextBlock x:Name="PlantPopulationCount"
-                                               Grid.Column="1"
-                                               Text="{Binding FoodSupplyText}"
-                                               Margin="4,0,0,0"
-                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                               FontSize="10"
-                                               FontWeight="Bold"
-                                               Foreground="{DynamicResource Chrono_TreeBark}" />
-                                </Grid>
-                                <Grid Margin="0,6,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="29" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Image Source="{StaticResource GalapagOS.Image.Simulation.Rabbit.64}"
-                                           Width="24"
-                                           Height="24"
-                                           Stretch="Uniform"
-                                           HorizontalAlignment="Left" />
-                                    <ProgressBar Grid.Column="1"
-                                                 Value="{Binding HerbivorePopulation, Mode=OneWay}"
-                                                 Maximum="{Binding HerbivorePopulationMaximum, Mode=OneWay}"
-                                                 Style="{StaticResource GalapagOS.ProgressBar.Segmented}"
-                                                 MinWidth="90"
-                                                 Height="22"
-                                                 Margin="0,0,5,0"
-                                                 HorizontalAlignment="Stretch"
-                                                 VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2"
-                                               Text="{Binding HerbivorePopulationText}"
-                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                               FontSize="9"
-                                               Foreground="{DynamicResource Chrono_TreeBark}"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                                <Grid Margin="0,5,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="29" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Image Source="{StaticResource GalapagOS.Image.Species.Fox.32}"
-                                           Width="24"
-                                           Height="24"
-                                           Stretch="Uniform"
-                                           HorizontalAlignment="Left" />
-                                    <ProgressBar Grid.Column="1"
-                                                 Value="{Binding CarnivorePopulation, Mode=OneWay}"
-                                                 Maximum="{Binding CarnivorePopulationMaximum, Mode=OneWay}"
-                                                 Foreground="{DynamicResource Chrono_LightCoral}"
-                                                 Style="{StaticResource GalapagOS.ProgressBar.Segmented}"
-                                                 MinWidth="90"
-                                                 Height="22"
-                                                 Margin="0,0,5,0"
-                                                 HorizontalAlignment="Stretch"
-                                                 VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2"
-                                               Text="{Binding CarnivorePopulationText}"
-                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                               FontSize="9"
-                                               Foreground="{DynamicResource Chrono_TreeBark}"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                                <Rectangle Height="1"
-                                           Margin="0,8,0,7"
-                                           Fill="Transparent"
-                                           Stroke="{DynamicResource Chrono_Sand}"
-                                           StrokeDashArray="7,4"
-                                           StrokeThickness="2" />
-                                <TextBlock Text="CELL INSPECTION"
-                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                           FontSize="12"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource Chrono_TreeBark}" />
-                                <Border Height="120"
-                                        Margin="0,5,0,0"
-                                        Padding="8,6"
-                                        Background="{DynamicResource Chrono_VanillaCream}"
-                                        BorderBrush="{DynamicResource Chrono_Sand}"
-                                        BorderThickness="2"
-                                        CornerRadius="5"
-                                        ClipToBounds="True">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="*" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-                                        <TextBlock x:Name="CellInspectionText"
-                                                   Text="{Binding DataContext.InspectionText, ElementName=SimulationBoard}"
-                                                   FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                                   FontSize="13"
-                                                   Foreground="{DynamicResource Chrono_TreeBark}"
-                                                   TextWrapping="Wrap"
-                                                   VerticalAlignment="Center" />
-                                        <Button x:Name="TrackCreatureButton"
-                                                Grid.Row="1"
-                                                Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
-                                                Content="{Binding DataContext.TrackCreatureButtonText, ElementName=SimulationBoard}"
-                                                Command="{Binding DataContext.TrackCreatureCommand, ElementName=SimulationBoard}"
-                                                Height="27"
-                                                MinHeight="0"
-                                                Padding="6,2"
-                                                FontSize="11"
-                                                HorizontalAlignment="Left" />
-                                    </Grid>
-                                </Border>
-                                <Rectangle Height="1"
-                                           Margin="0,8,0,7"
-                                           Fill="Transparent"
-                                           Stroke="{DynamicResource Chrono_Sand}"
-                                           StrokeDashArray="7,4"
-                                           StrokeThickness="2" />
-                                <TextBlock Text="ECOLOGY LEGEND"
-                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                           FontSize="10"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource Chrono_TreeBark}" />
-                                <Grid Margin="0,5,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Ellipse Width="10" Height="10" Fill="{DynamicResource Chrono_Olive}" Margin="0,0,5,0" />
-                                        <TextBlock Text="GRASS" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="8" Foreground="{DynamicResource Chrono_TreeBark}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                        <Ellipse Width="10" Height="10" Fill="{DynamicResource Chrono_AzureSky}" Margin="0,0,5,0" />
-                                        <TextBlock Text="WATER" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="8" Foreground="{DynamicResource Chrono_TreeBark}" />
-                                    </StackPanel>
-                                </Grid>
-                                <Grid Margin="0,4,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Ellipse Width="10" Height="10" Fill="{DynamicResource Chrono_GoldenPollen}" Margin="0,0,5,0" />
-                                        <TextBlock Text="FLOWERS" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="8" Foreground="{DynamicResource Chrono_TreeBark}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                        <Ellipse Width="10" Height="10" Fill="{DynamicResource Chrono_Sand}" Margin="0,0,5,0" />
-                                        <TextBlock Text="ROCK" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="8" Foreground="{DynamicResource Chrono_TreeBark}" />
-                                    </StackPanel>
-                                </Grid>
-                                <Button Style="{StaticResource GalapagOS.Button.FieldNotes}"
-                                        Command="{Binding ShowFieldNotesCommand}"
-                                        Visibility="{Binding ExperimentalHerbivoreStatLineSummaryVisibility}"
-                                        Width="168"
-                                        Height="38"
-                                        Padding="7,4"
-                                        Margin="0,10,0,0">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <Image Source="{StaticResource GalapagOS.Image.Icon.Clipboard}"
-                                               Width="22"
-                                               Height="22"
-                                               Stretch="Uniform"
-                                               Margin="0,0,7,0" />
-                                        <TextBlock Text="FIELD NOTES"
-                                                   FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}"
-                                                   FontSize="12"
-                                                   FontWeight="Bold"
-                                                   Foreground="{DynamicResource Chrono_TreeBark}"
-                                                   VerticalAlignment="Center" />
-                                    </StackPanel>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <DockPanel Height="23">
+                                <Button x:Name="ReturnToHabitatButton" DockPanel.Dock="Right"
+                                        Content="Habitat" Width="70" MinWidth="0" Height="23" MinHeight="0" Padding="5,1" FontSize="10"
+                                        Command="{Binding ReturnToHabitatCommand}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource GalapagOS.Button.SecondaryPaper}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DataContext.HasSelection, ElementName=SimulationBoard}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding FieldUpdateSelectionVisibility}" Value="Visible">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
                                 </Button>
+                                <TextBlock Text="BIOME FAUNA" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"
+                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
+                                           Foreground="{DynamicResource Chrono_Olive}" />
+                            </DockPanel>
+                            <Grid Margin="0,5,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Margin="0,0,3,0" Padding="5,3" CornerRadius="4"
+                                        Background="{DynamicResource Chrono_VanillaCream}">
+                                    <DockPanel>
+                                        <Image DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,4,0"
+                                               Source="{StaticResource GalapagOS.Image.Icon.Sprout}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Herbivores" FontSize="9" Foreground="{DynamicResource Chrono_TreeBark}" />
+                                            <TextBlock Text="{Binding HerbivorePopulation}" FontSize="16" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Chrono_TreeBark}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Grid.Column="1" Margin="3,0,0,0" Padding="5,3" CornerRadius="4"
+                                        Background="{DynamicResource Chrono_VanillaCream}">
+                                    <DockPanel>
+                                        <Image DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,4,0"
+                                               Source="{StaticResource GalapagOS.Image.Simulation.Event.Hunting}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Predators" FontSize="9" Foreground="{DynamicResource Chrono_TreeBark}" />
+                                            <TextBlock Text="{Binding CarnivorePopulation}" FontSize="16" FontWeight="Bold"
+                                                       Foreground="{DynamicResource Chrono_TreeBark}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </Grid>
+                            <DockPanel Margin="0,2,0,0">
+                                <Image DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,5,0"
+                                       Source="{StaticResource GalapagOS.Image.Simulation.Event.Ate}" />
+                                <TextBlock x:Name="PlantPopulationCount" Text="{Binding FoodSupplyText}" VerticalAlignment="Center"
+                                           FontSize="10" Foreground="{DynamicResource Chrono_TreeBark}" />
+                            </DockPanel>
+                            <Border Height="1" Margin="0,8,0,8" Background="{DynamicResource Chrono_Sand}" />
+                        </StackPanel>
+
+                        <ScrollViewer x:Name="FieldLedgerScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel DataContext="{Binding DataContext, ElementName=SimulationBoard}"
+                                        TextElement.Foreground="{DynamicResource Chrono_TreeBark}">
+                                <StackPanel x:Name="SimulationHabitatOverview"
+                                            DataContext="{Binding DataContext, ElementName=SimulationWindow}">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DataContext.HasSelection, ElementName=SimulationBoard}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding FieldUpdateSelectionVisibility}" Value="Visible">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <Border Background="{DynamicResource Chrono_VanillaCream}"
+                                            BorderBrush="{DynamicResource Chrono_Sand}" BorderThickness="1"
+                                            CornerRadius="6" Padding="4">
+                                        <StackPanel>
+                                            <Image Height="116" Stretch="UniformToFill" ClipToBounds="True"
+                                                   Source="{StaticResource GalapagOS.Image.Background.WoodlandSummer}" />
+                                            <TextBlock x:Name="HabitatCoverageText"
+                                                       Text="{Binding DataContext.HabitatCoverage, ElementName=SimulationBoard}"
+                                                       Margin="3,5,3,2" FontSize="10" HorizontalAlignment="Center" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding DataContext.InspectionText, ElementName=SimulationBoard}"
+                                               Visibility="{Binding NoFieldUpdatesVisibility}"
+                                               Margin="0,8,0,0" FontSize="10" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel DataContext="{Binding DataContext, ElementName=SimulationWindow}" Margin="0,6,0,8">
+                                    <TextBlock Text="FIELD UPDATES" Margin="0,1,0,5" FontSize="11" FontWeight="Bold"
+                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
+                                               Foreground="{DynamicResource Chrono_Olive}" />
+                                    <TextBlock Text="No field updates yet." FontSize="11"
+                                               Visibility="{Binding NoFieldUpdatesVisibility}" />
+                                    <ListBox x:Name="HabitatFieldUpdates" ItemsSource="{Binding RecentFieldUpdates}"
+                                             SelectedItem="{Binding SelectedFieldUpdate, Mode=TwoWay}"
+                                             ItemContainerStyle="{StaticResource Simulation.FieldUpdateItem}"
+                                             Background="Transparent" BorderThickness="0" Padding="0" MaxHeight="168"
+                                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Left" Margin="0,0,6,0" Padding="2" CornerRadius="3"
+                                                                VerticalAlignment="Center">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsPlayerLoss}" Value="True">
+                                                                            <Setter Property="Background" Value="{DynamicResource Chrono_LightCoral}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <Image Width="22" Height="22" Style="{StaticResource Simulation.FieldUpdateIcon}" />
+                                                        </Border>
+                                                        <StackPanel>
+                                                            <DockPanel>
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding TimeLabel}" FontSize="9"
+                                                                           Margin="4,0,0,0" Foreground="{DynamicResource Chrono_TreeBark}" />
+                                                                <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="Bold"
+                                                                           Foreground="{DynamicResource Chrono_TreeBark}" TextTrimming="CharacterEllipsis" />
+                                                            </DockPanel>
+                                                            <TextBlock Text="{Binding Message}" Margin="0,2,0,0" FontSize="10"
+                                                                       Foreground="{DynamicResource Chrono_TreeBark}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <Border x:Name="SelectedFieldUpdateDetails" Visibility="{Binding FieldUpdateSelectionVisibility}"
+                                            Margin="0,4,0,0" Padding="6,4" CornerRadius="4"
+                                            BorderBrush="{DynamicResource Chrono_Sand}" BorderThickness="1">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding SelectedFieldUpdate.Message}" FontSize="11"
+                                                       Foreground="{DynamicResource Chrono_TreeBark}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding SelectedFieldUpdate.LocationLabel}" FontSize="9"
+                                                       Foreground="{DynamicResource Chrono_Olive}" />
+                                            <TextBlock Text="{Binding SelectedFieldUpdate.UnavailableText}" FontSize="10"
+                                                       Foreground="{DynamicResource Chrono_TreeBark}" TextWrapping="Wrap">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DataContext.HasSelection, ElementName=SimulationBoard}" Value="False">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding TerrainInspectionVisibility}">
+                                    <TextBlock Text="INSPECT" FontSize="11" FontWeight="Bold"
+                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
+                                               Foreground="{DynamicResource Chrono_Olive}" />
+                                    <TextBlock x:Name="CellInspectionText" Text="{Binding InspectionText}"
+                                               Margin="0,5,0,0" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Border x:Name="CarcassInspectionCard" Visibility="{Binding CarcassInspectionVisibility}"
+                                        CornerRadius="6" Padding="8"
+                                        Background="{DynamicResource Chrono_VanillaCream}"
+                                        BorderBrush="{DynamicResource Chrono_Sand}" BorderThickness="1">
+                                    <DockPanel>
+                                        <Image DockPanel.Dock="Left" Width="30" Height="30" Margin="0,0,8,0"
+                                               Source="{StaticResource GalapagOS.Image.Simulation.Event.Death}" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding CarcassTitle}" FontSize="13" FontWeight="Bold" />
+                                            <DockPanel Margin="0,4,0,0">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CarcassFood}"
+                                                           FontSize="12" FontWeight="Bold" />
+                                                <TextBlock Text="Food remaining" FontSize="10" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border x:Name="CreatureCard" Visibility="{Binding CreatureCardVisibility}"
+                                        Background="{DynamicResource Chrono_VanillaCream}"
+                                        BorderBrush="{DynamicResource Chrono_Sand}" BorderThickness="1"
+                                        CornerRadius="6" Padding="8">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Background="{DynamicResource Chrono_Lime}" CornerRadius="5"
+                                                    Width="41" Height="41" Margin="0,0,6,0">
+                                                <Image x:Name="CreaturePortrait" Margin="2"
+                                                       Style="{StaticResource Simulation.CreaturePortrait}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,3,0">
+                                                <TextBlock x:Name="CreatureTitle" Text="{Binding CreatureTitle}"
+                                                           ToolTip="{Binding CreatureIdentity}"
+                                                           FontSize="13" FontWeight="Bold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding CreatureActivity}" FontSize="10" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Button x:Name="TrackCreatureButton" Grid.Column="2"
+                                                    Content="{Binding TrackCreatureButtonText}"
+                                                    Command="{Binding TrackCreatureCommand}"
+                                                    VerticalAlignment="Center" Height="25" MinHeight="0"
+                                                    Padding="5,2" FontSize="10">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource GalapagOS.Button.SecondaryPaper}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsTrackingCreature}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Chrono_Lime}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                        </Grid>
+
+                                        <StackPanel Margin="0,8,0,0">
+                                            <Grid Margin="0,0,0,3" ToolTip="{Binding CreatureHealthTooltip}">
+                                                <ItemsControl x:Name="CreatureHealthHearts" ItemsSource="{Binding CreatureHealthHearts}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Image Width="20" Height="20" Margin="0,0,3,0"
+                                                                   Source="{StaticResource GalapagOS.Image.Simulation.Event.Mating}">
+                                                                <Image.Style>
+                                                                    <Style TargetType="Image">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding}" Value="False">
+                                                                                <Setter Property="Opacity" Value="0.30" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Image.Style>
+                                                            </Image>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <DockPanel Visibility="{Binding CreatureHealthMeterVisibility}">
+                                                    <Image DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,6,0"
+                                                           Source="{StaticResource GalapagOS.Image.Simulation.Event.Mating}" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CreatureHealthValue}"
+                                                               FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                    <ProgressBar x:Name="CreatureHealthMeter" VerticalAlignment="Center"
+                                                                 Maximum="{Binding CreatureHealthMaximum}"
+                                                                 Value="{Binding CreatureHealth, Mode=OneWay}"
+                                                                 Foreground="{DynamicResource Chrono_LightCoral}"
+                                                                 Style="{StaticResource GalapagOS.ProgressBar.Compact}" />
+                                                </DockPanel>
+                                            </Grid>
+                                            <DockPanel ToolTip="Energy">
+                                                <Image DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,6,0"
+                                                       Source="{StaticResource GalapagOS.Image.Simulation.Event.Ate}" />
+                                                <TextBlock x:Name="CreatureEnergyCount" Text="{Binding CreatureEnergyValue}"
+                                                           FontSize="10" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="DockPanel.Dock" Value="Right" />
+                                                            <Setter Property="Margin" Value="6,0,0,0" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding CreatureEnergyMeterVisibility}" Value="Collapsed">
+                                                                    <Setter Property="DockPanel.Dock" Value="Left" />
+                                                                    <Setter Property="Margin" Value="0" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <ProgressBar x:Name="CreatureEnergyMeter" VerticalAlignment="Center"
+                                                             Visibility="{Binding CreatureEnergyMeterVisibility}"
+                                                             Maximum="{Binding CreatureEnergyMaximum}"
+                                                             Value="{Binding CreatureEnergy, Mode=OneWay}"
+                                                             Style="{StaticResource GalapagOS.ProgressBar.Compact}" />
+                                            </DockPanel>
+                                        </StackPanel>
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,12,0"
+                                                        ToolTip="Attack" Visibility="{Binding CreatureAttackVisibility}">
+                                                <Image Width="20" Height="20" Margin="0,0,4,0"
+                                                       Source="{StaticResource GalapagOS.Image.Simulation.Event.Hit}" />
+                                                <TextBlock Text="{Binding CreatureAttack}" VerticalAlignment="Center"
+                                                           FontSize="11" FontWeight="Bold" />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" ToolTip="Block">
+                                                <Image Width="20" Height="20" Margin="0,0,4,0"
+                                                       Source="{StaticResource GalapagOS.Image.Simulation.Event.StoppedAttack}" />
+                                                <TextBlock Text="{Binding CreatureBlock}" VerticalAlignment="Center"
+                                                           FontSize="11" FontWeight="Bold" />
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <Border Margin="0,8,0,0" Padding="5" CornerRadius="4"
+                                                Background="{DynamicResource Chrono_LightCream}"
+                                                Visibility="{Binding CreatureTimingVisibility}">
+                                            <DockPanel>
+                                                <Image DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,6,0"
+                                                       Style="{StaticResource Simulation.CreatureTimingIcon}" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock x:Name="CreatureTimingText" Text="{Binding CreatureTimingText}"
+                                                               FontSize="11" FontWeight="Bold" TextWrapping="Wrap" />
+                                                    <ProgressBar x:Name="CreatureTimingProgress" Maximum="1" Margin="0,3,0,0"
+                                                                 Style="{StaticResource GalapagOS.ProgressBar.Compact}"
+                                                                 Visibility="{Binding CreatureTimingBarVisibility}"
+                                                                 Value="{Binding CreatureTimingFill, Mode=OneWay}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+
+                                        <StackPanel Margin="0,8,0,0" Visibility="{Binding CreatureExperienceVisibility}">
+                                            <DockPanel Margin="0,0,0,4">
+                                                <Image DockPanel.Dock="Left" Width="20" Height="20" Margin="0,0,6,0"
+                                                       Source="{StaticResource GalapagOS.Image.Simulation.Event.LevelUp}" />
+                                                <TextBlock x:Name="CreatureExperienceText" Text="{Binding CreatureExperienceText}"
+                                                           FontSize="11" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                            <ProgressBar x:Name="CreatureExperienceProgress" Maximum="1" Margin="0,0,0,5"
+                                                         Foreground="{DynamicResource Chrono_GoldenPollen}"
+                                                         Style="{StaticResource GalapagOS.ProgressBar.Compact}"
+                                                         Visibility="{Binding CreatureExperienceBarVisibility}"
+                                                         Value="{Binding CreatureExperienceFill, Mode=OneWay}" />
+                                            <Expander x:Name="CreatureBondsDisclosure" Header="Bonds"
+                                                      Style="{StaticResource Simulation.CreatureDisclosure}">
+                                                <TextBlock x:Name="CreatureRelationshipsText" Text="{Binding CreatureRelationshipsText}"
+                                                           Margin="3,2,0,4" FontSize="10" TextWrapping="Wrap" />
+                                            </Expander>
+                                            <Expander Header="Recent XP" Style="{StaticResource Simulation.CreatureDisclosure}">
+                                                <TextBlock x:Name="CreatureExperienceHistory" Text="{Binding CreatureExperienceHistory}"
+                                                           Margin="3,2,0,4" FontSize="10" TextWrapping="Wrap" />
+                                            </Expander>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
                 </Border>
 
-                <Border Visibility="{Binding BoardVisibility}"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Bottom"
-                        Width="390"
-                        Height="64"
-                        Margin="18,0,0,0"
-                        Padding="10,6"
+                <Border x:Name="SimulationControlBar" Visibility="{Binding BoardVisibility}" VerticalAlignment="Bottom"
+                        Height="46" Padding="6,2"
                         Background="{DynamicResource Chrono_LightCream}"
-                        BorderBrush="{DynamicResource Chrono_Sand}"
-                        BorderThickness="2"
-                        CornerRadius="8">
+                        BorderBrush="{DynamicResource Chrono_Sand}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Margin" Value="6,0,6,4" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Setter Property="CornerRadius" Value="5" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsWindowMaximized}" Value="True">
+                                    <Setter Property="Margin" Value="0" />
+                                    <Setter Property="BorderThickness" Value="0,1,0,0" />
+                                    <Setter Property="CornerRadius" Value="0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="150" />
-                            <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Image Grid.ColumnSpan="3"
-                               Source="{StaticResource GalapagOS.Image.Simulation.PaperTexture}"
-                               Stretch="UniformToFill"
-                               Opacity="0.34"
-                               IsHitTestVisible="False" />
-                        <Rectangle Grid.ColumnSpan="3"
-                                   Fill="{StaticResource GalapagOS.Brush.PaperRules}"
-                                   Opacity="0.10"
-                                   IsHitTestVisible="False" />
-                        <Border Grid.ColumnSpan="3"
-                                Margin="2"
-                                BorderBrush="{DynamicResource Chrono_VanillaCream}"
-                                BorderThickness="2"
-                                CornerRadius="5"
-                                IsHitTestVisible="False" />
-                        <Border Grid.ColumnSpan="3"
-                                Margin="5"
-                                BorderBrush="{DynamicResource Chrono_Sand}"
-                                BorderThickness="1"
-                                CornerRadius="3"
-                                Opacity="0.36"
-                                IsHitTestVisible="False" />
-                        <Button Visibility="{Binding RunningVisibility}"
-                                Command="{Binding PauseCommand}"
-                                IsEnabled="{Binding CanPause}"
-                                Style="{StaticResource GalapagOS.Button.PrimaryPaper}"
-                                Width="140"
-                                Height="44"
-                                Padding="8,5">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource GalapagOS.Icon.Pause}"
-                                      Width="15"
-                                      Height="19"
-                                      Stretch="Uniform"
-                                      Stroke="{DynamicResource Chrono_VanillaCream}"
-                                      StrokeThickness="2"
-                                      Fill="Transparent"
-                                      Margin="0,0,8,0" />
-                                <TextBlock Text="PAUSE"
-                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}"
-                                           FontSize="15"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource Chrono_VanillaCream}"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Visibility="{Binding PausedVisibility}"
-                                Command="{Binding ResumeCommand}"
-                                IsEnabled="{Binding CanResume}"
-                                Style="{StaticResource GalapagOS.Button.PrimaryPaper}"
-                                Width="140"
-                                Height="44"
-                                Padding="8,5">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <Path Data="{StaticResource GalapagOS.Icon.Play}"
-                                      Width="15"
-                                      Height="19"
-                                      Stretch="Uniform"
-                                      Stroke="{DynamicResource Chrono_VanillaCream}"
-                                      StrokeThickness="2"
-                                      Fill="Transparent"
-                                      Margin="0,0,8,0" />
-                                <TextBlock Text="RESUME"
-                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}"
-                                           FontSize="15"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource Chrono_VanillaCream}"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Grid.Column="1"
-                                Content="END"
-                                Command="{Binding EndCommand}"
-                                IsEnabled="{Binding CanEnd}"
-                                Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
-                                Width="80"
-                                Height="44"
-                                FontSize="13"
-                                Padding="7,4" />
-                        <Button Grid.Column="2"
-                                Content="MAP"
-                                Visibility="{Binding JourneyMapHudButtonVisibility}"
-                                Command="{Binding OpenJourneyMapCommand}"
-                                Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
-                                Width="100"
-                                Height="44"
-                                FontSize="13"
-                                Padding="7,4" />
-                    </Grid>
-                </Border>
-
-                <Border x:Name="BoardZoomControls" Visibility="{Binding BoardVisibility}"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Bottom"
-                        Width="248"
-                        Height="64"
-                        Margin="0,0,18,0"
-                        Padding="10,6"
-                        Background="{DynamicResource Chrono_LightCream}"
-                        BorderBrush="{DynamicResource Chrono_Sand}"
-                        BorderThickness="2"
-                        CornerRadius="8">
-                    <Grid>
-                        <Image Source="{StaticResource GalapagOS.Image.Simulation.PaperTexture}"
-                               Stretch="UniformToFill"
-                               Opacity="0.34"
-                               IsHitTestVisible="False" />
-                        <Rectangle Fill="{StaticResource GalapagOS.Brush.PaperRules}"
-                                   Opacity="0.10"
-                                   IsHitTestVisible="False" />
-                        <Border Margin="2"
-                                BorderBrush="{DynamicResource Chrono_VanillaCream}"
-                                BorderThickness="2"
-                                CornerRadius="5"
-                                IsHitTestVisible="False" />
-                        <Border Margin="5"
-                                BorderBrush="{DynamicResource Chrono_Sand}"
-                                BorderThickness="1"
-                                CornerRadius="3"
-                                Opacity="0.36"
-                                IsHitTestVisible="False" />
-                        <StackPanel Orientation="Horizontal"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center">
-                            <TextBlock Text="ZOOM"
-                                       FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                       FontSize="10"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource Chrono_TreeBark}"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,0" />
-                            <Button Command="{Binding ZoomOutCommand}"
-                                    Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
-                                    Width="42"
-                                    Height="38"
-                                    Padding="8,6"
-                                    Margin="0,0,4,0">
-                                <Path Data="{StaticResource GalapagOS.Icon.ZoomOut}"
-                                      Width="18"
-                                      Height="18"
-                                      Stretch="Uniform"
-                                      Stroke="{DynamicResource Chrono_TreeBark}"
-                                      StrokeThickness="2"
-                                      Fill="Transparent" />
+                        <Grid VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="124" />
+                                <ColumnDefinition Width="68" />
+                                <ColumnDefinition Width="78" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button Visibility="{Binding RunningVisibility}"
+                                    Command="{Binding PauseCommand}"
+                                    IsEnabled="{Binding CanPause}"
+                                    Style="{StaticResource GalapagOS.Button.PrimaryPaper}"
+                                    Width="116"
+                                    Height="36"
+                                    Padding="8,5">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Path Data="{StaticResource GalapagOS.Icon.Pause}"
+                                          Width="15"
+                                          Height="19"
+                                          Stretch="Uniform"
+                                          Stroke="{DynamicResource Chrono_VanillaCream}"
+                                          StrokeThickness="2"
+                                          Fill="Transparent"
+                                          Margin="0,0,8,0" />
+                                    <TextBlock Text="PAUSE"
+                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}"
+                                               FontSize="15"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource Chrono_VanillaCream}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
                             </Button>
-                            <Button Command="{Binding ResetZoomCommand}"
-                                    Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
-                                    Width="58"
-                                    Height="38"
-                                    Padding="4,4"
-                                    Margin="0,0,4,0"
-                                    FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                    FontSize="10"
-                                    FontWeight="Bold"
-                                    Content="{Binding BoardZoomText}" />
-                            <Button Command="{Binding ZoomInCommand}"
-                                    Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
-                                    Width="42"
-                                    Height="38"
-                                    Padding="8,6">
-                                <Path Data="{StaticResource GalapagOS.Icon.ZoomIn}"
-                                      Width="18"
-                                      Height="18"
-                                      Stretch="Uniform"
-                                      Stroke="{DynamicResource Chrono_TreeBark}"
-                                      StrokeThickness="2"
-                                      Fill="Transparent" />
+                            <Button Visibility="{Binding PausedVisibility}"
+                                    Command="{Binding ResumeCommand}"
+                                    IsEnabled="{Binding CanResume}"
+                                    Style="{StaticResource GalapagOS.Button.PrimaryPaper}"
+                                    Width="116"
+                                    Height="36"
+                                    Padding="8,5">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Path Data="{StaticResource GalapagOS.Icon.Play}"
+                                          Width="15"
+                                          Height="19"
+                                          Stretch="Uniform"
+                                          Stroke="{DynamicResource Chrono_VanillaCream}"
+                                          StrokeThickness="2"
+                                          Fill="Transparent"
+                                          Margin="0,0,8,0" />
+                                    <TextBlock Text="RESUME"
+                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}"
+                                               FontSize="15"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource Chrono_VanillaCream}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
                             </Button>
-                        </StackPanel>
-                    </Grid>
-                </Border>
-
-                <Border Visibility="{Binding BoardVisibility}"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Bottom"
-                        Width="274"
-                        Height="64"
-                        Margin="0,0,302,0"
-                        Padding="10,6"
-                        Background="{DynamicResource Chrono_LightCream}"
-                        BorderBrush="{DynamicResource Chrono_Sand}"
-                        BorderThickness="2"
-                        CornerRadius="8">
-                    <Grid>
-                        <Image Source="{StaticResource GalapagOS.Image.Simulation.PaperTexture}"
-                               Stretch="UniformToFill"
-                               Opacity="0.34"
-                               IsHitTestVisible="False" />
-                        <Rectangle Fill="{StaticResource GalapagOS.Brush.PaperRules}"
-                                   Opacity="0.10"
-                                   IsHitTestVisible="False" />
-                        <Border Margin="2"
-                                BorderBrush="{DynamicResource Chrono_VanillaCream}"
-                                BorderThickness="2"
-                                CornerRadius="5"
-                                IsHitTestVisible="False" />
-                        <Border Margin="5"
-                                BorderBrush="{DynamicResource Chrono_Sand}"
-                                BorderThickness="1"
-                                CornerRadius="3"
-                                Opacity="0.36"
-                                IsHitTestVisible="False" />
-                        <StackPanel
+                            <Button Grid.Column="1"
+                                    Content="END"
+                                    Command="{Binding EndCommand}"
+                                    IsEnabled="{Binding CanEnd}"
+                                    Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
+                                    Width="60"
+                                    Height="36"
+                                    FontSize="13"
+                                    Padding="7,4" />
+                            <Button Grid.Column="2"
+                                    Content="MAP"
+                                    Visibility="{Binding JourneyMapHudButtonVisibility}"
+                                    Command="{Binding OpenJourneyMapCommand}"
+                                    Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
+                                    Width="70"
+                                    Height="36"
+                                    FontSize="13"
+                                    Padding="7,4" />
+                            <Button Grid.Column="3" Content="FIELD NOTES" Command="{Binding ShowFieldNotesCommand}"
+                                    Visibility="{Binding ExperimentalHerbivoreStatLineSummaryVisibility}"
+                                    Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
+                                    Width="101" Height="36" FontSize="10" Padding="6,4" />
+                        </Grid>
+                        <StackPanel Grid.Column="1"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
                                     HorizontalAlignment="Center">
@@ -860,6 +880,13 @@
                                          Width="42"
                                          Height="34"
                                          Margin="0,0,5,0" />
+                            <RadioButton Content="3x"
+                                         GroupName="SimulationSpeed"
+                                         Command="{Binding SetPlaybackSpeedCommand}"
+                                         CommandParameter="3"
+                                         IsChecked="{Binding IsTripleSpeed, Mode=OneWay}"
+                                         Style="{StaticResource GalapagOS.RadioButton.Speed}"
+                                         Width="42" Height="34" Margin="0,0,5,0" />
                             <RadioButton Content="4x"
                                          GroupName="SimulationSpeed"
                                          Command="{Binding SetPlaybackSpeedCommand}"
@@ -868,6 +895,54 @@
                                          Style="{StaticResource GalapagOS.RadioButton.Speed}"
                                           Width="42"
                                           Height="34" />
+                        </StackPanel>
+                        <StackPanel x:Name="BoardZoomControls" Grid.Column="2" Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="ZOOM"
+                                       FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource Chrono_TreeBark}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
+                            <Button Command="{Binding ZoomOutCommand}"
+                                    Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
+                                    Width="42"
+                                    Height="34"
+                                    Padding="8,6"
+                                    Margin="0,0,4,0">
+                                <Path Data="{StaticResource GalapagOS.Icon.ZoomOut}"
+                                      Width="18"
+                                      Height="18"
+                                      Stretch="Uniform"
+                                      Stroke="{DynamicResource Chrono_TreeBark}"
+                                      StrokeThickness="2"
+                                      Fill="Transparent" />
+                            </Button>
+                            <Button Command="{Binding ResetZoomCommand}"
+                                    Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
+                                    Width="58"
+                                    Height="34"
+                                    Padding="4,4"
+                                    Margin="0,0,4,0"
+                                    FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
+                                    FontSize="10"
+                                    FontWeight="Bold"
+                                    Content="{Binding BoardZoomText}" />
+                            <Button Command="{Binding ZoomInCommand}"
+                                    Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
+                                    Width="42"
+                                    Height="34"
+                                    Padding="8,6">
+                                <Path Data="{StaticResource GalapagOS.Icon.ZoomIn}"
+                                      Width="18"
+                                      Height="18"
+                                      Stretch="Uniform"
+                                      Stroke="{DynamicResource Chrono_TreeBark}"
+                                      StrokeThickness="2"
+                                      Fill="Transparent" />
+                            </Button>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -2497,6 +2572,49 @@
                     </Grid>
                 </Border>
             </Grid>
+        </Grid>
+        <Grid x:Name="SimulationOptions" Visibility="{Binding OptionsVisibility, FallbackValue=Collapsed}"
+              KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained">
+            <Border Background="{DynamicResource Chrono_TreeBark}" Opacity="0.58" />
+            <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="400"
+                    Background="{DynamicResource Chrono_LightCream}" BorderBrush="{DynamicResource Chrono_Olive}"
+                    BorderThickness="2" CornerRadius="10" Padding="24,20">
+                <StackPanel TextElement.FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}"
+                            TextElement.Foreground="{DynamicResource Chrono_TreeBark}">
+                    <TextBlock Text="Simulation options" FontSize="24" FontWeight="Bold" />
+                    <DockPanel Margin="0,16,0,14">
+                        <Button DockPanel.Dock="Right" Content="{Binding AudioOptionText}"
+                                Command="{Binding ToggleAudioMuteCommand}" Width="100" Height="32"
+                                Style="{StaticResource GalapagOS.Button.SecondaryPaper}" />
+                        <TextBlock Text="Master audio" FontSize="14" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <Border BorderBrush="{DynamicResource Chrono_Sand}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="80" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel TextElement.FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
+                                        TextElement.FontWeight="Bold" TextElement.FontSize="13">
+                                <TextBlock Text="Space" Margin="0,0,0,5" />
+                                <TextBlock Text="1–4" Margin="0,0,0,5" />
+                                <TextBlock Text="Tab" Margin="0,0,0,5" />
+                                <TextBlock Text="Esc" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" TextElement.FontSize="13">
+                                <TextBlock Text="Pause or resume" Margin="0,0,0,5" />
+                                <TextBlock Text="Set speed from 1× to 4×" Margin="0,0,0,5" />
+                                <TextBlock Text="Cycle through recent Field Updates" Margin="0,0,0,5" />
+                                <TextBlock Text="Open or close options" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Button x:Name="CloseSimulationOptions" Content="BACK"
+                            Command="{Binding ToggleOptionsCommand}" HorizontalAlignment="Right"
+                            Style="{StaticResource GalapagOS.Button.PrimaryPaper}"
+                            Width="112" Height="36" Margin="0,18,0,0" />
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
     </Viewbox>

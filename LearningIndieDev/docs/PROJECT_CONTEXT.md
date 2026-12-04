@@ -80,6 +80,13 @@ uncertainty or regression risk.
 
 ## Current game direction
 
+- **December 4, 2026 creature interaction tone:** Give major creature
+  interactions a readable start, time to see what the animals are doing, and a
+  distinct outcome. Use the expressive timing of classic woodland cartoons. A
+  fox can sniff, perk up with an exclamation, then give chase. Show the activity
+  on the board and its progress in the creature card, and record the outcome in
+  Field Updates when it happens.
+
 - **November 27, 2026 creature continuity:** Surviving individuals of the
   species selected for the journey carry their identity, state and family
   history into the next simulation node. Each new board starts with its
@@ -110,6 +117,11 @@ uncertainty or regression risk.
   earlier bounded route outcomes do not establish the new route's balance.
   No population or species values were approved by this change. See the
   [implementation handoff](handoffs/2026-11-19-codex-forest-edge-wrapping.md).
+
+- **December 2, 2026 shoreline wrapping:** Inland lakes and outer coastlines
+  block traversal. In wrapped shaped maps, opposite screen-edge cells connect
+  along their shared row or column when both belong to the same landmass.
+  Portable replays use the exact connections saved with their original run.
 
 - **November 18, 2026 cozy individual-led direction:** Josh selected
   low-population simulations where individual animal events matter, accepting

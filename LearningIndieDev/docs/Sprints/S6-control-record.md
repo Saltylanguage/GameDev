@@ -72,6 +72,55 @@ readiness. Retained XML/logs: `artifacts/unity-tests-20261114-111056/` (local,
 ignored). This baseline is not an S6 kickoff, a balance decision, or player
 acceptance.
 
+## November 28 timed creature events and board cues
+
+The inspector displays mating ticks and a litter countdown with a progress
+bar based on the original gestation duration. A litter whose countdown reaches
+zero can still wait for an open birth tile. Hunt time counts ticks since a
+predator targeted that individual. Searching and attack cooldowns are labeled
+separately because a hunt has no fixed time limit.
+
+An escape requires a recorded pursuit, a Rabbit that moved, both animals
+alive on the current board, and three consecutive ticks clear of the same
+predator's tracking, sight, and attack range. If the predator takes another
+target, the original pursuit ends without an escape award. A confirmed
+escape can earn 3 XP. An avoided attack already credited during that
+pursuit satisfies its XP award. The confirmation threshold is provisional.
+
+The board uses a heart at pairing, a paw during pursuit, a dust puff at a
+confirmed escape, and a gold sparkle at level-up. These cues use simulation
+ticks and stay still in Reduced Motion. Changing boards ends the local
+pursuits and clears the old cues. Gestation and XP follow the individual.
+
+## November 28 creature relationships pilot
+
+The Rabbit inspector shows family ties alongside the selected creature's
+affection for each relative or acquaintance. The family tree identifies
+parents, offspring, siblings (including half siblings), parents' siblings,
+and siblings' offspring. The pilot uses neutral family labels while the
+simulation leaves sex and parental roles undefined.
+
+Successful pairing earns one point of affection for each partner and records
+the Mate label. A threatened Rabbit who is ineligible to use another Rabbit's
+private burrow loses one point toward the owner, with a 25-tick interval before
+the same denial can count again. Affection ranges from -3 to +3 and is displayed
+as Disliked, Neutral, or Liked. The inspector shows the most recent reason.
+Family and bonds follow the animal across nodes and checkpoints. This pilot
+describes relationships, and mate selection still follows the existing rules.
+
+## November 28 creature experience pilot
+
+Continuous Rabbit playthroughs in the game can earn individual XP. The pilot
+awards 2 XP for a first forage, 3 for a confirmed pre-contact avoidance, and 4
+to each participating parent when a litter is born. The two level thresholds
+are 5 and 12 XP, with a provisional movement speed bonus of +0.1 per level
+above Level 1. Progress follows a creature across nodes and checkpoints.
+The inspector shows level, XP, the speed bonus, and up to three XP events.
+
+The standalone simulation uses the same domain code and can opt in through
+the run constructor. Existing batch commands keep their baseline settings.
+Pilot values need a player and balance review.
+
 ## November 27 continuity for the selected species
 
 Josh clarified that continuity applies to whichever creature species the

@@ -2,22 +2,30 @@ using UnityEngine;
 
 namespace SaltyGame
 {
-    internal enum SimulationSound { Selection, Upgrade, Danger, Success, Failure }
+    internal enum SimulationSound { Selection, Upgrade, Hunt, Success, Failure, Birth, Loss }
 
     internal static class SimulationSoundPalette
     {
         const int SampleRate = 11025;
-        static readonly AudioClip[] cues = new AudioClip[5];
-        static readonly float[] lastPlayedAt = { -10f, -10f, -10f, -10f, -10f };
-        static readonly float[] minimumSpacing = { 0.12f, 0.25f, 1.5f, 2f, 2f };
+        const float MinimumFieldCueSpacing = 0.45f;
+        static readonly float[] minimumSpacing = { 0.12f, 0.25f, 1.5f, 2f, 2f, 0.6f, 1.5f };
+        static readonly AudioClip[] cues = new AudioClip[minimumSpacing.Length];
+        static readonly float[] lastPlayedAt = { -10f, -10f, -10f, -10f, -10f, -10f, -10f };
+        static float lastFieldCueAt = -10f;
         static AudioClip ambience;
         static AudioClip music;
 
         public static void Play(GameObject owner, SimulationSound sound)
         {
-            if (owner == null || !Application.isPlaying) return;
+            if (owner == null || !Application.isPlaying || AudioListener.volume <= 0f || AudioListener.pause) return;
             var index = (int)sound;
-            if (Time.unscaledTime - lastPlayedAt[index] < minimumSpacing[index]) return;
+            var now = Time.unscaledTime;
+            var fieldCue = IsFieldCue(sound);
+            if (now - lastPlayedAt[index] < minimumSpacing[index]
+                || (fieldCue && now - lastFieldCueAt < MinimumFieldCueSpacing))
+            {
+                return;
+            }
             var source = owner.GetComponent<AudioSource>();
             if (source == null)
             {
@@ -27,7 +35,8 @@ namespace SaltyGame
                 source.volume = 0.36f;
             }
             source.PlayOneShot(cues[index] ??= CreateCue(sound));
-            lastPlayedAt[index] = Time.unscaledTime;
+            lastPlayedAt[index] = now;
+            if (fieldCue) lastFieldCueAt = now;
         }
 
         public static void StartBed(GameObject owner)
@@ -69,18 +78,24 @@ namespace SaltyGame
             source.clip = clip;
         }
 
+        static bool IsFieldCue(SimulationSound sound) =>
+            sound == SimulationSound.Birth || sound == SimulationSound.Hunt || sound == SimulationSound.Loss;
+
         static AudioClip CreateCue(SimulationSound sound)
         {
             float[] notes;
+            var noteLength = 0.16f;
             switch (sound)
             {
-                case SimulationSound.Selection: notes = new[] { 880f }; break;
+                case SimulationSound.Selection: notes = new[] { 880f }; noteLength = 0.13f; break;
                 case SimulationSound.Upgrade: notes = new[] { 523.25f, 659.25f, 783.99f }; break;
-                case SimulationSound.Danger: notes = new[] { 392f, 293.66f }; break;
+                case SimulationSound.Hunt: notes = new[] { 587.33f, 440f }; noteLength = 0.085f; break;
+                case SimulationSound.Birth: notes = new[] { 659.25f, 783.99f, 987.77f }; noteLength = 0.10f; break;
+                case SimulationSound.Loss: notes = new[] { 349.23f, 293.66f }; noteLength = 0.12f; break;
                 case SimulationSound.Success: notes = new[] { 523.25f, 659.25f, 783.99f, 1046.5f }; break;
                 default: notes = new[] { 392f, 329.63f, 261.63f }; break;
             }
-            var noteLength = sound == SimulationSound.Selection ? 0.13f : 0.16f;
+            var gain = sound == SimulationSound.Loss ? 0.15f : IsFieldCue(sound) ? 0.23f : 0.28f;
             var samples = new float[Mathf.CeilToInt(SampleRate * notes.Length * noteLength)];
             for (var i = 0; i < samples.Length; i++)
             {
@@ -89,8 +104,8 @@ namespace SaltyGame
                 var localTime = time - note * noteLength;
                 var envelope = Mathf.Sin(Mathf.PI * localTime / noteLength);
                 envelope *= envelope;
-                samples[i] = envelope * (Mathf.Sin(2f * Mathf.PI * notes[note] * localTime) * 0.28f
-                    + Mathf.Sin(4f * Mathf.PI * notes[note] * localTime) * 0.04f);
+                samples[i] = envelope * gain * (Mathf.Sin(2f * Mathf.PI * notes[note] * localTime)
+                    + Mathf.Sin(4f * Mathf.PI * notes[note] * localTime) * 0.14f);
             }
             var clip = AudioClip.Create("Field station " + sound, samples.Length, 1, SampleRate, false);
             clip.SetData(samples, 0);
@@ -126,58 +141,4 @@ namespace SaltyGame
         }
     }
 
-    /// <summary>A short, deliberately composed two-note cue for a real litter arrival.</summary>
-    internal static class SimulationBirthChime
-    {
-        const int SampleRate = 22050;
-        const float Duration = 0.34f;
-        static AudioClip clip;
-        static float lastPlayedAt = -10f;
-
-        public static void Play(GameObject owner)
-        {
-            if (owner == null || Time.unscaledTime - lastPlayedAt < 0.45f)
-            {
-                return;
-            }
-
-            var source = owner.GetComponent<AudioSource>();
-            if (source == null)
-            {
-                source = owner.AddComponent<AudioSource>();
-                source.playOnAwake = false;
-                source.spatialBlend = 0f;
-                source.volume = 0.36f;
-            }
-
-            source.PlayOneShot(GetClip());
-            lastPlayedAt = Time.unscaledTime;
-        }
-
-        static AudioClip GetClip()
-        {
-            if (clip != null)
-            {
-                return clip;
-            }
-
-            var samples = new float[Mathf.CeilToInt(SampleRate * Duration)];
-            for (var index = 0; index < samples.Length; index++)
-            {
-                var time = index / (float)SampleRate;
-                var noteTime = time < 0.15f ? time : time - 0.15f;
-                var frequency = time < 0.15f ? 659.25f : 783.99f;
-                var length = time < 0.15f ? 0.15f : Duration - 0.15f;
-                var envelope = Mathf.Sin(Mathf.PI * noteTime / length);
-                envelope *= envelope * Mathf.Exp(-3.4f * noteTime);
-                var phase = 2f * Mathf.PI * frequency * noteTime;
-                samples[index] = envelope * (Mathf.Sin(phase) * 0.24f
-                    + Mathf.Sin(phase * 2f) * 0.045f);
-            }
-
-            clip = AudioClip.Create("Forest Edge birth chime", samples.Length, 1, SampleRate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
-    }
 }

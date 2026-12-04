@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
@@ -1491,6 +1492,7 @@ namespace SaltyGame.Tests
             Assert.That(activity.CombatKills, Is.EqualTo(1));
             Assert.That(activity.FoodConsumed, Is.Zero);
             Assert.That(activity.FoodActionAttempts, Is.Zero);
+            Assert.That(metrics.ActionCues, Is.Empty, "A lethal strike should leave a death event, not a feeding cue.");
             Assert.That(metrics.GetHerbivoreEncounters(SpeciesIds.Herbivore), Is.EqualTo(1));
             Assert.That(metrics.GetHerbivorePreyed(SpeciesIds.Herbivore), Is.EqualTo(1));
             Assert.That(metrics.CreateHerbivoreStatLine(SpeciesIds.Herbivore, 1, 0).PopulationReconciled, Is.True);
@@ -1505,6 +1507,8 @@ namespace SaltyGame.Tests
             Assert.That(activity.FoodConsumed, Is.EqualTo(4f));
             Assert.That(activity.FoodActionAttempts, Is.EqualTo(1));
             Assert.That(activity.FoodActionSuccesses, Is.EqualTo(1));
+            var feedingCue = metrics.ActionCues.Single();
+            Assert.That((feedingCue.Kind, feedingCue.X, feedingCue.Y), Is.EqualTo((SimulationActionKind.Ate, 0, 0)));
             Assert.That(activity.FoodActionFailures, Is.EqualTo(0));
             Assert.That(activity.FoodActionAttempts, Is.EqualTo(
                 activity.FoodActionSuccesses + activity.FoodActionFailures));
@@ -1733,6 +1737,7 @@ namespace SaltyGame.Tests
                 combatResolutionMode: SpeciesCombatResolutionMode.LegacyFixedDamage);
             Assert.That(legacy.GetCell(1, 0).Health, Is.EqualTo(1));
             Assert.That(legacyMetrics.CombatRollEvents, Is.Empty);
+            Assert.That(legacyMetrics.ActionCues.Single().Kind, Is.EqualTo(SimulationActionKind.Hit));
 
             var defaultMetrics = new SpeciesSimulationMetrics();
             var defaultMode = SpeciesSimulation.Step(source, rules, seed: 42, metrics: defaultMetrics);
@@ -1766,6 +1771,9 @@ namespace SaltyGame.Tests
                 opposedActivity.CombatDamageApplications,
                 Is.EqualTo(opposedActivity.CombatNonLethalHits + opposedActivity.CombatLethalHits));
             var roll = opposedMetrics.CombatRollEvents[0];
+            var impactCue = opposedMetrics.ActionCues.Single();
+            Assert.That(impactCue.Kind, Is.EqualTo(roll.Hit ? SimulationActionKind.Hit : SimulationActionKind.StoppedAttack));
+            Assert.That((impactCue.X, impactCue.Y), Is.EqualTo((1, 0)));
             var replayRoll = replayMetrics.CombatRollEvents[0];
             Assert.That(roll.AttackRoll, Is.InRange(1, 20));
             Assert.That(roll.BlockRoll, Is.InRange(1, 20));
@@ -3216,6 +3224,341 @@ namespace SaltyGame.Tests
             Assert.That(metrics.GetReproductionActivity(SpeciesIds.Carnivore).SuccessfulAttempts, Is.EqualTo(1));
         }
 
+        [Test]
+        public void CreatureExperienceLevelsOncePerLitterAndCarriesThroughCheckpointAndNode()
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var directions = GridPatternTemplates.CreateMooreRange(1);
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [rabbit] = new SpeciesRules(0f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0,
+                    EmptyPattern, null, directions, 1, 1f, 1, metabolism: 0, litterMinimum: 2,
+                    litterMaximum: 2, maximumPopulation: 4),
+            };
+            var data = new CellularSimData(5, 3, new Dictionary<SpeciesId, float>(), rules,
+                10f, 0.1f, startingPopulations: new Dictionary<SpeciesId, int> { [rabbit] = 2 }, wrapEdges: false);
+            var cells = new Grid<SpeciesCell>(5, 3);
+            var parent = new SpeciesCell(rabbit, energy: 20, foodEaten: 1);
+            var mate = new SpeciesCell(rabbit, energy: 20);
+            cells.SetCell(2, 1, parent);
+            cells.SetCell(3, 1, mate);
+            var run = new SimulationRunState(cells, rabbit, 11, 10f, enableCreatureProgression: true);
+            run.ConfigureContinuousPhases(1);
+            run.Metrics.CaptureDetailedEvents = false;
+            var runner = new SpeciesSimulationRunner(run, data);
+
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetCreatureMating(parent.EntityId, out var matingElapsed), Is.True);
+            Assert.That(matingElapsed, Is.Zero);
+            Assert.That(run.PopulationHistory.Last().GetCount(rabbit), Is.EqualTo(2));
+            Assert.That(run.GetCreatureRelationships(rabbit, parent.EntityId), Is.Empty);
+            var pendingPair = runner.CreateCheckpoint();
+            for (var elapsed = 1; elapsed <= SimulationRunState.CreatureMatingDurationTicks; elapsed++)
+            {
+                Assert.That(run.ContinueWithoutUpgrade(), Is.True);
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+                if (elapsed == SimulationRunState.CreatureMatingDurationTicks) break;
+                Assert.That(run.TryGetCreatureMating(mate.EntityId, out matingElapsed), Is.True);
+                Assert.That(matingElapsed, Is.EqualTo(elapsed));
+                Assert.That(run.PopulationHistory.Last().GetCount(rabbit), Is.EqualTo(2));
+            }
+            Assert.That(run.TryGetCreatureMating(mate.EntityId, out _), Is.False);
+            Assert.That(run.Metrics.BirthEvents, Is.Empty);
+            Assert.That(run.PopulationHistory.Last().GetCount(rabbit), Is.EqualTo(4));
+            Assert.That(run.TryGetCreatureExperience(rabbit, parent.EntityId, out var parentExperience), Is.True);
+            Assert.That(parentExperience.Experience, Is.EqualTo(6));
+            Assert.That(parentExperience.Level, Is.EqualTo(2));
+            Assert.That(run.GetCreatureBoardCues(parent.EntityId),
+                Is.EqualTo(CreatureBoardCue.Pairing | CreatureBoardCue.LevelUp));
+            Assert.That(parentExperience.RecentEvents.Select(entry => entry.Kind),
+                Is.EqualTo(new[] { CreatureExperienceKind.Litter, CreatureExperienceKind.FirstForage }));
+            Assert.That(run.TryGetCreatureExperience(rabbit, mate.EntityId, out var mateExperience), Is.True);
+            Assert.That(mateExperience.Experience, Is.EqualTo(4));
+            Assert.That(run.TryGetCreatureExperience(new SpeciesId("fox"), mate.EntityId, out _), Is.False);
+
+            var bonds = run.GetCreatureRelationships(rabbit, parent.EntityId);
+            var partner = bonds.Single(entry => entry.OtherId == mate.EntityId);
+            Assert.That(partner.IsMate, Is.True);
+            Assert.That(partner.Affection, Is.EqualTo(1), "A litter of two counts as one successful pairing.");
+            Assert.That(partner.LastEvent, Is.EqualTo(CreatureAffectionEvent.Paired));
+            var offspring = bonds.Where(entry => entry.Kinship == CreatureKinship.Offspring).ToArray();
+            Assert.That(offspring, Has.Length.EqualTo(2));
+            var childBonds = run.GetCreatureRelationships(rabbit, offspring[0].OtherId);
+            Assert.That(childBonds.Single(entry => entry.OtherId == parent.EntityId).Kinship, Is.EqualTo(CreatureKinship.Parent));
+            Assert.That(childBonds.Single(entry => entry.OtherId == offspring[1].OtherId).Kinship, Is.EqualTo(CreatureKinship.Sibling));
+            Assert.That(run.GetCreatureRelationships(new SpeciesId("fox"), parent.EntityId), Is.Empty);
+
+            var interrupted = SpeciesSimulationRunner.RestoreCheckpoint(pendingPair, data);
+            Assert.That(interrupted.Run.TryGetCreatureMating(parent.EntityId, out var restoredElapsed), Is.True);
+            Assert.That(restoredElapsed, Is.Zero);
+            var newMate = new SpeciesCell(rabbit, energy: 20);
+            interrupted.Run.Cells.SetCell(3, 1, newMate);
+            Assert.That(interrupted.Run.ContinueWithoutUpgrade(), Is.True);
+            Assert.That(interrupted.AdvanceOneTick(), Is.True);
+            Assert.That(interrupted.Run.TryGetCreatureMating(parent.EntityId, out _), Is.False);
+            if (interrupted.Run.Status == SimulationRunStatus.AwaitingDecision)
+                Assert.That(interrupted.Run.ContinueWithoutUpgrade(), Is.True);
+            Assert.That(interrupted.AdvanceOneTick(), Is.True);
+            Assert.That(interrupted.Run.TryGetCreatureMating(newMate.EntityId, out var restartedElapsed), Is.True);
+            Assert.That(restartedElapsed, Is.Zero);
+
+            var restored = SpeciesSimulationRunner.RestoreCheckpoint(runner.CreateCheckpoint(), data);
+            Assert.That(restored.Run.GetPlayedSpeciesJourneyStateFingerprint(),
+                Is.EqualTo(run.GetPlayedSpeciesJourneyStateFingerprint()));
+            Assert.That(restored.TryStartNextSimulationNode(2, out var error), Is.True, error);
+            Assert.That(restored.Run.ContinueWithoutUpgrade(), Is.True);
+            Assert.That(restored.AdvanceOneTick(), Is.True);
+            Assert.That(restored.Run.TryGetCreatureExperience(rabbit, parent.EntityId, out var carried), Is.True);
+            Assert.That(carried.Experience, Is.EqualTo(6), "The first forage does not pay again on the new board.");
+            Assert.That(restored.Run.GetCreatureRelationships(rabbit, parent.EntityId), Is.EqualTo(bonds));
+
+            // Move one offspring next to a new mate and let the simulation generate a second generation.
+            var nextBoard = restored.Run.Cells;
+            var grownChild = nextBoard.Topology.PlayableCoordinates
+                .Select(position => nextBoard.GetCell(position.x, position.y))
+                .Single(cell => cell.EntityId == offspring[0].OtherId);
+            foreach (var position in nextBoard.Topology.PlayableCoordinates)
+                nextBoard.SetCell(position.x, position.y, SpeciesCell.Empty);
+            nextBoard.SetCell(2, 1, grownChild.WithEntity(rabbit, grownChild.Health, 20, grownChild.Age, 0, 0f)
+                .WithReproductionCooldown(0));
+            nextBoard.SetCell(3, 1, new SpeciesCell(rabbit, energy: 20));
+            if (restored.Run.Status == SimulationRunStatus.AwaitingDecision)
+                Assert.That(restored.Run.ContinueWithoutUpgrade(), Is.True);
+            Assert.That(restored.AdvanceOneTick(), Is.True);
+            for (var elapsed = 0; elapsed < SimulationRunState.CreatureMatingDurationTicks; elapsed++)
+            {
+                if (restored.Run.Status == SimulationRunStatus.AwaitingDecision)
+                    Assert.That(restored.Run.ContinueWithoutUpgrade(), Is.True);
+                Assert.That(restored.AdvanceOneTick(), Is.True);
+            }
+            var grandchild = restored.Run.GetCreatureRelationships(rabbit, grownChild.EntityId)
+                .First(entry => entry.Kinship == CreatureKinship.Offspring).OtherId;
+            Assert.That(restored.Run.GetCreatureRelationships(rabbit, grandchild)
+                .Single(entry => entry.OtherId == offspring[1].OtherId).Kinship, Is.EqualTo(CreatureKinship.ParentsSibling));
+            Assert.That(restored.Run.GetCreatureRelationships(rabbit, offspring[1].OtherId)
+                .Single(entry => entry.OtherId == grandchild).Kinship, Is.EqualTo(CreatureKinship.SiblingsOffspring));
+
+            restored.Restart();
+            Assert.That(restored.Run.TryGetCreatureExperience(rabbit, parent.EntityId, out var reset), Is.True);
+            Assert.That(reset.Experience, Is.Zero);
+            Assert.That(restored.Run.GetCreatureRelationships(rabbit, parent.EntityId), Is.Empty);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void CreatureExperienceChangesMovementOnlyInEnabledRuns(bool enabled)
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var fox = new SpeciesId("fox");
+            var right = new GridPattern(new[] { Vector2Int.right });
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [fox] = new SpeciesRules(0f, EmptyPattern, right, 1, EmptyPattern, 0, right, rabbit,
+                    EmptyPattern, 0, reproductionChance: 0f, metabolism: 0, role: SpeciesRole.Carnivore,
+                    awareness: new SpeciesAwarenessRules(visionRange: 1),
+                    forageBelowEnergy: 5, attackModifier: 20, damageAmount: 1),
+                [rabbit] = new SpeciesRules(0f, right, EmptyPattern, 0, EmptyPattern, 0, EmptyPattern, null,
+                    EmptyPattern, 0, reproductionChance: 0f, metabolism: 0, role: SpeciesRole.Herbivore),
+            };
+            var grid = new Grid<SpeciesCell>(20, 1);
+            var creature = new SpeciesCell(rabbit, health: 3, energy: 10, foodEaten: 1);
+            grid.SetCell(0, 0, new SpeciesCell(fox, energy: 1));
+            grid.SetCell(1, 0, creature);
+            var run = new SimulationRunState(grid, rabbit, 19, 10f, targetTicks: 70,
+                enableCreatureProgression: enabled);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f,
+                experimentalOptions: new SpeciesExperimentalOptions(SpeciesExperimentalOptions.BevExperimentalFeaturesId,
+                    preContactAvoidanceChance: 1f));
+
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetCreatureExperience(rabbit, creature.EntityId, out var experience), Is.EqualTo(enabled));
+            if (enabled)
+            {
+                Assert.That(experience.Experience, Is.EqualTo(2));
+                Assert.That(run.TryGetCreatureHunt(creature.EntityId, out var hunt), Is.True);
+                Assert.That(hunt.AttackReadyTick, Is.EqualTo(run.Tick + CreatureHuntTiming.AttackPreparationTicks));
+                for (var elapsed = 1; elapsed <= CreatureHuntTiming.AttackPreparationTicks; elapsed++)
+                {
+                    Assert.That(runner.AdvanceOneTick(), Is.True);
+                    Assert.That(run.TryGetCreatureExperience(rabbit, creature.EntityId, out experience), Is.True);
+                    Assert.That(experience.Experience,
+                        Is.EqualTo(elapsed < CreatureHuntTiming.AttackPreparationTicks ? 2 : 5));
+                }
+                Assert.That(experience.Experience, Is.EqualTo(5));
+                Assert.That(experience.RecentEvents[0].Kind, Is.EqualTo(CreatureExperienceKind.AvoidedAttack));
+                Assert.That(experience.MovementBonus, Is.EqualTo(0.1f));
+            }
+            run.Cells.SetCell(0, 0, SpeciesCell.Empty);
+            while (runner.AdvanceOneTick()) { }
+
+            Assert.That(run.Cells.GetCell(1, 0).EntityId == creature.EntityId, Is.EqualTo(!enabled));
+            Assert.That(Enumerable.Range(0, 20).Any(x => run.Cells.GetCell(x, 0).EntityId == creature.EntityId), Is.True);
+        }
+
+        [TestCase("rabbit", true)]
+        [TestCase("fox", true)]
+        [TestCase("deer", false)]
+        public void HuntWaitsBeforeResolvingCombatForEitherPlayedParticipant(string played, bool timed)
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var fox = new SpeciesId("fox");
+            var right = new GridPattern(new[] { Vector2Int.right });
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [fox] = new SpeciesRules(0f, EmptyPattern, right, 3, EmptyPattern, 0, right, rabbit,
+                    EmptyPattern, 0, reproductionChance: 0f, metabolism: 0, role: SpeciesRole.Carnivore,
+                    awareness: new SpeciesAwarenessRules(visionRange: 1), forageBelowEnergy: 5),
+                [rabbit] = new SpeciesRules(0f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0, EmptyPattern, null,
+                    EmptyPattern, 0, reproductionChance: 0f, metabolism: 0, role: SpeciesRole.Herbivore, energyValue: 7),
+            };
+            var cells = new Grid<SpeciesCell>(4, 1);
+            var prey = new SpeciesCell(rabbit, health: 2, energy: 10);
+            var hunter = new SpeciesCell(fox, energy: 1);
+            cells.SetCell(0, 0, hunter);
+            cells.SetCell(1, 0, prey);
+            var run = new SimulationRunState(cells, new SpeciesId(played), 17, 10f, enableCreatureProgression: true);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f,
+                combatResolutionMode: SpeciesCombatResolutionMode.LegacyFixedDamage, stopOnPlayerExtinction: false);
+
+            var finalTick = timed ? 1 + CreatureHuntTiming.AttackPreparationTicks : 1;
+            for (var tick = 1; tick < finalTick; tick++)
+            {
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+                Assert.That(run.Cells.GetCell(1, 0).Health, Is.EqualTo(prey.Health));
+                Assert.That(run.Metrics.DeathEvents, Is.Empty);
+                Assert.That(run.TryGetCreatureHunt(prey.EntityId, out var hunt), Is.True);
+                Assert.That(hunt.AttackReadyTick, Is.EqualTo(finalTick));
+                Assert.That(hunt.GetStage(run.Tick), Is.EqualTo(tick <= 3 ? CreatureHuntStage.Sniffing
+                    : tick <= 6 ? CreatureHuntStage.Noticed : CreatureHuntStage.Pursuing));
+            }
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.Cells.GetCell(1, 0).IsMeatResource, Is.True);
+            var death = run.Metrics.DeathEvents.Single();
+            Assert.That(death.Tick, Is.EqualTo(finalTick));
+            Assert.That(death.Species, Is.EqualTo(rabbit));
+            Assert.That(death.EntityId, Is.EqualTo(prey.EntityId));
+            Assert.That(death.AttackerSpecies, Is.EqualTo(fox));
+            Assert.That(death.AttackerEntityId, Is.EqualTo(hunter.EntityId));
+            Assert.That(run.TryGetCreatureHunt(prey.EntityId, out _), Is.False);
+        }
+
+        [TestCase("escape")]
+        [TestCase("retarget")]
+        [TestCase("predator gone")]
+        [TestCase("prey gone")]
+        public void CreatureHuntRequiresARealTargetAndMultipleClearTicksToAwardEscape(string outcome)
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var fox = new SpeciesId("fox");
+            var right = new GridPattern(new[] { Vector2Int.right });
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [fox] = new SpeciesRules(0f, EmptyPattern, right, 1, EmptyPattern, 0, right, rabbit,
+                    EmptyPattern, 0, reproductionChance: 0f, metabolism: 0, role: SpeciesRole.Carnivore,
+                    awareness: new SpeciesAwarenessRules(visionRange: 2), forageBelowEnergy: 5),
+                [rabbit] = new SpeciesRules(0f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0, EmptyPattern, null,
+                    EmptyPattern, 0, reproductionChance: 0f, metabolism: 0, role: SpeciesRole.Herbivore),
+            };
+            var cells = new Grid<SpeciesCell>(10, 1);
+            var hunter = new SpeciesCell(fox, energy: 1);
+            var prey = new SpeciesCell(rabbit, health: 2, energy: 10);
+            cells.SetCell(0, 0, hunter);
+            cells.SetCell(2, 0, prey);
+            var run = new SimulationRunState(cells, rabbit, 23, 10f, enableCreatureProgression: true);
+            run.ConfigureContinuousPhases(1);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f, stopOnPlayerExtinction: false);
+
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetCreatureHunt(prey.EntityId, out var hunt), Is.True);
+            Assert.That(hunt.HunterId, Is.EqualTo(hunter.EntityId));
+            Assert.That(hunt.StartTick, Is.EqualTo(1));
+            Assert.That(run.GetCreatureBoardCues(hunter.EntityId),
+                Is.EqualTo(CreatureBoardCue.Pursuit | CreatureBoardCue.HuntSniffing));
+            run.Cells.SetCell(2, 0, SpeciesCell.Empty);
+            if (outcome != "prey gone") run.Cells.SetCell(6, 0, prey);
+            if (outcome == "retarget") run.Cells.SetCell(2, 0, new SpeciesCell(rabbit, energy: 10));
+            if (outcome == "predator gone") run.Cells.SetCell(0, 0, SpeciesCell.Empty);
+
+            for (var step = 1; step <= CreatureHuntTiming.EscapeConfirmationTicks + 1; step++)
+            {
+                Assert.That(run.ContinueWithoutUpgrade(), Is.True);
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+                Assert.That(run.TryGetCreatureExperience(rabbit, prey.EntityId, out var progress), Is.True);
+                Assert.That(progress.Experience, Is.EqualTo(outcome == "escape"
+                    && step >= CreatureHuntTiming.EscapeConfirmationTicks ? 3 : 0));
+                if (outcome == "escape" && step < CreatureHuntTiming.EscapeConfirmationTicks)
+                {
+                    Assert.That(run.TryGetCreatureHunt(prey.EntityId, out hunt), Is.True);
+                    Assert.That(hunt.ClearTicks, Is.EqualTo(step));
+                }
+                else
+                {
+                    Assert.That(run.TryGetCreatureHunt(prey.EntityId, out _), Is.False);
+                    Assert.That((run.GetCreatureBoardCues(prey.EntityId) & CreatureBoardCue.Escape) != 0,
+                        Is.EqualTo(outcome == "escape"));
+                }
+            }
+        }
+
+        [TestCase("rabbit")]
+        [TestCase("fox")]
+        public void PlayedCreatureAndItsBirthHistorySurviveTheNextSimulationNode(string speciesId)
+        {
+            var species = new SpeciesId(speciesId);
+            var pattern = new GridPattern(new[] { Vector2Int.left, Vector2Int.right });
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [species] = new SpeciesRules(
+                    movementSpeed: 0f,
+                    movementPattern: EmptyPattern,
+                    attackPattern: EmptyPattern,
+                    attackAmount: 0,
+                    blockPattern: EmptyPattern,
+                    blockAmount: 0,
+                    dietPattern: EmptyPattern,
+                    dietTarget: null,
+                    reproductionPattern: pattern,
+                    reproductionNeighborCount: 1,
+                    reproductionChance: 1f,
+                    reproductionFoodRequired: 1,
+                    metabolism: 0),
+            };
+            var data = new CellularSimData(5, 1, new Dictionary<SpeciesId, float>(), rules,
+                runDurationSeconds: 10f, stepInterval: 0.1f,
+                startingPopulations: new Dictionary<SpeciesId, int> { [species] = 2 }, wrapEdges: false);
+            var cells = new Grid<SpeciesCell>(5, 1);
+            var parent = new SpeciesCell(species, energy: 10);
+            var mate = new SpeciesCell(species, energy: 10);
+            cells.SetCell(1, 0, parent);
+            cells.SetCell(2, 0, mate);
+            var run = new SimulationRunState(cells, species, seed: 11, durationSeconds: 10f);
+            run.ConfigureContinuousPhases(1);
+            var runner = new SpeciesSimulationRunner(run, data);
+
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            var survivors = Enumerable.Range(0, 5).Select(x => run.Cells.GetCell(x, 0))
+                .Where(cell => cell.IsCreature).ToDictionary(cell => cell.EntityId);
+            var births = run.Metrics.BirthEvents.ToArray();
+            Assert.That(births, Is.Not.Empty);
+            Assert.That(births.All(birth => survivors.ContainsKey(birth.ChildEntityId)), Is.True);
+
+            Assert.That(runner.TryStartNextSimulationNode(2, out var error), Is.True, error);
+            var carried = Enumerable.Range(0, 5).Select(x => run.Cells.GetCell(x, 0))
+                .Where(cell => cell.IsCreature).ToDictionary(cell => cell.EntityId);
+            Assert.That(carried.Keys, Is.EquivalentTo(survivors.Keys));
+            foreach (var individual in survivors)
+            {
+                Assert.That(carried[individual.Key].Age, Is.EqualTo(individual.Value.Age));
+                Assert.That(carried[individual.Key].Energy, Is.EqualTo(individual.Value.Energy));
+            }
+            foreach (var birth in births)
+            {
+                Assert.That(run.IsPlayedSpeciesDescendant(birth.ChildEntityId, parent.EntityId), Is.True);
+                Assert.That(run.IsPlayedSpeciesDescendant(birth.ChildEntityId, mate.EntityId), Is.True);
+            }
+            Assert.That(run.Metrics.BirthEvents, Is.EqualTo(births));
+        }
+
         [TestCase(0)]
         [TestCase(1)]
         public void RabbitJourneyTracksBothParentsThroughBirthAndCheckpoint(int gestationTicks)
@@ -3247,17 +3590,25 @@ namespace SaltyGame.Tests
             cells.SetCell(1, 0, parent);
             cells.SetCell(2, 0, mate);
             cells.SetCell(4, 0, unrelated);
-            var run = new SimulationRunState(cells, rabbit, seed: 11, durationSeconds: 10f);
-            run.ConfigureContinuousPhases(gestationTicks + 1);
+            var run = new SimulationRunState(cells, rabbit, seed: 11, durationSeconds: 10f, enableCreatureProgression: true);
+            run.ConfigureContinuousPhases(SimulationRunState.CreatureMatingDurationTicks + gestationTicks + 1);
             run.Metrics.CaptureDetailedEvents = false;
             var runner = new SpeciesSimulationRunner(run, rules, stepSeconds: 0.1f);
 
-            Assert.That(runner.AdvanceOneTick(), Is.True);
+            for (var elapsed = 0; elapsed <= SimulationRunState.CreatureMatingDurationTicks; elapsed++)
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+            var pairing = run.GetCreatureRelationships(rabbit, parent.EntityId).Single(entry => entry.OtherId == mate.EntityId);
+            Assert.That(pairing.IsMate, Is.True);
+            Assert.That(pairing.Affection, Is.EqualTo(1));
             if (gestationTicks > 0)
             {
                 Assert.That(run.Cells.GetCell(1, 0).PendingLitterSize, Is.EqualTo(1));
+                Assert.That(run.Cells.GetCell(1, 0).GestationTotalTicks, Is.EqualTo(gestationTicks));
+                Assert.That(run.GetCreatureBoardCues(parent.EntityId), Is.EqualTo(CreatureBoardCue.Pairing));
                 run.Cells.SetCell(2, 0, run.Cells.GetCell(2, 0).WithoutEntity());
                 Assert.That(runner.AdvanceOneTick(), Is.True);
+                Assert.That(run.GetCreatureRelationships(rabbit, parent.EntityId)
+                    .Single(entry => entry.OtherId == mate.EntityId).Affection, Is.EqualTo(1));
             }
 
             var child = run.Cells.GetCell(0, 0);
@@ -3281,7 +3632,7 @@ namespace SaltyGame.Tests
             restored.Cells.SetCell(2, 0, unrelated);
             var restoredRunner = new SpeciesSimulationRunner(restored, rules, stepSeconds: 0.1f);
             Assert.That(restored.ContinueWithoutUpgrade(), Is.True);
-            for (var tick = 0; tick <= gestationTicks; tick++)
+            for (var tick = 0; tick <= SimulationRunState.CreatureMatingDurationTicks + gestationTicks; tick++)
                 Assert.That(restoredRunner.AdvanceOneTick(), Is.True);
 
             var grandchild = restored.Cells.GetCell(0, 0);
@@ -4234,7 +4585,7 @@ namespace SaltyGame.Tests
             var metrics = new SpeciesSimulationMetrics();
 
             typeof(SpeciesSimulationMetrics).GetMethod("RecordDeath", BindingFlags.Instance | BindingFlags.NonPublic)
-                .Invoke(metrics, new object[] { cell, 2, 3, cause, 0, resourceLayer });
+                .Invoke(metrics, new object[] { cell, 2, 3, cause, 0, resourceLayer, default(SpeciesCell) });
 
             Assert.That(metrics.DeathEvents, Has.Count.EqualTo(1));
             var death = metrics.DeathEvents[0];

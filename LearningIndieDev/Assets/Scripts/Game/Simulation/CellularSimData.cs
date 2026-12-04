@@ -166,7 +166,7 @@ namespace SaltyGame
             if (totalStartingPopulation > Topology.CellCount)
             {
                 throw new ArgumentException(
-                    "Configured starting populations cannot exceed the grid capacity.",
+                    $"Configured starting populations need {totalStartingPopulation} cells, but the map has {Topology.CellCount} playable cells.",
                     nameof(startingPopulations));
             }
 

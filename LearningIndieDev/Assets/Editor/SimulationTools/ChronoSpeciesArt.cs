@@ -14,8 +14,11 @@ namespace SaltyGame.EditorTools
         [MenuItem("Salty Game/Art/Rebuild Chrono Species Icons")]
         public static void Rebuild()
         {
-            Export("Chrono_Fox 1.png", "Animals_01_Fox");
-            Export("Chrono_Rabbit_Tile_Face.png", "Animals_01_Rabbit");
+            Export("Chrono_Fox 1.png", "Animals_01_Fox", 32, 64, 128, 1024);
+            Export("Chrono_Rabbit_Tile_Face.png", "Animals_01_Rabbit", 32, 64, 128, 1024);
+            Export("Chrono_Deer_Tile_Face.png", "Animals_01_Deer", 64, 128);
+            Export("Chrono_Wolf_Tile_Face.png", "Animals_01_Wolf", 64, 128);
+            Export("Chrono_Owl_Tile_Face.png", "Animals_01_Owl", 64);
 
             var atlas = (SpriteAtlasImporter)AssetImporter.GetAtPath(Root + "Animals_01.spriteatlasv2");
             var settings = atlas.textureSettings;
@@ -32,10 +35,10 @@ namespace SaltyGame.EditorTools
             }
             atlas.SaveAndReimport();
             AssetDatabase.SaveAssets();
-            Debug.Log("Chrono species icons rebuilt: 32/64/128 for Fox and Rabbit, plus legacy atlas-compatible exports. Original artwork and asset GUIDs preserved.");
+            Debug.Log("Chrono species icons rebuilt for Fox, Rabbit, Deer, Wolf, and Owl.");
         }
 
-        static void Export(string sourceName, string outputName)
+        static void Export(string sourceName, string outputName, params int[] sizes)
         {
             var source = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             try
@@ -43,7 +46,7 @@ namespace SaltyGame.EditorTools
                 if (!source.LoadImage(File.ReadAllBytes(Root + sourceName)))
                     throw new InvalidDataException("Cannot decode " + sourceName);
                 var pixels = source.GetPixels32();
-                foreach (var size in new[] { 32, 64, 128, 1024 })
+                foreach (var size in sizes)
                 {
                     var path = Root + "Standardized/" + (size == 1024 ? "" : size + "/") + outputName + ".png";
                     var output = new Texture2D(size, size, TextureFormat.RGBA32, false);

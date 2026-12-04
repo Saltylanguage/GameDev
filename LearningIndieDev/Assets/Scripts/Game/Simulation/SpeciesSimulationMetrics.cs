@@ -26,6 +26,32 @@ namespace SaltyGame
         ResourceConsumed,
     }
 
+    public enum SimulationActionKind { Ate, Hit, StoppedAttack, ReproductiveDrive, AvoidedAttack }
+
+    public readonly struct SimulationActionCue
+    {
+        internal SimulationActionCue(SimulationActionKind kind, int x, int y, int tick, SpeciesCell creature, SpeciesCell attacker)
+        {
+            Kind = kind;
+            X = x;
+            Y = y;
+            Tick = tick;
+            Species = creature.SpeciesId;
+            EntityId = creature.EntityId;
+            AttackerSpecies = attacker.SpeciesId;
+            AttackerEntityId = attacker.EntityId;
+        }
+
+        public SimulationActionKind Kind { get; }
+        public int X { get; }
+        public int Y { get; }
+        public int Tick { get; }
+        public SpeciesId Species { get; }
+        public long EntityId { get; }
+        public SpeciesId AttackerSpecies { get; }
+        public long AttackerEntityId { get; }
+    }
+
     public enum SpeciesReproductionOutcome
     {
         BlockedEnergy,
@@ -112,7 +138,8 @@ namespace SaltyGame
             int y,
             int tick,
             SpeciesDeathCause cause,
-            bool isCreature)
+            bool isCreature,
+            SpeciesCell attacker)
         {
             Species = species;
             EntityId = entityId;
@@ -122,6 +149,8 @@ namespace SaltyGame
             Tick = tick;
             Cause = cause;
             IsCreature = isCreature;
+            AttackerSpecies = attacker.SpeciesId;
+            AttackerEntityId = attacker.EntityId;
         }
 
         public SpeciesId Species { get; }
@@ -132,6 +161,8 @@ namespace SaltyGame
         public int Tick { get; }
         public SpeciesDeathCause Cause { get; }
         public bool IsCreature { get; }
+        public SpeciesId AttackerSpecies { get; }
+        public long AttackerEntityId { get; }
     }
 
     /// <summary>
@@ -1077,6 +1108,31 @@ namespace SaltyGame
         readonly List<SpeciesCombatCooldownSuppressionEvent> combatCooldownSuppressionEvents =
             new List<SpeciesCombatCooldownSuppressionEvent>();
         int currentTick = -1;
+        readonly Dictionary<SimulationActionKind, Queue<SimulationActionCue>> actionCues =
+            new Dictionary<SimulationActionKind, Queue<SimulationActionCue>>();
+
+        public IEnumerable<SimulationActionCue> ActionCues
+        {
+            get
+            {
+                foreach (var queue in actionCues.Values)
+                    foreach (var cue in queue)
+                        yield return cue;
+            }
+        }
+
+        internal void RecordActionCue(SimulationActionKind kind, int x, int y, SpeciesCell creature, SpeciesCell attacker = default)
+        {
+            if (!CaptureDetailedEvents) return;
+            const int limitPerKind = 32;
+            if (!actionCues.TryGetValue(kind, out var queue))
+            {
+                queue = new Queue<SimulationActionCue>(limitPerKind);
+                actionCues.Add(kind, queue);
+            }
+            if (queue.Count == limitPerKind) queue.Dequeue();
+            queue.Enqueue(new SimulationActionCue(kind, x, y, currentTick, creature, attacker));
+        }
         int controlledOpportunityScheduled;
         int controlledOpportunityEligible;
         int controlledOpportunityUnfulfilledNoTarget;
@@ -1240,6 +1296,7 @@ namespace SaltyGame
             birthEvents.Clear();
             combatRollEvents.Clear();
             combatCooldownSuppressionEvents.Clear();
+            actionCues.Clear();
             currentTick = -1;
             controlledOpportunityScheduled = 0;
             controlledOpportunityEligible = 0;
@@ -1830,7 +1887,8 @@ namespace SaltyGame
             int y,
             SpeciesDeathCause cause,
             int populationLimitRemovals = 0,
-            bool resourceLayer = false)
+            bool resourceLayer = false,
+            SpeciesCell attacker = default)
         {
             // Resources and creatures can share a tile; the caller identifies the layer removed.
             var resourceDied = cell.IsPlantResource && (resourceLayer || !cell.IsCreature);
@@ -1857,7 +1915,8 @@ namespace SaltyGame
                 y,
                 currentTick,
                 cause,
-                cell.IsCreature && !resourceDied));
+                cell.IsCreature && !resourceDied,
+                attacker));
         }
 
         internal SpeciesSimulationMetricsSnapshot CreateSnapshot()

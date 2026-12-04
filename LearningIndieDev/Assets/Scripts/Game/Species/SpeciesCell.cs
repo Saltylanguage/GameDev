@@ -12,27 +12,29 @@ namespace SaltyGame
 
     internal readonly struct SpeciesGestation
     {
-        public SpeciesGestation(int ticksRemaining, int litterSize, long mateEntityId, int offspringEnergyPool)
+        public SpeciesGestation(int ticksRemaining, int litterSize, long mateEntityId, int offspringEnergyPool, int? totalTicks = null)
         {
-            if (ticksRemaining < 0 || litterSize < 0 || mateEntityId < 0 || offspringEnergyPool < 0)
+            if (ticksRemaining < 0 || litterSize < 0 || mateEntityId < 0 || offspringEnergyPool < 0 || totalTicks < ticksRemaining)
             {
                 throw new ArgumentOutOfRangeException(nameof(ticksRemaining), "Gestation values cannot be negative.");
             }
 
             TicksRemaining = ticksRemaining;
+            TotalTicks = totalTicks ?? ticksRemaining;
             LitterSize = litterSize;
             MateEntityId = mateEntityId;
             OffspringEnergyPool = offspringEnergyPool;
         }
 
         public int TicksRemaining { get; }
+        public int TotalTicks { get; }
         public int LitterSize { get; }
         public long MateEntityId { get; }
         public int OffspringEnergyPool { get; }
         public bool IsPending => LitterSize > 0;
 
         public SpeciesGestation Advance() => TicksRemaining > 0
-            ? new SpeciesGestation(TicksRemaining - 1, LitterSize, MateEntityId, OffspringEnergyPool)
+            ? new SpeciesGestation(TicksRemaining - 1, LitterSize, MateEntityId, OffspringEnergyPool, TotalTicks)
             : this;
     }
 
@@ -453,6 +455,7 @@ namespace SaltyGame
         public int AttackCooldownTicksRemaining { get; }
         public int ReproductionCooldownTicksRemaining { get; }
         public int GestationTicksRemaining => Gestation.TicksRemaining;
+        public int GestationTotalTicks => Gestation.TotalTicks;
         public int PendingLitterSize => Gestation.LitterSize;
         internal SpeciesGestation Gestation { get; }
         public int TerrainResourceGrowthElapsedTicks { get; }

@@ -26,12 +26,14 @@ namespace SaltyGame.Tests
         static SpeciesUpgradeSnapshot Upgrade(string id) => SpeciesUpgradeCatalog.ResolveFieldDataOrdinaryRewardPool(
             Rabbit, Array.Empty<SpeciesUpgradeSnapshot>(), candidate => candidate == id).Single(upgrade => upgrade.Id == id);
 
-        static SimulationRunState Start(int phaseLength, out SpeciesCell owner, GenomeSimulationSnapshot genome = null)
+        static SimulationRunState Start(int phaseLength, out SpeciesCell owner, GenomeSimulationSnapshot genome = null,
+            bool enableCreatureProgression = false)
         {
             var cells = new Grid<SpeciesCell>(7, 7);
             owner = new SpeciesCell(Rabbit, energy: 48);
             cells.SetCell(3, 3, owner);
-            var run = new SimulationRunState(cells, Rabbit, seed: 75, durationSeconds: 100f, activeGenomeSnapshot: genome);
+            var run = new SimulationRunState(cells, Rabbit, seed: 75, durationSeconds: 100f,
+                activeGenomeSnapshot: genome, enableCreatureProgression: enableCreatureProgression);
             run.ConfigureContinuousPhases(phaseLength);
             return run;
         }
@@ -101,13 +103,43 @@ namespace SaltyGame.Tests
         }
 
         [Test]
+        public void HiddenRabbitSurfacesWithTheSameIdentityInTheNextNode()
+        {
+            var run = Start(2, out var owner);
+            var rules = new Dictionary<SpeciesId, SpeciesRules> { [Rabbit] = Rules(), [Fox] = Rules(1, attack: 100) };
+            var data = new CellularSimData(7, 7, new Dictionary<SpeciesId, float>(), rules,
+                runDurationSeconds: 100f, stepInterval: 0.1f, wrapEdges: false,
+                startingPopulations: new Dictionary<SpeciesId, int> { [Rabbit] = 1, [Fox] = 1 });
+            var runner = new SpeciesSimulationRunner(run, data,
+                upgradeLoadout: new[] { Upgrade(SpeciesUpgradeCatalog.BurrowingId) });
+
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            PutFox(run.Cells, 4, 3);
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.HiddenRabbitCount, Is.EqualTo(1));
+
+            Assert.That(runner.TryStartNextSimulationNode(2, out var error), Is.True, error);
+            var survivor = run.Cells.Topology.PlayableCoordinates.Select(position => run.Cells.GetCell(position.x, position.y))
+                .Single(cell => cell.IsCreature && cell.SpeciesId == Rabbit);
+            Assert.That(survivor.EntityId, Is.EqualTo(owner.EntityId));
+            Assert.That(survivor.Energy, Is.EqualTo(24));
+            Assert.That(run.HiddenRabbitCount, Is.Zero);
+            Assert.That(run.PopulationHistory.Last().GetCount(Rabbit), Is.EqualTo(1));
+        }
+
+        [Test]
         public void RabbitBornBeforeBurrowingWasAcquiredCanHideInParentsBurrow()
         {
-            var run = Start(1, out var owner);
+            var run = Start(1, out var owner, enableCreatureProgression: true);
             var rules = new Dictionary<SpeciesId, SpeciesRules> { [Rabbit] = Rules(breed: true), [Fox] = Rules(2) };
             run.Cells.SetCell(4, 3, new SpeciesCell(Rabbit, energy: 48));
             var runner = new SpeciesSimulationRunner(run, rules, 0.1f);
             Assert.That(runner.AdvanceOneTick(), Is.True);
+            for (var elapsed = 0; elapsed < SimulationRunState.CreatureMatingDurationTicks; elapsed++)
+            {
+                Assert.That(run.ContinueWithoutUpgrade(), Is.True);
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+            }
             var child = Enumerable.Range(0, run.Cells.Count).Select(i => run.Cells.GetCell(i % 7, i / 7))
                 .First(cell => cell.IsCreature && run.IsRabbitDescendant(cell.EntityId, owner.EntityId));
             var surfaceOnly = new SimulationRunState(run.Cells.Copy(), Rabbit, seed: 75, durationSeconds: 100f);
@@ -127,11 +159,22 @@ namespace SaltyGame.Tests
 
             PutFox(run.Cells, 3, 1);
             run.Cells.SetCell(3, 2, child);
-            run.Cells.SetCell(2, 3, new SpeciesCell(Rabbit, energy: 10));
+            var outsider = new SpeciesCell(Rabbit, energy: 10);
+            run.Cells.SetCell(2, 3, outsider);
             Assert.That(run.ContinueWithoutUpgrade(), Is.True);
             Assert.That(runner.AdvanceOneTick(), Is.True);
             Assert.That(run.HiddenRabbitCount, Is.EqualTo(2));
             Assert.That(run.Cells.GetCell(2, 3).IsCreature, Is.True);
+            var denial = run.GetCreatureRelationships(Rabbit, outsider.EntityId).Single();
+            Assert.That(denial.OtherId, Is.EqualTo(owner.EntityId));
+            Assert.That(denial.Affection, Is.EqualTo(-1));
+            Assert.That(denial.LastEvent, Is.EqualTo(CreatureAffectionEvent.ShelterDenied));
+            Assert.That(run.GetCreatureRelationships(Rabbit, owner.EntityId)
+                .Any(entry => entry.OtherId == outsider.EntityId), Is.False);
+            Assert.That(run.ContinueWithoutUpgrade(), Is.True);
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.GetCreatureRelationships(Rabbit, outsider.EntityId).Single().Affection, Is.EqualTo(-1),
+                "An ongoing shelter attempt does not lower affection every tick.");
         }
 
         [Test]

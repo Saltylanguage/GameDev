@@ -11,10 +11,16 @@
   exist under `Standardized/64/` and `Standardized/128/`. The board receives
   the atlas and direct sprite inputs through `SpeciesSimulationNoesisHost`;
   it no longer loads animal sheets from `Resources`.
-- `Assets/Art/Terrain/Terrain_01_SpriteSheet.png` is a retained legacy source.
-  The live terrain atlas packs the 47-mask Grass family under
+- The live terrain atlas packs the 47-mask Grass family under
   `Assets/Art/Terrain/Blob/64/Grass` and resolves sprites by stable name rather
   than pack order. Desert art is not currently present.
+- The live board renders unplayable map space as Water. Its 15 visible
+  shared-vertex states reuse the seam-safe water texture from
+  `IslandChores_TileAtlas128_SeamSafe.png` in the retired Island Chores prototype,
+  with shorelines derived from the Grass transitions.
+  `Water_255` is open water and mask `000` draws no water. Playable Bare cells
+  still supply dirt control points. The water rendering uses the existing
+  atlas and does not introduce a gameplay terrain type.
 - `TerrainTileResolver.ResolveVertexMask` samples the four terrain cells around
   each shared vertex. The immutable board snapshot captures those masks; the
   renderer draws their existing named sprites half a cell offset from the
@@ -34,9 +40,10 @@
 - Shared vertices give adjacent rendered tiles the same two control points
   along their common edge. A Bare cell remains a dirt control point even when
   surrounded by Grass; an isolated Grass cell remains a grass control point.
-  Non-wrapped borders extend the edge cell's terrain to the board clip; wrapped
-  boards sample the opposite edge. Animals, input and flourishes stay on the
-  simulation-cell grid. Desert retains its separate optional art slots.
+  Shaped boards and bounded rectangles extend the edge cell's terrain to the
+  board clip. Wrapped rectangles sample the opposite edge. Animals, input and
+  flourishes stay on the simulation-cell grid. Desert retains its separate
+  optional art slots.
 
 ## Smart-tiling model
 

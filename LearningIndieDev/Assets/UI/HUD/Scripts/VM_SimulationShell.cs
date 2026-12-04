@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text;
@@ -9,6 +10,69 @@ using UnityEngine.U2D;
 
 namespace SaltyGame
 {
+    internal enum SimulationFieldTarget { Details, Creature, Carcass, Burrow }
+
+    public sealed class SimulationFieldUpdate : INotifyPropertyChanged
+    {
+        int arrowOffset;
+
+        internal SimulationFieldUpdate(string kind, string title, string message, int tick,
+            SimulationFieldTarget target = SimulationFieldTarget.Details, SpeciesId species = default,
+            long entityId = 0, int x = -1, int y = -1, bool playerLoss = false)
+        {
+            Kind = kind;
+            Title = title;
+            Message = message;
+            TimeLabel = $"Tick {tick}";
+            Tick = tick;
+            Target = target;
+            Species = species;
+            EntityId = entityId;
+            X = x;
+            Y = y;
+            IsPlayerLoss = playerLoss;
+        }
+
+        public string Kind { get; }
+        public string Title { get; }
+        public string Message { get; }
+        public string TimeLabel { get; }
+        public bool IsPlayerLoss { get; }
+        public bool TargetsRabbit => Target == SimulationFieldTarget.Creature && Species.Value == "rabbit";
+        public Thickness SelectionArrowMargin => new Thickness(0, arrowOffset, 5, -arrowOffset);
+        public string LocationLabel => X >= 0 && Y >= 0 ? $"Event site · {X + 1}, {Y + 1}" : string.Empty;
+        public string UnavailableText => Target switch
+        {
+            SimulationFieldTarget.Carcass => "The carcass is no longer here.",
+            SimulationFieldTarget.Creature => "The animal is out of view.",
+            SimulationFieldTarget.Burrow => "The burrow is no longer occupied.",
+            _ => string.Empty,
+        };
+        internal int Tick { get; }
+        internal SimulationFieldTarget Target { get; }
+        internal SpeciesId Species { get; }
+        internal long EntityId { get; }
+        internal int X { get; }
+        internal int Y { get; }
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        internal void SetArrowOffset(int offset)
+        {
+            if (arrowOffset == offset) return;
+            arrowOffset = offset;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectionArrowMargin)));
+        }
+
+        internal static int GetMapStartTick(SimulationRunState run)
+        {
+            var interventions = run.PopulationInterventions;
+            for (var index = interventions.Count - 1; index >= 0; index--)
+                if (interventions[index].Source?.StartsWith("node-reset-", StringComparison.Ordinal) == true)
+                    return interventions[index].Tick;
+            return 0;
+        }
+    }
+
     public sealed class FieldDataRouteNodeItem
     {
         public FieldDataRouteNodeItem(string title, string status, bool shop, bool last, Action enter)
@@ -191,9 +255,12 @@ namespace SaltyGame
         internal const float JourneyOverlayHeight = 520f;
         const float MinimumBoardZoom = SpeciesSimulationBoard.MinimumZoomScale;
         const float MaximumBoardZoom = SpeciesSimulationBoard.MaximumZoomScale;
+        const float StartingBoardZoom = 1.5f;
         const float BoardZoomStep = 0.25f;
         const float EventReactionDurationSeconds = 3.2f;
         const float EventReactionReadWindowSeconds = 1.35f;
+        const int FieldUpdateLimit = 24;
+        const double DangerUpdateIntervalSeconds = 10d;
         const int HuntReactionPriority = 1;
         const int BirthReactionPriority = 2;
         const int LossReactionPriority = 3;
@@ -214,13 +281,15 @@ namespace SaltyGame
 
         static string[] CreateTerrainSpriteNames()
         {
-            var names = new string[TerrainTileResolver.AllValidMasks.Count * 2];
+            var names = new string[TerrainTileResolver.AllValidMasks.Count * 3];
             for (var index = 0; index < TerrainTileResolver.AllValidMasks.Count; index++)
             {
                 var mask = TerrainTileResolver.AllValidMasks[index];
                 names[index] = TerrainTileResolver.GetTerrainSpriteName(TerrainVisualFamily.Grass, mask);
                 names[index + TerrainTileResolver.AllValidMasks.Count] =
                     TerrainTileResolver.GetTerrainSpriteName(TerrainVisualFamily.Desert, mask);
+                names[index + TerrainTileResolver.AllValidMasks.Count * 2] =
+                    TerrainTileResolver.GetTerrainSpriteName(TerrainVisualFamily.Water, mask);
             }
 
             return names;
@@ -239,6 +308,7 @@ namespace SaltyGame
         CroppedBitmap[] animalSprites;
         CroppedBitmap[] grassTerrainTiles;
         CroppedBitmap[] desertTerrainTiles;
+        CroppedBitmap[] waterTerrainTiles;
         CroppedBitmap[] forestEdgeFlourishes;
         bool warnedMissingAtlases;
         SpeciesPreviewState lastState;
@@ -308,7 +378,7 @@ namespace SaltyGame
         bool canPause;
         bool canResume;
         bool canEnd;
-        float boardZoom = 1f;
+        float boardZoom = StartingBoardZoom;
         bool canContinueWithoutUpgrade;
         bool canPurchaseRewardOption1;
         bool canPurchaseRewardOption2;
@@ -376,6 +446,12 @@ namespace SaltyGame
         int pendingRabbitOtherDeaths;
         int pendingRabbitBirths;
         int pendingFoxBirths;
+        VM_SimulationBoard boardInspector;
+        SimulationFieldUpdate selectedFieldUpdate;
+        readonly HashSet<int> occupiedFieldBurrows = new HashSet<int>();
+        readonly List<SimulationFieldUpdate> fieldUpdatesThisFrame = new List<SimulationFieldUpdate>();
+        int fieldMapStartTick;
+        double lastDangerUpdateAt = double.NegativeInfinity;
         SimulationTimelineItem[] phaseTimelineItems = Array.Empty<SimulationTimelineItem>();
         int phaseTimelineCachedCount = -1;
         int phaseTimelineCachedPhase;
@@ -412,12 +488,16 @@ namespace SaltyGame
         Visibility eventReactionFoxVisibility = Visibility.Collapsed;
         Visibility endConfirmationVisibility = Visibility.Collapsed;
         Visibility fieldNotesVisibility = Visibility.Collapsed;
+        Visibility optionsVisibility = Visibility.Collapsed;
+        bool resumeAfterOptions;
         bool resumeAfterEndCancellation;
 
         public event PropertyChangedEventHandler PropertyChanged;
 
         public DelegateCommand StartCommand { get; private set; }
         public DelegateCommand PauseCommand { get; private set; }
+        public DelegateCommand ToggleOptionsCommand { get; private set; }
+        public DelegateCommand ToggleAudioMuteCommand { get; private set; }
         public DelegateCommand ResumeCommand { get; private set; }
         public DelegateCommand ZoomOutCommand { get; private set; }
         public DelegateCommand ResetZoomCommand { get; private set; }
@@ -481,6 +561,8 @@ namespace SaltyGame
         public DelegateCommand ApplySpeciesRulesCommand { get; private set; }
         public DelegateCommand ReturnToLabCommand { get; private set; }
         public DelegateCommand CloseWindowCommand { get; private set; }
+        public DelegateCommand ToggleMaximizeCommand { get; private set; }
+        public bool IsWindowMaximized { get; private set; }
         public DelegateCommand ShowFieldNotesCommand { get; private set; }
         public DelegateCommand CloseFieldNotesCommand { get; private set; }
         public DelegateCommand SetPlaybackSpeedCommand { get; private set; }
@@ -489,10 +571,11 @@ namespace SaltyGame
         public string RunStatusText => runStatusText;
         public string RunDetailsText => runDetailsText;
         public string ObjectiveText => preview?.Run?.Status == SimulationRunStatus.AwaitingDecision
-            ? "NEXT: Choose a Mutation or Skip to continue."
+            ? "Choose a Mutation or skip to continue."
             : preview?.PlayerSpecies.Value == "rabbit"
-                ? "GOAL: Keep Rabbits alive. Watch Foxes and food; choose a Mutation at the round break."
-                : "GOAL: Keep your species alive through this round. Pause to inspect the board.";
+                ? "Keep the rabbits alive."
+                : "Keep your species alive.";
+        public double PhaseProgress { get; private set; }
         public string ExperimentalHerbivoreStatLineSummary => experimentalHerbivoreStatLineSummary;
         public string StatLineContextText => statLineContextText;
         public string StatLineGuide => statLineGuide;
@@ -600,12 +683,34 @@ namespace SaltyGame
         public Visibility EventReactionVisibility => eventReactionVisibility;
         public Visibility EventReactionRabbitVisibility => eventReactionRabbitVisibility;
         public Visibility EventReactionFoxVisibility => eventReactionFoxVisibility;
+        public ObservableCollection<SimulationFieldUpdate> RecentFieldUpdates { get; } = new ObservableCollection<SimulationFieldUpdate>();
+        public Visibility NoFieldUpdatesVisibility => RecentFieldUpdates.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility FieldUpdateSelectionVisibility => SelectedFieldUpdate == null ? Visibility.Collapsed : Visibility.Visible;
+        public SimulationFieldUpdate SelectedFieldUpdate
+        {
+            get => selectedFieldUpdate;
+            set
+            {
+                if (ReferenceEquals(selectedFieldUpdate, value)) return;
+                selectedFieldUpdate?.SetArrowOffset(0);
+                selectedFieldUpdate = value;
+                if (value != null)
+                {
+                    boardInspector?.FocusFieldUpdate(value);
+                    SimulationSoundPalette.Play(gameObject, SimulationSound.Selection);
+                }
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedFieldUpdate)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FieldUpdateSelectionVisibility)));
+            }
+        }
+        public DelegateCommand ReturnToHabitatCommand { get; private set; }
         public SimulationTimelineItem[] PhaseTimelineItems => phaseTimelineItems;
         public float BoardZoom => boardZoom;
         public string BoardZoomText => $"{Mathf.RoundToInt(boardZoom * 100f)}%";
         public bool IsHalfSpeed => preview?.PlaybackSpeed == 0.5f;
         public bool IsNormalSpeed => preview == null || preview.PlaybackSpeed == 1f;
         public bool IsDoubleSpeed => preview?.PlaybackSpeed == 2f;
+        public bool IsTripleSpeed => preview?.PlaybackSpeed == 3f;
         public bool IsQuadSpeed => preview?.PlaybackSpeed == 4f;
         public bool CanZoomOut => boardZoom > MinimumBoardZoom;
         public bool CanZoomIn => boardZoom < MaximumBoardZoom;
@@ -908,20 +1013,32 @@ namespace SaltyGame
         public Visibility BoardVisibility => boardVisibility;
         public Visibility EndConfirmationVisibility => endConfirmationVisibility;
         public Visibility FieldNotesVisibility => fieldNotesVisibility;
+        public Visibility OptionsVisibility => optionsVisibility;
+        public string AudioOptionText => VM_GalapagOS_Desktop.AudioMuted ? "UNMUTE" : "MUTE";
+
+        internal bool CanUsePlaybackShortcuts => optionsVisibility == Visibility.Collapsed
+            && !journeyMapPreviewOpen && !launchSelectionOpen
+            && endConfirmationVisibility == Visibility.Collapsed && fieldNotesVisibility == Visibility.Collapsed
+            && preview?.State is SpeciesPreviewState.Running or SpeciesPreviewState.Paused;
         internal CroppedBitmap[] AnimalSprites => animalSprites;
         internal CroppedBitmap[] GrassTerrainTiles => grassTerrainTiles;
         internal CroppedBitmap[] ForestEdgeFlourishes => preview?.SelectedScenario?.name == "ForestEdge"
             ? forestEdgeFlourishes : null;
         internal CroppedBitmap[] DesertTerrainTiles => desertTerrainTiles;
+        internal CroppedBitmap[] WaterTerrainTiles => waterTerrainTiles;
 
         public void Initialize(
             SpeciesSimulationPreview simulationPreview,
             SpriteAtlas animalAtlas = null,
             SpriteAtlas terrainAtlas = null,
             Sprite foxSprite = null,
-            Sprite rabbitSprite = null)
+            Sprite rabbitSprite = null,
+            VM_SimulationBoard inspector = null)
         {
             preview = simulationPreview ?? throw new ArgumentNullException(nameof(simulationPreview));
+            resumeAfterOptions = false;
+            Set(ref optionsVisibility, Visibility.Collapsed, nameof(OptionsVisibility));
+            boardInspector = inspector;
             SetSpriteVisuals(animalAtlas, terrainAtlas, foxSprite, rabbitSprite);
             SyncSpeciesTabs();
             SyncScenarioOptions();
@@ -991,6 +1108,7 @@ namespace SaltyGame
             animalSprites = null;
             grassTerrainTiles = null;
             desertTerrainTiles = null;
+            waterTerrainTiles = null;
             forestEdgeFlourishes = null;
             warnedMissingAtlases = false;
             PrepareSpriteVisuals();
@@ -1023,6 +1141,8 @@ namespace SaltyGame
             {
                 grassTerrainTiles = SliceTerrainTiles(allTerrainTiles, 0);
                 desertTerrainTiles = SliceTerrainTiles(allTerrainTiles, TerrainTileResolver.AllValidMasks.Count);
+                var waterTiles = SliceTerrainTiles(allTerrainTiles, TerrainTileResolver.AllValidMasks.Count * 2);
+                waterTerrainTiles = waterTiles[TerrainTileResolver.FullMask] != null ? waterTiles : null;
             }
 
             var hasAllGrassTiles = HasAllGrassTiles(grassTerrainTiles);
@@ -1315,8 +1435,24 @@ namespace SaltyGame
             StartCommand = new DelegateCommand(StartSimulation);
             PauseCommand = new DelegateCommand(() => preview?.PauseSimulation());
             ResumeCommand = new DelegateCommand(() => preview?.ResumeSimulation());
+            ToggleOptionsCommand = new DelegateCommand(ToggleOptions);
+            ToggleAudioMuteCommand = new DelegateCommand(() =>
+            {
+                VM_GalapagOS_Desktop.SetAudioMuted(!VM_GalapagOS_Desktop.AudioMuted);
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AudioOptionText)));
+            });
             ZoomOutCommand = new DelegateCommand(() => SetBoardZoom(boardZoom - BoardZoomStep), () => CanZoomOut);
             ResetZoomCommand = new DelegateCommand(() => SetBoardZoom(1f));
+            ToggleMaximizeCommand = new DelegateCommand(() =>
+            {
+                IsWindowMaximized = !IsWindowMaximized;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsWindowMaximized)));
+            });
+            ReturnToHabitatCommand = new DelegateCommand(() =>
+            {
+                SelectedFieldUpdate = null;
+                boardInspector?.ClearSelection();
+            });
             ZoomInCommand = new DelegateCommand(() => SetBoardZoom(boardZoom + BoardZoomStep), () => CanZoomIn);
             SetPlaybackSpeedCommand = new DelegateCommand(value =>
             {
@@ -1539,7 +1675,55 @@ namespace SaltyGame
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsHalfSpeed)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsNormalSpeed)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDoubleSpeed)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTripleSpeed)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsQuadSpeed)));
+        }
+
+        internal void TogglePlayback()
+        {
+            if (preview.State == SpeciesPreviewState.Running)
+            {
+                PauseCommand.Execute(null);
+            }
+            else if (preview.State == SpeciesPreviewState.Paused)
+            {
+                ResumeCommand.Execute(null);
+            }
+        }
+
+        internal SimulationFieldUpdate SelectNextFieldUpdate()
+        {
+            if (RecentFieldUpdates.Count == 0) return null;
+
+            var next = (RecentFieldUpdates.IndexOf(SelectedFieldUpdate) + 1) % RecentFieldUpdates.Count;
+            SelectedFieldUpdate = RecentFieldUpdates[next];
+            return SelectedFieldUpdate;
+        }
+
+        void ToggleOptions()
+        {
+            if (optionsVisibility == Visibility.Visible)
+            {
+                if (resumeAfterOptions && preview?.State == SpeciesPreviewState.Paused)
+                {
+                    ResumeCommand.Execute(null);
+                }
+
+                resumeAfterOptions = false;
+                Refresh(true);
+                Set(ref optionsVisibility, Visibility.Collapsed, nameof(OptionsVisibility));
+                return;
+            }
+
+            resumeAfterOptions = preview?.State == SpeciesPreviewState.Running;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AudioOptionText)));
+            Set(ref optionsVisibility, Visibility.Visible, nameof(OptionsVisibility));
+            if (resumeAfterOptions)
+            {
+                PauseCommand.Execute(null);
+                resumeAfterOptions = preview.State == SpeciesPreviewState.Paused;
+                Refresh(true);
+            }
         }
 
         internal void SetBoardZoom(float value)
@@ -1567,6 +1751,11 @@ namespace SaltyGame
 
         void Update()
         {
+            if (SelectedFieldUpdate != null)
+            {
+                var beat = VM_GalapagOS_Desktop.ReducedMotionEnabled ? 0 : Mathf.FloorToInt(Time.unscaledTime * 5) % 4;
+                SelectedFieldUpdate.SetArrowOffset(beat == 1 ? -2 : beat == 3 ? 2 : 0);
+            }
             UpdateEventReactionLifetime();
             Refresh(false);
         }
@@ -1578,12 +1767,12 @@ namespace SaltyGame
             var message = count == 1
                 ? "A tiny new neighbor is here!"
                 : string.Format(CultureInfo.InvariantCulture, "{0} new little lives joined the field!", count);
-            PresentEventReaction(title, message, foxPortrait, BirthReactionPriority);
+            ApplyEventReaction(title, message, foxPortrait, BirthReactionPriority);
         }
 
         internal void PresentFoxHuntReaction()
         {
-            PresentEventReaction(
+            ApplyEventReaction(
                 "SNEAKY PAWS!",
                 "A fox is on the prowl...",
                 true,
@@ -1597,13 +1786,18 @@ namespace SaltyGame
                 return false;
             }
 
+            CaptureFieldUpdates(run, previousTick, Time.unscaledTimeAsDouble);
             var rabbit = new SpeciesId("rabbit");
             var fox = new SpeciesId("fox");
             var deaths = run.Metrics.DeathEvents;
             for (var index = deaths.Count - 1; index >= 0 && deaths[index].Tick > previousTick; index--)
             {
                 var death = deaths[index];
-                if (!death.IsCreature || death.Species != rabbit)
+                if (!death.IsCreature)
+                {
+                    continue;
+                }
+                if (death.Species != rabbit)
                 {
                     continue;
                 }
@@ -1644,7 +1838,7 @@ namespace SaltyGame
             {
                 var title = pendingRabbitBirths + pendingFoxBirths == 1
                     ? "NEW LITTLE LIFE!" : "NEW ARRIVALS";
-                var presented = PresentEventReaction(title,
+                var presented = ApplyEventReaction(title,
                     string.Format(CultureInfo.InvariantCulture,
                         "Recent births: {0} Rabbit and {1} Fox.", pendingRabbitBirths, pendingFoxBirths),
                     pendingRabbitBirths == 0, BirthReactionPriority);
@@ -1657,7 +1851,7 @@ namespace SaltyGame
 
             if (foxHunting)
             {
-                PresentFoxHuntReaction();
+                ApplyEventReaction("SNEAKY PAWS!", "A fox is on the prowl...", true, HuntReactionPriority);
             }
             return false;
         }
@@ -1672,7 +1866,7 @@ namespace SaltyGame
             var latestPopulation = run.PopulationHistory[run.PopulationHistory.Count - 1];
             var title = latestPopulation.Tick == run.Tick && latestPopulation.GetCount(rabbit) == 0
                 ? "RABBITS GONE" : "RABBITS LOST";
-            if (PresentEventReaction(title,
+            if (ApplyEventReaction(title,
                 string.Format(CultureInfo.InvariantCulture,
                     "Recent Rabbit losses: {0} in combat, {1} starved, {2} other. Also {3} Rabbit and {4} Fox births.",
                     pendingRabbitCombatDeaths, pendingRabbitStarvationDeaths, pendingRabbitOtherDeaths,
@@ -1688,6 +1882,178 @@ namespace SaltyGame
         {
             ClearPendingActivity();
             ClearEventReaction();
+            SelectedFieldUpdate = null;
+            occupiedFieldBurrows.Clear();
+            fieldMapStartTick = 0;
+            lastDangerUpdateAt = double.NegativeInfinity;
+            RecentFieldUpdates.Clear();
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NoFieldUpdatesVisibility)));
+        }
+
+        void CaptureFieldUpdates(SimulationRunState run, int previousTick, double now)
+        {
+            var playerSpecies = run.PlayerSpeciesId;
+            var updates = fieldUpdatesThisFrame;
+            updates.Clear();
+            var births = run.Metrics.BirthEvents;
+            for (var index = births.Count - 1; index >= 0 && births[index].Tick > previousTick; index--)
+            {
+                var birth = births[index];
+                if (birth.Species != playerSpecies || birth.ChildEntityId <= 0) continue;
+                AddCreature("Birth", $"New {FormatSpeciesName(birth.Species).ToLowerInvariant()}",
+                    "joined the habitat.", birth.Species, birth.ChildEntityId, birth.Tick, birth.ChildX, birth.ChildY);
+            }
+
+            var deaths = run.Metrics.DeathEvents;
+            for (var index = deaths.Count - 1; index >= 0 && deaths[index].Tick > previousTick; index--)
+            {
+                var death = deaths[index];
+                if (!death.IsCreature) continue;
+                if (death.Species != playerSpecies)
+                {
+                    if (death.Cause == SpeciesDeathCause.Combat && death.AttackerSpecies == playerSpecies)
+                    {
+                        updates.Add(new SimulationFieldUpdate("Hunt", "Successful hunt",
+                            $"{Name(playerSpecies, death.AttackerEntityId)} caught {Name(death.Species, death.EntityId)}.",
+                            death.Tick, SimulationFieldTarget.Carcass, death.Species, death.EntityId, death.X, death.Y));
+                    }
+                    continue;
+                }
+                var reason = death.Cause switch
+                {
+                    SpeciesDeathCause.Combat when death.AttackerSpecies.IsValid =>
+                        $"was killed by {Name(death.AttackerSpecies, death.AttackerEntityId)}.",
+                    SpeciesDeathCause.Combat => "died in a fight.",
+                    SpeciesDeathCause.Starvation => "died of starvation.",
+                    SpeciesDeathCause.Crowding => "died from crowding.",
+                    SpeciesDeathCause.PopulationLimit => "was lost to the population limit.",
+                    _ => "died.",
+                };
+                updates.Add(new SimulationFieldUpdate("Death", "Death", $"{Name(death.Species, death.EntityId)} {reason}",
+                    death.Tick, death.Cause == SpeciesDeathCause.Combat ? SimulationFieldTarget.Carcass : SimulationFieldTarget.Details,
+                    death.Species, death.EntityId, death.X, death.Y, playerLoss: true));
+            }
+
+            foreach (var cue in run.Metrics.ActionCues)
+            {
+                if (cue.Tick <= previousTick) continue;
+                if (cue.Species != playerSpecies)
+                {
+                    if (cue.AttackerSpecies != playerSpecies) continue;
+                    var target = Name(cue.Species, cue.EntityId);
+                    var (attackIcon, attackTitle, attackDetail) = cue.Kind switch
+                    {
+                        SimulationActionKind.Hit => ("Hit", "Attack landed", $"hit {target}."),
+                        SimulationActionKind.StoppedAttack => ("StoppedAttack", "Attack blocked", $"had an attack blocked by {target}."),
+                        SimulationActionKind.AvoidedAttack => ("Escape", "Attack dodged", $"missed when {target} dodged."),
+                        _ => (null, null, null),
+                    };
+                    if (attackIcon != null)
+                        AddCreature(attackIcon, attackTitle, attackDetail, playerSpecies, cue.AttackerEntityId, cue.Tick, cue.X, cue.Y);
+                    continue;
+                }
+                var (icon, title, detail) = cue.Kind switch
+                {
+                    SimulationActionKind.Hit => ("Hit", "Hit", "was hit."),
+                    SimulationActionKind.StoppedAttack => ("StoppedAttack", "Attack stopped", "stopped an attack."),
+                    SimulationActionKind.AvoidedAttack => ("Escape", "Dodged", "dodged an attack."),
+                    SimulationActionKind.ReproductiveDrive => ("ReproductiveDrive", "Reproductive drive", "benefited from Reproductive Drive."),
+                    _ => ("Ate", "Found food", "fed."),
+                };
+                AddCreature(icon, title, detail, cue.Species, cue.EntityId, cue.Tick, cue.X, cue.Y);
+            }
+
+            var transitions = run.Metrics.BehaviorTransitions;
+            for (var index = transitions.Count - 1; index >= 0 && transitions[index].Tick > previousTick; index--)
+            {
+                var transition = transitions[index];
+                if (transition.Species != playerSpecies) continue;
+                if (transition.CurrentState == SpeciesBehaviorState.Threatened)
+                {
+                    if (now - lastDangerUpdateAt < DangerUpdateIntervalSeconds) continue;
+                    lastDangerUpdateAt = now;
+                }
+                var (icon, title, detail) = transition.CurrentState switch
+                {
+                    SpeciesBehaviorState.Threatened => ("Alert", "Alert", "sensed danger."),
+                    SpeciesBehaviorState.Hunting when !IsPursuit(transition)
+                        => ("Searching", "Searching", "started searching for prey."),
+                    _ => (null, null, null),
+                };
+                if (icon != null)
+                    AddCreature(icon, title, detail, transition.Species, transition.EntityId, transition.Tick, transition.X, transition.Y);
+            }
+
+            foreach (var cue in run.GetCreatureCueEventsAfter(previousTick))
+            {
+                var (icon, title, detail) = cue.Cue switch
+                {
+                    CreatureBoardCue.Pairing => ("Mating", "Paired", "paired successfully."),
+                    CreatureBoardCue.MatingEnded => ("Mating", "Mating ended", "finished mating without a litter."),
+                    CreatureBoardCue.Escape => ("Escape", "Escaped", "escaped a pursuit."),
+                    CreatureBoardCue.PreyEscaped => ("Escape", "Prey escaped", "lost its prey."),
+                    CreatureBoardCue.LevelUp => ("LevelUp", "Level up", "reached a new level."),
+                    _ => (null, null, null),
+                };
+                if (icon != null)
+                    AddCreature(icon, title, detail, playerSpecies, cue.EntityId, cue.Tick);
+            }
+
+            if (playerSpecies.Value == "rabbit")
+            {
+                var mapStart = SimulationFieldUpdate.GetMapStartTick(run);
+                if (mapStart != fieldMapStartTick)
+                {
+                    occupiedFieldBurrows.Clear();
+                    fieldMapStartTick = mapStart;
+                }
+                var occupied = run.CopyRabbitBurrowCellIndices(occupiedOnly: true);
+                foreach (var index in occupied)
+                    if (!occupiedFieldBurrows.Contains(index))
+                        updates.Add(new SimulationFieldUpdate("Burrowing", "Burrow occupied", "Rabbits took shelter.",
+                            run.Tick, SimulationFieldTarget.Burrow, x: index % run.Cells.Width, y: index / run.Cells.Width));
+                occupiedFieldBurrows.Clear();
+                occupiedFieldBurrows.UnionWith(occupied);
+            }
+
+            if (run.Status == SimulationRunStatus.AwaitingDecision && previousTick < run.PhaseEndTick)
+                updates.Add(new SimulationFieldUpdate("Phase", "Phase complete", "Your species reached the end of the phase.", run.Tick));
+
+            updates.Sort((left, right) =>
+            {
+                var tick = left.Tick.CompareTo(right.Tick);
+                if (tick != 0) return tick;
+                return left.IsPlayerLoss.CompareTo(right.IsPlayerLoss);
+            });
+            foreach (var update in updates) AddFieldUpdate(update);
+
+            string Name(SpeciesId species, long id) =>
+                species.IsValid ? boardInspector?.DescribeCreature(species, id) ?? FormatSpeciesName(species) : "An animal";
+
+            bool IsPursuit(SpeciesBehaviorTransition transition) =>
+                (run.TryGetCreatureHunt(transition.EntityId, out var hunt) && hunt.HunterId == transition.EntityId)
+                || (run.Cells.TryGetCell(transition.X, transition.Y, out var creature)
+                    && creature.EntityId == transition.EntityId && creature.TrackingTargetEntityId > 0
+                    && creature.TrackingTicksRemaining > 0 && !creature.ScentMemory.IsActive);
+
+            void AddCreature(string kind, string title, string detail, SpeciesId species, long id, int tick,
+                int x = -1, int y = -1)
+            {
+                updates.Add(new SimulationFieldUpdate(kind, title, $"{Name(species, id)} {detail}", tick,
+                    id > 0 ? SimulationFieldTarget.Creature : SimulationFieldTarget.Details, species, id, x, y));
+            }
+        }
+
+        void AddFieldUpdate(SimulationFieldUpdate update)
+        {
+            var wasEmpty = RecentFieldUpdates.Count == 0;
+            RecentFieldUpdates.Insert(0, update);
+            if (RecentFieldUpdates.Count > FieldUpdateLimit)
+            {
+                var last = RecentFieldUpdates.Count - 1;
+                RecentFieldUpdates.RemoveAt(ReferenceEquals(RecentFieldUpdates[last], SelectedFieldUpdate) ? last - 1 : last);
+            }
+            if (wasEmpty) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NoFieldUpdatesVisibility)));
         }
 
         void ClearPendingActivity()
@@ -1708,7 +2074,7 @@ namespace SaltyGame
             Set(ref eventReactionFoxVisibility, Visibility.Collapsed, nameof(EventReactionFoxVisibility));
         }
 
-        bool PresentEventReaction(string title, string message, bool foxPortrait, int priority)
+        bool ApplyEventReaction(string title, string message, bool foxPortrait, int priority)
         {
             if (eventReactionVisibility == Visibility.Visible
                 && (priority < eventReactionPriority
@@ -1731,8 +2097,9 @@ namespace SaltyGame
             Set(ref eventReactionVisibility, Visibility.Visible, nameof(EventReactionVisibility));
             eventReactionRemainingSeconds = EventReactionDurationSeconds;
             eventReactionPriority = priority;
-            if (priority == HuntReactionPriority || priority == LossReactionPriority)
-                SimulationSoundPalette.Play(gameObject, SimulationSound.Danger);
+            var cue = priority == BirthReactionPriority ? SimulationSound.Birth
+                : priority == LossReactionPriority ? SimulationSound.Loss : SimulationSound.Hunt;
+            SimulationSoundPalette.Play(gameObject, cue);
             return true;
         }
 
@@ -3325,6 +3692,16 @@ namespace SaltyGame
                 nameof(CarnivorePopulationText));
 
             var phaseCount = Mathf.Max(1, preview.ContinuousPhaseCount);
+            var phaseTicks = run?.SupportsContinuation == true ? run.PhaseLengthTicks : run?.TargetTicks ?? 0;
+            var progress = run == null ? 0d
+                : run.Status is SimulationRunStatus.AwaitingDecision or SimulationRunStatus.Complete ? 1d
+                : phaseTicks > 0 ? Math.Clamp((run.Tick - run.PhaseStartTick) / (double)phaseTicks, 0d, 1d)
+                : Math.Clamp(run.ElapsedSeconds / Math.Max(0.1d, run.DurationSeconds), 0d, 1d);
+            if (PhaseProgress != progress)
+            {
+                PhaseProgress = progress;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PhaseProgress)));
+            }
             var currentPhase = run == null
                 ? 1
                 : (run.PhaseIndex - 1) % phaseCount + 1;

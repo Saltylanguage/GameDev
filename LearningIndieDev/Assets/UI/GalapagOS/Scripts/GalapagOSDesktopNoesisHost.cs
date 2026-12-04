@@ -179,7 +179,7 @@ namespace SaltyGame
                 simulationPreview.BindPermanentResults(new FieldDataPermanentResults(profileSession));
             }
 
-            simulationViewModel.Initialize(simulationPreview, animalAtlas, terrainAtlas, foxSprite, rabbitSprite);
+            simulationViewModel.Initialize(simulationPreview, animalAtlas, terrainAtlas, foxSprite, rabbitSprite, simulationBoardViewModel);
             simulationViewModel.BindDesktopClose(CloseSimulation);
             simulationBoardViewModel.Initialize(simulationPreview);
             return true;
@@ -272,7 +272,8 @@ namespace SaltyGame
             simulationBoard.SetSpriteVisuals(
                 simulationViewModel.AnimalSprites,
                 simulationViewModel.GrassTerrainTiles,
-                simulationViewModel.DesertTerrainTiles);
+                simulationViewModel.DesertTerrainTiles,
+                simulationViewModel.WaterTerrainTiles);
             simulationBoard.CellSelected += HandleCellSelected;
             simulationBoard.DataContext = simulationBoardViewModel;
             simulationView.Content.DataContext = simulationViewModel;
@@ -455,6 +456,7 @@ namespace SaltyGame
             simulationCamera.enabled = false;
             desktopCamera.enabled = true;
             view.enabled = true;
+            viewModel.RefreshAudioSettings();
         }
 
         void OnDestroy()
@@ -479,6 +481,7 @@ namespace SaltyGame
         void Update()
         {
             TrackSimulationTicks();
+            simulationBoard?.UpdateSelectionMarker();
             simulationBoard?.UpdateFoxHuntCue();
             simulationBoard?.UpdateMatingCue(
                 simulationPreview != null && simulationPreview.State == SpeciesPreviewState.Paused);
@@ -586,18 +589,16 @@ namespace SaltyGame
             simulationBoard.SetBirthCues(simulationBoardViewModel.RecentBirths);
             if (currentRun != null && currentRun.Tick > lastReactionTick)
             {
-                if (simulationViewModel != null && simulationViewModel.PresentRunActivity(
-                    currentRun, lastReactionTick, simulationBoardViewModel.FoxHuntCueTick > lastReactionTick))
-                {
-                    SimulationBirthChime.Play(gameObject);
-                }
+                simulationViewModel?.PresentRunActivity(
+                    currentRun, lastReactionTick, simulationBoardViewModel.FoxHuntCueTick > lastReactionTick);
                 lastReactionTick = currentRun.Tick;
             }
         }
 
         void HandleCellSelected(int x, int y)
         {
-            simulationBoardViewModel?.SelectCell(x, y);
+            if (simulationBoardViewModel?.SelectCell(x, y) != true) return;
+            if (simulationViewModel != null) simulationViewModel.SelectedFieldUpdate = null;
             SimulationSoundPalette.Play(gameObject, SimulationSound.Selection);
         }
 

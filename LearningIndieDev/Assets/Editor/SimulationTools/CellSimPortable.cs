@@ -72,6 +72,7 @@ namespace SaltyGame.EditorTools
             "Assets/Scripts/Game/Simulation/SpeciesSimulationMetrics.cs",
             "Assets/Scripts/Game/Simulation/SpeciesSimulationRunner.cs",
             "Assets/Scripts/Game/Simulation/RabbitLineage.cs",
+            "Assets/Scripts/Game/Simulation/CreatureProgression.cs",
             "Assets/Scripts/Game/Simulation/RabbitBurrows.cs",
             "Assets/Editor/SimulationTools/CellularSimulationExperimentRunner.cs",
             "Assets/Editor/SimulationTools/SimulationReportSerialization.cs",
@@ -149,7 +150,7 @@ namespace SaltyGame.EditorTools
                             var mate = mateId == 0 ? 0
                                 : positions.TryGetValue(mateId, out var position) ? position : -1;
                             var energy = (int)gestationType.GetProperty("OffspringEnergyPool").GetValue(value);
-                            value = FormattableString.Invariant($"{cell.GestationTicksRemaining},{cell.PendingLitterSize},{mate},{energy}");
+                            value = FormattableString.Invariant($"{cell.GestationTicksRemaining},{cell.GestationTotalTicks},{cell.PendingLitterSize},{mate},{energy}");
                         }
                         var text = value is float number
                             ? BitConverter.ToInt32(BitConverter.GetBytes(number), 0).ToString(CultureInfo.InvariantCulture)
@@ -163,8 +164,8 @@ namespace SaltyGame.EditorTools
         public static string PortableRunStateDigest(SimulationRunState run)
         {
             var surface = PortableStateDigest(run.Cells);
-            var rabbitJourneyState = run.GetRabbitJourneyStateFingerprint();
-            return rabbitJourneyState == null ? surface : PortableHash(surface + "|" + rabbitJourneyState);
+            var journeyState = run.GetPlayedSpeciesJourneyStateFingerprint();
+            return journeyState == null ? surface : PortableHash(surface + "|" + journeyState);
         }
 
         public static SpeciesGenomeMapSnapshot CaptureRabbitGenomeCatalog(string assetPath)
@@ -612,7 +613,8 @@ namespace SaltyGame.EditorTools
                 if (schemaVersion == 2 && (!hasTopology || (!rectangularTopology && !mapIsRectangle && (mapCells == null || mapConnections == null))))
                     throw new ArgumentException("Portable snapshot is missing map topology.");
                 IGridTopology topology = !hasTopology || rectangularTopology ? new RectangularGridTopology(width, height, wrapEdges)
-                    : new MapTopology(width, height, mapIsRectangle ? null : mapCells, mapIsRectangle ? null : mapConnections, generationInputs);
+                    : new MapTopology(width, height, mapIsRectangle ? null : mapCells,
+                        mapIsRectangle ? null : mapConnections, generationInputs, wrapEdges, useSavedConnections: true);
                 var data = new CellularSimData(width, height,
                     species.Where(entry => entry.hasProbability).ToDictionary(entry => new SpeciesId(entry.id), entry => entry.probability),
                     species.ToDictionary(entry => new SpeciesId(entry.id), entry => entry.rules.Restore()),

@@ -76,7 +76,9 @@
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="tough-hide"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.ToughHide}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="faster-movement"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.LongStride}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="seed-dispersal"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.SeedSpreading}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding RewardOption1Id}" Value="burrowing"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.Burrowing}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption1Id}" Value="burrowing"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Burrowing}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption1Id}" Value="open-ground-sprint"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.QuickStride}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption1Id}" Value="reproductive-drive"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.ReproductiveDrive}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="fast-gestation"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.FasterGestation}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="larger-minimum-litter"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.MinimumLitter}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="fertile-droppings"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.FertileDroppings}" /></DataTrigger>
@@ -89,7 +91,9 @@
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="tough-hide"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.ToughHide}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="faster-movement"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.LongStride}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="seed-dispersal"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.SeedSpreading}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding RewardOption2Id}" Value="burrowing"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.Burrowing}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption2Id}" Value="burrowing"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Burrowing}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption2Id}" Value="open-ground-sprint"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.QuickStride}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption2Id}" Value="reproductive-drive"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.ReproductiveDrive}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="fast-gestation"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.FasterGestation}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="larger-minimum-litter"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.MinimumLitter}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="fertile-droppings"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.FertileDroppings}" /></DataTrigger>
@@ -102,7 +106,9 @@
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="tough-hide"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.ToughHide}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="faster-movement"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.LongStride}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="seed-dispersal"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.SeedSpreading}" /></DataTrigger>
-                    <DataTrigger Binding="{Binding RewardOption3Id}" Value="burrowing"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.Burrowing}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption3Id}" Value="burrowing"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Burrowing}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption3Id}" Value="open-ground-sprint"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.QuickStride}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption3Id}" Value="reproductive-drive"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.ReproductiveDrive}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="fast-gestation"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.FasterGestation}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="larger-minimum-litter"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.MinimumLitter}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="fertile-droppings"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.FertileDroppings}" /></DataTrigger>
@@ -161,6 +167,24 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource GalapagOS.Window.BorderBrush}" />
                 <Setter Property="BorderThickness" Value="2" />
                 <Setter Property="Template" Value="{StaticResource GalapagOS_SegmentedProgressBarTemplate}" />
+            </Style>
+
+            <Style x:Key="GalapagOS.ProgressBar.Compact" TargetType="ProgressBar">
+                <Setter Property="OverridesDefaultStyle" Value="True" />
+                <Setter Property="Height" Value="9" />
+                <Setter Property="Foreground" Value="{DynamicResource Chrono_Olive}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Border x:Name="PART_Track" CornerRadius="4" ClipToBounds="True"
+                                    BorderThickness="1" BorderBrush="{DynamicResource Chrono_Olive}"
+                                    Background="{DynamicResource Chrono_VanillaCream}">
+                                <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="3"
+                                        Background="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <ControlTemplate x:Key="GalapagOS_ResearchCardTemplate" TargetType="ContentControl">

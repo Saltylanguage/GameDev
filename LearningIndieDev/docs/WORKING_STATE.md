@@ -1,5 +1,207 @@
 # Working state
 
+**December 4 collaboration checkpoint:** The
+[Forest Edge and creature feedback handoff](handoffs/2026-12-04-1118-codex-forest-edge-and-creature-feedback-checkpoint.md)
+records the common `ProjectMain` baseline for Josh and Sim and the files
+where their next branches may overlap. Event sound routing is the next audio
+task.
+
+**December 4 Forest Edge water rim, local:** The 46×29 scenario now uses a
+94% mainland radius and reserves one cell of water around the perimeter.
+Forest Edge generates one connected island with its interior lake and 832
+land cells, up from 512. Water drops from 822 to 502 cells. Twenty-eight
+focused EditMode cases, two journey-launch PlayMode cases, and the portable
+replay self-test passed. The full coastline was inspected at 1920×1080.
+
+**December 4 played-species Field Updates, local:** The feed records events
+involving the played species and its phase progress. Combat records identify
+the attacker and the target. A kill appears as a successful hunt for the
+attacker's species and a death for the prey's species. The event opens the
+carcass while it is present. Hits, blocked attacks, and dodges use the
+played species' role in the encounter. Ten focused EditMode and eight focused
+PlayMode cases passed across the isolated runs. The Rabbit feed and carcass
+selection were inspected in the 1920×1080 capture.
+
+**December 4 creature interaction pacing, local:** Hunts involving the played
+species have a 10-tick preparation window with sniffing, an exclamation, and
+pursuit. Mating pairs of the played species take 10 ticks to resolve, and
+escape takes 8 clear ticks. The board cues the active stage and the selected
+creature card shows progress. Field Updates records the outcome. These are
+playtest timings. The focused simulation suite passed all 187 tests.
+
+**December 3 selectable field events and default Follow, local:** Selecting
+a creature follows its identity automatically. The Follow toggle remains
+available. Field Updates keeps the latest 24 entries, with the selected row
+highlighted and its details below the list. Births and creature events follow
+the recorded animal. A combat death opens its carcass and remaining food
+while the resource is present. The entry retains its details after the target
+leaves the current board. The played species' Death rows use the placeholder
+feather icon with a coral accent. Seven focused PlayMode checks passed at
+1920×1080 and two at 1280×720. The portable build and replay self-test passed.
+Captures are under `artifacts/visual-evidence-20261203-201504/` and
+`artifacts/visual-evidence-20261203-202218/` in the
+`creature-continuity-20261127` worktree.
+
+**December 3 Habitat view and event sounds, local:** The sidebar shows
+illustrated population counts, the woodland art, land and water totals,
+and up to three recent field updates when the board has no selection.
+The Habitat button clears an inspection or Follow selection to return to
+the overview. Field updates outlast the live reaction and reset with the
+run. Accepted birth, pursuit, and loss reactions play short synthesized
+effects under the master audio settings, with shared spacing between cues.
+Five focused PlayMode checks passed at 1920×1080 and two at 1280×720. See
+`artifacts/visual-evidence-20261203-193657/` and
+`artifacts/visual-evidence-20261203-193749/` in the
+`creature-continuity-20261127` worktree.
+
+**December 3 Creature Card progress indicators, local:** Ranges with a
+maximum of five use icons or an icon with a count. Small health pools use
+one heart per point, with lost hearts dimmed. Energy, XP, and timed events
+use counts for small ranges and keep their bars for larger ranges as the
+values change. Four isolated PlayMode checks passed, including the cutoff,
+damaged hearts, and normal journey launch. The inspected captures are in
+`artifacts/visual-evidence-20261203-161742/` in the
+`creature-continuity-20261127` worktree.
+
+**December 3 creature names, local:** The shared Creature Name Library
+ScriptableObject supplies 64 Rabbit names and 24 each for Fox, Deer, Owl,
+and Wolf. The Creature Card and Bonds resolve names from the creature's
+existing ID. The card title tooltip shows species and ID. With the same
+library, a surviving creature keeps its name across movement and saved runs.
+Editing a species list can change assignments. Four isolated PlayMode checks
+passed, including the normal Desktop journey and tracking across a wrap.
+Captures are in `artifacts/visual-evidence-20261203-155718/` in the
+`creature-continuity-20261127` worktree.
+
+**December 3 Creature Card, local:** Selecting an animal opens its portrait,
+identity, current activity, Follow control, health and energy meters, and
+combat stats in the right sidebar. Terrain and resource selections show
+their own details. Active creature timers and eligible XP are illustrated,
+with Bonds and Recent XP available in collapsible sections. The six isolated
+PlayMode checks passed, covering Rabbit and Fox selection, terrain selection,
+tracking across a wrapped edge, timing, bonds, maximize, and journey launch.
+The inspected 1920×1080 captures are under
+`artifacts/visual-evidence-20261203-143600/` in the
+`creature-continuity-20261127` worktree.
+
+**December 2 simulation window and inspector, local:** The title bar
+maximizes the simulation to the game viewport and restores the inset window.
+The design surface adjusts to the viewport aspect ratio while retaining square
+map cells and uniform typography. The board has tighter margins and shares
+one control bar with playback, Map, Field Notes, and zoom. The top strip shows
+the objective and phase progress. The right panel keeps population, plant
+supply, event summaries, and the selected creature’s tracking, condition,
+timing, XP, and relationships. It omits the debug readout, repeated phase,
+secondary legend, and decorative ledger trim. Isolated PlayMode checks passed
+for maximize and restore, the visible tracking control, event icons, normal
+launch, and return to the journey map. Captures cover 1920×1080, 1280×720,
+and 1920×800. The final 1920×1080 capture is in
+`artifacts/visual-evidence-20261202-191234/` in the
+`creature-continuity-20261127` worktree.
+
+**December 2 simulation event icons, local:** The simulation board shows a
+maximum of ten icons from live creature states and completed-tick outcomes.
+The artwork covers alert, pursuing, searching, mating, birth, occupied
+burrows, escape, level-up, successful feeding, hits, stopped attacks, deaths,
+and reproductive rolls changed by Reproductive Drive. Quick Stride identifies
+the Open-Ground Sprint reward. Thirteen board images and the additional Sprint
+image use replaceable keys in `Assets/UI/ImageResources.xaml`. Trello initially
+returned HTTP 401 for the original PNG, so this pass used pixel-art placeholders
+in `Assets/UI/GalapagOS/Art/Icons/SimulationEvents/`.
+Four isolated PlayMode checks exercised the normal Desktop journey, rendered
+ten icons on a controlled board, and checked pause and tick expiry. The 29
+focused EditMode tests and standalone replay self-test also passed. Visual
+evidence is in `artifacts/visual-evidence-20261202-184635/` in the
+`creature-continuity-20261127` worktree.
+
+**December 4 Chrono simulation feedback art, local:** The Alert, Hunting,
+Searching, Mating, and Birth resources now use Chrono’s original 64×64 PNGs.
+Searching + Listening supplies Searching, and Spawn Offspring supplies Birth.
+Unity reimported all five textures and Noesis resolved their existing keys.
+The source PNGs are on the [Power Up Icons card](https://trello.com/c/gLvlJNYF/52-power-up-icons).
+
+**December 2 Forest Edge decoration density and screen-edge wrapping, local:**
+Scattered bushes, flowers, mushrooms, and meadow details appear at one tenth
+of their previous placement rate. New shaped maps connect opposite screen edges
+only where the paired row or column meets the same landmass at both ends.
+Coastlines and lakes block movement, and the terrain layer extends the visible
+edge tiles to the board clip. Captured portable replays retain their original
+connections. In the isolated `creature-continuity-20261127` worktree, 42 focused
+EditMode tests, three PlayMode scenarios, and the portable self-test passed.
+The Forest Edge and tracked screen-wrap captures are in
+`artifacts/visual-evidence-20261202-181445/` in that worktree.
+
+**December 2 Forest Edge single island, local:** Forest Edge generates one
+connected landmass with an enclosed lake. Disabling the scenario's optional
+Detached Island setting gives the main landmass the full 46×29 generation area
+and increases the playable count from 423 to 512. The seven focused irregular
+land tests and the Main Menu journey launch passed. The 1920×1080 capture is in
+`artifacts/visual-evidence-20261202-175636/`.
+
+**December 2 Forest Edge shorelines, local:** The board draws the unplayable
+spaces around land and inside holes as textured water using the existing
+shared-vertex terrain atlas. Playable Bare cells retain their dirt textures.
+The production Forest Edge journey launched and the 1920×1080 board capture
+showed the coastline, interior pond and detached island. Seventeen focused
+EditMode terrain tests and three PlayMode launch checks passed, including the
+detached-island seam crossing and rectangular map. See the
+[terrain tiling plan](CELLULAR_SPRITE_TILING_PLAN.md).
+
+**November 28 Forest Edge startup recovery, local:** Unity's Desktop launch
+stopped on an invalid scenario. The edited 40×25 irregular layout generated
+316 playable cells for 405 starting Plants, Rabbits and Foxes. The local
+scenario now uses 46×29 and generates 423 playable cells with the same seed,
+roughness, hole, island, wrapping, and population values. That also fits
+the authored 15-Rabbit ceiling at a node opening. The capacity error now
+reports both counts. Three clean PlayMode launch tests passed in the isolated
+worktree using the edited asset at `artifacts/unity-tests-20261128-211121/`.
+
+**November 28 creature event timing, local:** The Rabbit inspector displays
+gestation progress, elapsed pursuit ticks, and progress toward a confirmed
+escape. Pairing, pursuit, escape, and level-up have distinct board cues.
+Ten focused Unity EditMode tests passed, including escape, retargeting,
+and loss of either participant. The portable build and replay self-test
+passed. A focused PlayMode test checked the timer while paused and after
+four simulation ticks in one frame. The final 1920×1080 capture was
+inspected at `artifacts/visual-evidence-20261128-142022/` in the isolated
+worktree. See the [S6 timed events](Sprints/S6-control-record.md#november-28-timed-creature-events-and-board-cues).
+
+**November 28 creature relationships pilot, local:** The Rabbit inspector
+shows family ties, confirmed mates, affection, and the latest reason for a
+change. Successful pairing raises affection in both directions. A private
+burrow denial lowers only the shelter seeker's affection toward the owner.
+Bonds follow the same individuals through checkpoints and new nodes.
+Eight focused Unity EditMode tests and the portable build and replay
+self-test passed. A focused PlayMode test and inspected 1920×1080 capture
+verified liked, disliked and neutral labels at
+`artifacts/visual-evidence-20261128-122058/` in the isolated worktree. See the
+[S6 relationships pilot](Sprints/S6-control-record.md#november-28-creature-relationships-pilot).
+
+**November 28 creature experience pilot, local:** Continuous Rabbit
+playthroughs now show individual levels, XP, a movement bonus, and the last
+three XP events in creature inspection. First forage, explicit pre-contact
+avoidance, and completed litters earn XP. Progress survives node transitions
+and checkpoints. Six focused Unity EditMode tests passed, including actual
+movement, Rabbit and Fox continuity, and hidden Rabbit carryover. The
+portable build and self-test passed. A focused Unity PlayMode test verified
+the XP label, meter, and history. The 1920×1080 screenshot was inspected
+in the isolated worktree at `artifacts/visual-evidence-20261128-121320/`.
+The progression values are provisional.
+See the [S6 creature experience pilot](Sprints/S6-control-record.md#november-28-creature-experience-pilot).
+
+**November 27 creature continuity, local:** A new simulation node now places
+survivors of the selected species on the fresh board with their identity,
+individual state and family history. Other species and resources reset to
+authored counts. Hidden Rabbits surface on arrival. The board refreshes
+tracked creature inspection when the grid changes between ticks.
+The portable build and replay self-test passed. Clean PlayMode passed 110
+with 7 skipped. Clean EditMode passed 831 with 1 skipped and two failures
+in the new birth fixture, which assumed a single birth. After correcting
+that assumption, both species cases and the hidden Rabbit transfer passed
+in a focused run (3/3). The tests used the committed Forest Edge layout in
+the isolated `creature-continuity-20261127` worktree. See the
+[S6 continuity decision](Sprints/S6-control-record.md#november-27-continuity-for-the-selected-species).
+
 **November 27 sprint transition and source review:** S5 is Closed: all 16 Field
 Data and six GLJP cards are Done/complete. WTR-01 was carried unfinished into
 the active S6 Track A technical-foundations sprint. VS-A1, WTR-01, VS-A3,

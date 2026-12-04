@@ -111,6 +111,7 @@ namespace SaltyGame
         CroppedBitmap[] animalSprites;
         CroppedBitmap[] grassTerrainTiles;
         CroppedBitmap[] desertTerrainTiles;
+        CroppedBitmap[] waterTerrainTiles;
         CroppedBitmap[] forestEdgeFlourishes;
         SpeciesId playerSpecies;
         float zoom = 1f;
@@ -146,9 +147,12 @@ namespace SaltyGame
         int selectedX = -1;
         int selectedY = -1;
         private bool isTrackingCreature;
+        int selectionMarkerLift;
         readonly Pen selectionShadow = new Pen { Brush = Brushes.Black, Thickness = 3f };
         readonly Pen selectionOutline = new Pen { Brush = Brushes.White, Thickness = 1.5f };
-        private readonly Pen trackedCreatureOutline = new Pen { Brush = Brushes.Cyan, Thickness = 2f };
+        readonly Brush selectionMarkerShadow = new SolidColorBrush(Noesis.Color.FromArgb(255, 69, 45, 25));
+        readonly Brush selectionMarkerShade = new SolidColorBrush(Noesis.Color.FromArgb(255, 196, 120, 46));
+        readonly Brush selectionMarkerShine = new SolidColorBrush(Noesis.Color.FromArgb(255, 255, 247, 198));
         SolidColorBrush foxHuntShadowBrush;
         SolidColorBrush foxHuntAccentBrush;
         SolidColorBrush heartShadowBrush;
@@ -156,6 +160,7 @@ namespace SaltyGame
         SolidColorBrush sparkleBrush;
         SolidColorBrush birthPoofShadowBrush;
         SolidColorBrush birthPoofFillBrush;
+        readonly Dictionary<SimulationIcon, ImageSource> feedbackImages = new Dictionary<SimulationIcon, ImageSource>();
         SolidColorBrush canopyShadowBrush;
         SolidColorBrush canopyDeepBrush;
         SolidColorBrush canopyFillBrush;
@@ -384,11 +389,13 @@ namespace SaltyGame
             }
         }
 
-        public void SetSpriteVisuals(CroppedBitmap[] animals, CroppedBitmap[] grassTerrain, CroppedBitmap[] desertTerrain)
+        public void SetSpriteVisuals(CroppedBitmap[] animals, CroppedBitmap[] grassTerrain,
+            CroppedBitmap[] desertTerrain, CroppedBitmap[] waterTerrain)
         {
             if (ReferenceEquals(animalSprites, animals)
                 && ReferenceEquals(grassTerrainTiles, grassTerrain)
-                && ReferenceEquals(desertTerrainTiles, desertTerrain))
+                && ReferenceEquals(desertTerrainTiles, desertTerrain)
+                && ReferenceEquals(waterTerrainTiles, waterTerrain))
             {
                 return;
             }
@@ -396,6 +403,7 @@ namespace SaltyGame
             animalSprites = animals;
             grassTerrainTiles = grassTerrain;
             desertTerrainTiles = desertTerrain;
+            waterTerrainTiles = waterTerrain;
             InvalidateVisual();
         }
 
@@ -426,7 +434,43 @@ namespace SaltyGame
             selectedX = x;
             selectedY = y;
             isTrackingCreature = trackCreature;
+            KeepSelectionInView();
             InvalidateVisual();
+        }
+
+        public void UpdateSelectionMarker()
+        {
+            var lift = 0;
+            if (isTrackingCreature && !VM_GalapagOS_Desktop.ReducedMotionEnabled)
+            {
+                var frame = Mathf.FloorToInt(Time.unscaledTime * 5f) % 4;
+                lift = 2 - Math.Abs(2 - frame);
+            }
+
+            if (selectionMarkerLift == lift) return;
+            selectionMarkerLift = lift;
+            InvalidateVisual();
+        }
+
+        void KeepSelectionInView()
+        {
+            if (snapshot == null || selectedX < 0 || selectedY < 0 || ActualWidth <= 0 || ActualHeight <= 0)
+                return;
+
+            var viewport = Parent as FrameworkElement;
+            var width = viewport?.ActualWidth ?? ActualWidth;
+            var height = viewport?.ActualHeight ?? ActualHeight;
+            if (width <= 0 || height <= 0) return;
+
+            GetBoardLayout(ActualWidth, ActualHeight, out var size, out var left, out var top);
+            var centerX = left + (selectedX + 0.5f) * size + panOffsetX;
+            var centerY = top + (snapshot.Height - selectedY - 0.5f) * size + panOffsetY;
+            if (centerX >= 0 && centerX <= width && centerY >= 0 && centerY <= height) return;
+
+            panOffsetX += width * 0.5f - centerX;
+            panOffsetY += height * 0.5f - centerY;
+            ConstrainPanToViewport();
+            ApplyPanZoomTransform();
         }
 
         void OnPanStarted(object sender, MouseButtonEventArgs e)
@@ -776,20 +820,63 @@ namespace SaltyGame
 
             DrawFoxHuntCue(context, left, top, cellSize);
             DrawMatingCue(context, left, top, cellSize);
-            if (snapshot.TryGetCell(selectedX, selectedY, out _))
+            if (snapshot.TryGetCell(selectedX, selectedY, out var selectedCell))
             {
                 var selected = GetCellRect(columns, rows, selectedX, snapshot.Height - 1 - selectedY);
-                if (isTrackingCreature)
-                {
-                    var center = new Point(selected.X + selected.Width * 0.5f, selected.Y + selected.Height * 0.5f);
-                    context.DrawEllipse(null, selectionShadow, center, selected.Width * 0.62f, selected.Height * 0.62f);
-                    context.DrawEllipse(null, trackedCreatureOutline, center, selected.Width * 0.62f, selected.Height * 0.62f);
-                }
+                if (selectedCell.IsCreature) DrawCreatureSelection(context, selected);
                 else
                 {
                     context.DrawRectangle(null, selectionShadow, selected);
                     context.DrawRectangle(null, selectionOutline, selected);
                 }
+            }
+            DrawFeedbackIcons(context, left, top, cellSize);
+        }
+
+        void DrawCreatureSelection(DrawingContext context, NoesisRect cell)
+        {
+            var scale = renderedUnit.X - renderedOrigin.X;
+            if (scale <= 0f) return;
+            var pixel = Math.Max(1f, Mathf.Round(Math.Min(cell.Width, cell.Height) * scale / 20f)) / scale;
+            var accent = TryFindResource("Simulation.MapSelectionAccent") as Brush ?? selectionMarkerShine;
+            var left = cell.X - pixel;
+            var top = cell.Y - pixel;
+            var right = cell.X + cell.Width + pixel;
+            var bottom = cell.Y + cell.Height + pixel;
+            DrawCorner(left, top, 1, 1);
+            DrawCorner(right, top, -1, 1);
+            DrawCorner(left, bottom, 1, -1);
+            DrawCorner(right, bottom, -1, -1);
+
+            var pointerX = (Mathf.Round((cell.X + cell.Width * 0.5f - pixel * 3.5f) * scale + renderedOrigin.X)
+                - renderedOrigin.X) / scale;
+            var pointerY = Math.Max(-panOffsetY + pixel, top - (6 + selectionMarkerLift) * pixel);
+            DrawPixels(pointerX, pointerY, 1, 1, 0, 0, 7, 2, selectionMarkerShadow);
+            DrawPixels(pointerX, pointerY, 1, 1, 1, 2, 5, 1, selectionMarkerShadow);
+            DrawPixels(pointerX, pointerY, 1, 1, 2, 3, 3, 1, selectionMarkerShadow);
+            DrawPixels(pointerX, pointerY, 1, 1, 3, 4, 1, 1, selectionMarkerShadow);
+            DrawPixels(pointerX, pointerY, 1, 1, 1, 1, 5, 1, accent);
+            DrawPixels(pointerX, pointerY, 1, 1, 2, 2, 3, 1, selectionMarkerShade);
+            DrawPixels(pointerX, pointerY, 1, 1, 1, 1, 2, 1, selectionMarkerShine);
+
+            void DrawCorner(float x, float y, int horizontal, int vertical)
+            {
+                DrawPixels(x, y, horizontal, vertical, 2, 0, 5, 3, selectionMarkerShadow);
+                DrawPixels(x, y, horizontal, vertical, 0, 2, 3, 5, selectionMarkerShadow);
+                DrawPixels(x, y, horizontal, vertical, 1, 1, 3, 3, selectionMarkerShadow);
+                DrawPixels(x, y, horizontal, vertical, 2, 1, 5, 1, accent);
+                DrawPixels(x, y, horizontal, vertical, 1, 2, 1, 5, accent);
+                DrawPixels(x, y, horizontal, vertical, 2, 2, 1, 1, selectionMarkerShade);
+                DrawPixels(x, y, horizontal, vertical, 3, 1, 2, 1,
+                    vertical > 0 ? selectionMarkerShine : selectionMarkerShade);
+            }
+
+            void DrawPixels(float x, float y, int horizontal, int vertical,
+                int column, int row, int width, int height, Brush brush)
+            {
+                x += (horizontal > 0 ? column : -column - width) * pixel;
+                y += (vertical > 0 ? row : -row - height) * pixel;
+                context.DrawRectangle(brush, null, new NoesisRect(x, y, width * pixel, height * pixel));
             }
         }
 
@@ -881,7 +968,7 @@ namespace SaltyGame
                     var hash = unchecked((x * 73856093) ^ (y * 19349663));
                     var centerX = left + (x + 0.5f) * cellSize;
                     var centerY = top + (snapshot.Height - y - 0.5f) * cellSize;
-                    if (cell.IsTerrainResource && cell.FoodReserve > 5f && hash % 19 == 0)
+                    if (cell.IsTerrainResource && cell.FoodReserve > 5f && hash % 190 == 0)
                     {
                         var blade = Math.Max(1f, (float)Math.Round(cellSize * 0.08f));
                         meadow.Opacity = 0.58f;
@@ -1068,8 +1155,11 @@ namespace SaltyGame
             var fill = GetHeartFillBrush();
             shadow.Opacity = alpha * 0.82f;
             fill.Opacity = alpha;
-            DrawPixelArt(context, HeartPixels, centerX + pixel * 0.45f, heartY + pixel * 0.55f, pixel * scale, shadow);
-            DrawPixelArt(context, HeartPixels, centerX, heartY, pixel * scale, fill);
+            if (!snapshot.UsesCreatureCues)
+            {
+                DrawPixelArt(context, HeartPixels, centerX + pixel * 0.45f, heartY + pixel * 0.55f, pixel * scale, shadow);
+                DrawPixelArt(context, HeartPixels, centerX, heartY, pixel * scale, fill);
+            }
 
             var sparkleProgress = Mathf.Clamp01(progress / 0.78f);
             var sparkleAlpha = (1f - sparkleProgress) * Mathf.SmoothStep(0f, 1f, sparkleProgress * 2f);
@@ -1088,6 +1178,58 @@ namespace SaltyGame
                     DrawBirthSparkle(context, birthCues[index].ChildX, birthCues[index].ChildY,
                         left, top, cellSize, pixel, sparkleScale, sparkle);
                 }
+            }
+        }
+
+        void DrawFeedbackIcons(DrawingContext context, float left, float top, float cellSize)
+        {
+            if (!(DataContext is VM_SimulationBoard board) || !ReferenceEquals(board.Snapshot, snapshot)) return;
+            var size = Mathf.Clamp(cellSize * 0.82f, 12f, 28f);
+            var right = Math.Max(left, left + snapshot.Width * cellSize - size);
+            var bottom = Math.Max(top, top + snapshot.Height * cellSize - size);
+            foreach (var pin in board.EventIcons)
+            {
+                if (!feedbackImages.TryGetValue(pin.Icon, out var image))
+                {
+                    image = TryFindResource($"GalapagOS.Image.Simulation.Event.{pin.Icon}") as ImageSource;
+                    if (image == null) continue;
+                    feedbackImages.Add(pin.Icon, image);
+                }
+
+                var x = Mathf.Clamp(left + (pin.X + 0.53f) * cellSize, left, right);
+                var y = Mathf.Clamp(top + (snapshot.Height - 1 - pin.Y) * cellSize - size * 0.45f, top, bottom);
+                var stampSize = size;
+                if (snapshot.TryGetCell(pin.X, pin.Y, out var animal))
+                {
+                    if (animal.IsCreature && pin.X == selectedX && pin.Y == selectedY)
+                    {
+                        var tileLeft = left + pin.X * cellSize;
+                        var outsideRight = tileLeft + cellSize * 1.12f;
+                        var viewportWidth = (Parent as FrameworkElement)?.ActualWidth ?? ActualWidth;
+                        var visibleRight = Math.Min(right, viewportWidth - panOffsetX - size);
+                        x = outsideRight <= visibleRight ? outsideRight
+                            : Math.Max(Math.Max(left, -panOffsetX), tileLeft - size - cellSize * 0.12f);
+                    }
+
+                    var beat = VM_GalapagOS_Desktop.ReducedMotionEnabled ? 0f : snapshot.Tick % 3 * 0.1f;
+                    if ((animal.CreatureCues & CreatureBoardCue.HuntSniffing) != 0 && pin.Icon == SimulationIcon.Searching)
+                    {
+                        var muzzleX = left + (pin.X + 0.40f) * cellSize;
+                        var muzzleY = top + (snapshot.Height - pin.Y - 0.40f) * cellSize;
+                        var puffSize = Mathf.Max(1f, cellSize * 0.075f);
+                        context.DrawEllipse(Brushes.WhiteSmoke, null,
+                            new Point(muzzleX - cellSize * (0.18f + beat), muzzleY), puffSize, puffSize);
+                        context.DrawEllipse(Brushes.WhiteSmoke, null,
+                            new Point(muzzleX - cellSize * (0.36f + beat), muzzleY - cellSize * 0.12f),
+                            puffSize * 0.7f, puffSize * 0.7f);
+                    }
+                    if ((animal.CreatureCues & CreatureBoardCue.HuntNoticed) != 0 && pin.Icon == SimulationIcon.Alert)
+                    {
+                        stampSize += size * beat;
+                        y = Math.Max(top, y - size * beat);
+                    }
+                }
+                context.DrawImage(image, new NoesisRect(x, y, stampSize, stampSize));
             }
         }
 
@@ -1230,15 +1372,21 @@ namespace SaltyGame
             var bounds = new NoesisRect(columns[0], rows[0], columns[snapshot.Width] - columns[0], rows[snapshot.Height] - rows[0]);
             var terrainColumns = GetPixelAlignedEdges(left - cellSize * 0.5f, cellSize, snapshot.Width + 1, true);
             var terrainRows = GetPixelAlignedEdges(top - cellSize * 0.5f, cellSize, snapshot.Height + 1, false);
-            var clip = snapshot.PlayableCellCount == snapshot.Width * snapshot.Height
-                ? (Noesis.Geometry)new RectangleGeometry(bounds)
-                : CreatePlayableTerrainClip(columns, rows);
+            var hasEmptyCells = snapshot.PlayableCellCount < snapshot.Width * snapshot.Height;
+            var drawWater = hasEmptyCells && waterTerrainTiles != null;
+            var clip = hasEmptyCells && !drawWater
+                ? CreatePlayableTerrainClip(columns, rows)
+                : new RectangleGeometry(bounds);
             context.PushClip(clip);
             try
             {
                 context.DrawRectangle(Brushes.SaddleBrown, null, bounds);
-                DrawTerrainFamily(context, grassTerrainTiles, TerrainVisualFamily.Grass, terrainColumns, terrainRows);
-                DrawTerrainFamily(context, desertTerrainTiles, TerrainVisualFamily.Desert, terrainColumns, terrainRows);
+                DrawTerrainFamily(context, grassTerrainTiles, TerrainVisualFamily.Grass, terrainColumns, terrainRows, drawWater);
+                DrawTerrainFamily(context, desertTerrainTiles, TerrainVisualFamily.Desert, terrainColumns, terrainRows, drawWater);
+                if (drawWater)
+                {
+                    DrawTerrainFamily(context, waterTerrainTiles, TerrainVisualFamily.Water, terrainColumns, terrainRows, drawWater);
+                }
             }
             finally { context.Pop(); }
         }
@@ -1276,14 +1424,20 @@ namespace SaltyGame
             return geometry;
         }
 
-        void DrawTerrainFamily(DrawingContext context, CroppedBitmap[] tiles, TerrainVisualFamily family, float[] columns, float[] rows)
+        void DrawTerrainFamily(DrawingContext context, CroppedBitmap[] tiles, TerrainVisualFamily family,
+            float[] columns, float[] rows, bool drawWater)
         {
             if (tiles == null) return;
             for (var y = 0; y <= snapshot.Height; y++)
             for (var x = 0; x <= snapshot.Width; x++)
             {
                 var mask = snapshot.GetTerrainVertexMask(x, y, family);
-                if (family == TerrainVisualFamily.Desert && mask == 0) continue;
+                if (family != TerrainVisualFamily.Grass && mask == 0) continue;
+                if (family == TerrainVisualFamily.Grass && drawWater
+                    && snapshot.GetTerrainVertexMask(x, y, TerrainVisualFamily.Water) == TerrainTileResolver.FullMask)
+                {
+                    continue;
+                }
                 DrawTerrainSprite(context, tiles, mask, GetCellRect(columns, rows, x, snapshot.Height - y));
             }
         }

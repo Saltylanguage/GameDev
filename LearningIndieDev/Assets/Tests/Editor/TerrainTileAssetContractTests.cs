@@ -16,8 +16,9 @@ namespace SaltyGame.EditorTests
         const string TileRoot = "Assets/Art/Terrain/Blob/64";
         const string AtlasPath = "Assets/Art/Terrain/Terrain_01.spriteatlasv2";
 
-        [Test]
-        public void SharedVertexTilesPreserveEveryCompatibleGrassEdge()
+        [TestCase(TerrainVisualFamily.Grass)]
+        [TestCase(TerrainVisualFamily.Water)]
+        public void SharedVertexTilesPreserveEveryCompatibleEdge(TerrainVisualFamily family)
         {
             var masks = Enumerable.Range(0, 16).Select(state =>
             {
@@ -30,13 +31,33 @@ namespace SaltyGame.EditorTests
             }).ToArray();
             Assert.That(masks.Distinct().Count(), Is.EqualTo(16));
             var textures = new System.Collections.Generic.Dictionary<int, Texture2D>();
+            var isWater = family == TerrainVisualFamily.Water;
+            var atlas = isWater ? AssetDatabase.LoadAssetAtPath<SpriteAtlas>(AtlasPath) : null;
+            bool IsCovered(int mask, int x, int y)
+            {
+                if (!textures.TryGetValue(mask, out var texture)) return false;
+                var color = texture.GetPixel(x, y);
+                return isWater ? color.a > 0f : IsGrass(color);
+            }
+
             try
             {
                 foreach (var mask in masks)
                 {
+                    if (isWater && mask == 0) continue;
+                    var name = TerrainTileResolver.GetTerrainSpriteName(family, mask);
+                    var path = $"{TileRoot}/{family}/{name}.png";
+                    if (isWater)
+                    {
+                        AssertTile(path);
+                        Assert.That(AssetDatabase.GetLabels(AssetImporter.GetAtPath(path)), Does.Contain("Noesis"));
+                        var sprite = atlas.GetSprite(name);
+                        Assert.That(sprite, Is.Not.Null, $"Missing packed water tile '{name}'.");
+                        UnityEngine.Object.DestroyImmediate(sprite);
+                    }
                     var texture = new Texture2D(64, 64);
                     textures.Add(mask, texture);
-                    Assert.That(texture.LoadImage(System.IO.File.ReadAllBytes($"{TileRoot}/Grass/Grass_{mask:D3}.png")), Is.True);
+                    Assert.That(texture.LoadImage(System.IO.File.ReadAllBytes(path)), Is.True);
                 }
                 foreach (var a in masks)
                 foreach (var b in masks)
@@ -47,10 +68,10 @@ namespace SaltyGame.EditorTests
                         && ((a & TerrainTileResolver.NorthEast) != 0) == ((b & TerrainTileResolver.SouthEast) != 0);
                     for (var pixel = 0; pixel < 64; pixel++)
                     {
-                        if (horizontal) Assert.That(IsGrass(textures[a].GetPixel(63, pixel)),
-                            Is.EqualTo(IsGrass(textures[b].GetPixel(0, pixel))), $"Horizontal edge {a}/{b}, pixel {pixel}");
-                        if (vertical) Assert.That(IsGrass(textures[a].GetPixel(pixel, 63)),
-                            Is.EqualTo(IsGrass(textures[b].GetPixel(pixel, 0))), $"Vertical edge {a}/{b}, pixel {pixel}");
+                        if (horizontal) Assert.That(IsCovered(a, 63, pixel),
+                            Is.EqualTo(IsCovered(b, 0, pixel)), $"Horizontal edge {a}/{b}, pixel {pixel}");
+                        if (vertical) Assert.That(IsCovered(a, pixel, 63),
+                            Is.EqualTo(IsCovered(b, pixel, 0)), $"Vertical edge {a}/{b}, pixel {pixel}");
                     }
                 }
             }

@@ -3,9 +3,32 @@ using System.ComponentModel;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
+using Visibility = Noesis.Visibility;
 
 namespace SaltyGame
 {
+    internal enum SimulationIcon
+    {
+        Death, Birth, LevelUp, Escape, Alert, Hit, StoppedAttack, Burrowing,
+        ReproductiveDrive, Mating, Hunting, Searching, Ate,
+    }
+
+    internal readonly struct SimulationIconPin
+    {
+        public SimulationIconPin(SimulationIcon icon, int x, int y, int tick)
+        {
+            Icon = icon;
+            X = x;
+            Y = y;
+            Tick = tick;
+        }
+
+        public SimulationIcon Icon { get; }
+        public int X { get; }
+        public int Y { get; }
+        public int Tick { get; }
+    }
+
     /// <summary>
     /// Projects the current simulation run into the board view's immutable snapshot.
     /// </summary>
@@ -13,19 +36,30 @@ namespace SaltyGame
     {
         static readonly SpeciesId FoxSpeciesId = new SpeciesId("fox");
         const int MaxBirthBoardCues = 8;
+        const int MaxBoardIcons = 10;
+        const int BoardIconLifetimeTicks = 12;
+        const int LargestIconRange = 5;
+
+        [SerializeField] CreatureNameLibraryAsset creatureNames;
 
         SpeciesSimulationPreview preview;
         SimulationRunState lastRun;
+        Grid<SpeciesCell> lastCells;
         int lastTick = -1;
         SimulationBoardSnapshot snapshot;
         int selectedX = -1;
         int selectedY = -1;
         private long trackedCreatureId;
+        SimulationFieldUpdate focusedResourceEvent;
         readonly List<HuntFootprint> huntFootprints = new List<HuntFootprint>(4);
         long trackedHuntingFoxId;
+        int filledHealthHearts;
         int trackedHuntingFoxX;
         int trackedHuntingFoxY;
         SpeciesBirthEvent[] recentBirths = Array.Empty<SpeciesBirthEvent>();
+        readonly List<SimulationIconPin> iconCandidates = new List<SimulationIconPin>();
+        readonly List<SimulationIconPin> eventIcons = new List<SimulationIconPin>(MaxBoardIcons);
+        readonly HashSet<int> iconCells = new HashSet<int>();
 
         public event PropertyChangedEventHandler PropertyChanged;
 
@@ -41,33 +75,248 @@ namespace SaltyGame
         public int MatingCueOffspringY { get; private set; }
         public int MatingCueTick { get; private set; } = -1;
         public IReadOnlyList<SpeciesBirthEvent> RecentBirths => recentBirths;
+        internal IReadOnlyList<SimulationIconPin> EventIcons => eventIcons;
         public IReadOnlyList<HuntFootprint> HuntFootprints => huntFootprints;
         public bool HasSelection => snapshot != null && snapshot.TryGetCell(selectedX, selectedY, out _);
         public int SelectedX => selectedX;
         public int SelectedY => selectedY;
         public bool IsTrackingCreature => trackedCreatureId != 0;
-        public string TrackCreatureButtonText => IsTrackingCreature ? "STOP TRACKING" : "TRACK CREATURE";
+        public string TrackCreatureButtonText => IsTrackingCreature ? "Following" : "Follow";
         public DelegateCommand TrackCreatureCommand { get; private set; }
         public SimulationCellSnapshot SelectedCell => HasSelection
             ? snapshot.GetCell(selectedX, selectedY)
             : default;
+
+        public Visibility CreatureCardVisibility => SelectedCell.IsCreature && focusedResourceEvent == null
+            ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility CarcassInspectionVisibility => HasSelection && SelectedCell.IsMeatResource
+            && focusedResourceEvent?.Target != SimulationFieldTarget.Burrow ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility TerrainInspectionVisibility => HasSelection && CreatureCardVisibility == Visibility.Collapsed
+            && CarcassInspectionVisibility == Visibility.Collapsed
+            ? Visibility.Visible : Visibility.Collapsed;
+        public string CarcassTitle => SelectedCell.IsMeatResource ? $"{FormatSpeciesName(SelectedCell.SpeciesId)} carcass" : string.Empty;
+        public string CarcassFood => SelectedCell.FoodReserve.ToString("0.#", CultureInfo.InvariantCulture);
+        public string HabitatCoverage => snapshot == null ? string.Empty :
+            $"{snapshot.PlayableCellCount} land tiles · {snapshot.Width * snapshot.Height - snapshot.PlayableCellCount} water tiles";
+        public string CreatureSpeciesKey => SelectedCell.SpeciesId.Value;
+        string CreatureSpeciesDisplayName => FormatSpeciesName(SelectedCell.SpeciesId);
+        public string CreatureTitle => SelectedCell.IsCreature
+            ? creatureNames?.GetName(SelectedCell.SpeciesId, SelectedCell.EntityId) ?? CreatureIdentity
+            : string.Empty;
+        public string CreatureIdentity => SelectedCell.IsCreature
+            ? $"{CreatureSpeciesDisplayName} #{SelectedCell.EntityId}"
+            : string.Empty;
+        public string CreatureActivity => !SelectedCell.IsCreature ? string.Empty
+            : CreatureTiming.Progress.HasValue ? CreatureSpeciesDisplayName
+            : $"{CreatureSpeciesDisplayName} · {SelectedCell.BehaviorState}";
+
+        SpeciesRules SelectedCreatureRules => SelectedCell.IsCreature && preview != null
+            && preview.ActiveSpeciesRules.TryGetValue(SelectedCell.SpeciesId, out var rules) ? rules : null;
+
+        public int CreatureHealth => SelectedCell.Health;
+        public int CreatureHealthMaximum => SelectedCreatureRules?.MaximumHealth ?? 1;
+        public string CreatureHealthValue => $"{CreatureHealth}/{CreatureHealthMaximum}";
+        public string CreatureHealthTooltip => $"Health {CreatureHealthValue}";
+        public Visibility CreatureHealthMeterVisibility => ShowsBar(CreatureHealthMaximum) ? Visibility.Visible : Visibility.Collapsed;
+        public IReadOnlyList<bool> CreatureHealthHearts { get; private set; } = Array.Empty<bool>();
+        public int CreatureEnergy => SelectedCell.Energy;
+        public int CreatureEnergyMaximum => SelectedCreatureRules?.MaximumEnergy ?? 0;
+        public Visibility CreatureEnergyMeterVisibility => ShowsBar(CreatureEnergyMaximum) ? Visibility.Visible : Visibility.Collapsed;
+        public string CreatureEnergyValue => CreatureEnergyMaximum > 0
+            ? $"{CreatureEnergy}/{CreatureEnergyMaximum}" : CreatureEnergy.ToString(CultureInfo.InvariantCulture);
+        public Visibility CreatureAttackVisibility => SelectedCreatureRules?.AttackPattern.Count > 0
+            ? Visibility.Visible : Visibility.Collapsed;
+        public int CreatureAttack => preview != null && preview.BevExperimentalFeaturesEnabled
+            ? SelectedCreatureRules?.AttackModifier ?? 0 : SelectedCreatureRules?.AttackAmount ?? 0;
+        public int CreatureBlock => SelectedCreatureRules?.BlockAmount ?? 0;
+
+        static bool ShowsBar(int maximum) => maximum > LargestIconRange;
+
+        private void UpdateHealthHearts()
+        {
+            var maximum = CreatureHealthMaximum;
+            var count = SelectedCell.IsCreature && !ShowsBar(maximum) ? maximum : 0;
+            var filled = Mathf.Clamp(CreatureHealth, 0, count);
+            if (CreatureHealthHearts.Count == count && filledHealthHearts == filled) return;
+
+            var hearts = new bool[count];
+            Array.Fill(hearts, true, 0, filled);
+            CreatureHealthHearts = hearts;
+            filledHealthHearts = filled;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureHealthHearts)));
+        }
+
+        bool TryGetSelectedExperience(out CreatureExperience experience)
+        {
+            experience = default;
+            var cell = SelectedCell;
+            return cell.IsCreature && lastRun != null
+                && lastRun.TryGetCreatureExperience(cell.SpeciesId, cell.EntityId, out experience);
+        }
+
+        public Visibility CreatureExperienceVisibility => TryGetSelectedExperience(out _)
+            ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility CreatureExperienceBarVisibility => TryGetSelectedExperience(out var experience)
+            && ShowsBar(experience.NextLevelExperience) ? Visibility.Visible : Visibility.Collapsed;
+
+        public string CreatureExperienceText
+        {
+            get
+            {
+                if (!TryGetSelectedExperience(out var experience)) return string.Empty;
+                var xp = experience.NextLevelExperience == 0 ? "MAX"
+                    : $"{experience.Experience}/{experience.NextLevelExperience} XP";
+                var bonus = experience.MovementBonus > 0
+                    ? FormattableString.Invariant($" · Speed +{experience.MovementBonus:0.0}") : string.Empty;
+                return $"LEVEL {experience.Level} · {xp}{bonus}";
+            }
+        }
+
+        public double CreatureExperienceFill => TryGetSelectedExperience(out var experience)
+            ? experience.NextLevelExperience == 0 ? 1d : (double)experience.Experience / experience.NextLevelExperience
+            : 0d;
+
+        public string CreatureExperienceHistory
+        {
+            get
+            {
+                if (!TryGetSelectedExperience(out var experience)) return string.Empty;
+                var events = experience.RecentEvents;
+                var lines = new string[events.Count];
+                for (var index = 0; index < lines.Length; index++)
+                {
+                    var entry = events[index];
+                    var action = entry.Kind switch
+                    {
+                        CreatureExperienceKind.FirstForage => "First forage",
+                        CreatureExperienceKind.AvoidedAttack => "Avoided an attack",
+                        CreatureExperienceKind.EscapedPursuit => "Escaped a pursuit",
+                        _ => "Litter arrived",
+                    };
+                    var level = entry.NewLevel > 0 ? $" · Level {entry.NewLevel}" : string.Empty;
+                    lines[index] = $"{action} · +{entry.Experience} XP{level}";
+                }
+                return string.Join("\n", lines);
+            }
+        }
+
+        public string CreatureTimingText
+        {
+            get
+            {
+                var cell = SelectedCell;
+                if (!cell.IsCreature || lastRun == null) return string.Empty;
+                var text = CreatureTiming.Text;
+                if (cell.SpeciesId != FoxSpeciesId || cell.AttackCooldownTicksRemaining <= 0) return text;
+                var cooldown = $"Attack cooldown · {TickCount(cell.AttackCooldownTicksRemaining)}";
+                return string.IsNullOrEmpty(text) ? cooldown : $"{text}\n{cooldown}";
+            }
+        }
+
+        (string Text, string Icon, double? Progress) CreatureTiming
+        {
+            get
+            {
+                var cell = SelectedCell;
+                if (!cell.IsCreature || lastRun == null) return (string.Empty, "Hunting", null);
+                if (lastRun.TryGetCreatureHunt(cell.EntityId, out var hunt))
+                {
+                    var isHunter = cell.EntityId == hunt.HunterId;
+                    if (hunt.ClearTicks > 0)
+                        return Active(isHunter ? "Lost sight" : "Evading", "Escape", hunt.ClearTicks,
+                            CreatureHuntTiming.EscapeConfirmationTicks);
+
+                    var remaining = Math.Max(0, hunt.AttackReadyTick - lastRun.Tick);
+                    if (remaining == 0)
+                        return (isHunter ? "Closing in" : "Being pursued", "Hunting", null);
+                    var (label, icon) = hunt.GetStage(lastRun.Tick) switch
+                    {
+                        CreatureHuntStage.Sniffing => isHunter ? ("Sniffing around", "Searching") : ("Predator nearby", "Alert"),
+                        CreatureHuntStage.Noticed => isHunter ? ("Spotted prey!", "Alert") : ("Spotted!", "Alert"),
+                        _ => isHunter ? ("Preparing to strike", "Hunting") : ("Being pursued", "Hunting"),
+                    };
+                    return Active(label, icon,
+                        CreatureHuntTiming.AttackPreparationTicks - remaining, CreatureHuntTiming.AttackPreparationTicks);
+                }
+                if (lastRun.TryGetCreatureMating(cell.EntityId, out var elapsed))
+                    return Active("Mating", "Mating", elapsed, SimulationRunState.CreatureMatingDurationTicks);
+                if (cell.PendingLitterSize > 0)
+                {
+                    var text = cell.GestationTicksRemaining > 0 ? $"Litter due in {TickCount(cell.GestationTicksRemaining)}"
+                        : "Litter ready · waiting for space";
+                    return (text, "Birth", ShowsBar(cell.GestationTotalTicks)
+                        ? 1d - (double)cell.GestationTicksRemaining / cell.GestationTotalTicks : null);
+                }
+                if ((cell.CreatureCues & CreatureBoardCue.Escape) != 0) return ("Escaped a pursuit", "Escape", null);
+                if ((cell.CreatureCues & CreatureBoardCue.PreyEscaped) != 0) return ("Prey escaped", "Escape", null);
+                if (cell.BehaviorState == SpeciesBehaviorState.Hunting && cell.SpeciesId == FoxSpeciesId)
+                    return ($"Searching · {TickCount(cell.BehaviorStateTicks)}", "Hunting", null);
+                return (string.Empty, "Hunting", null);
+
+                static (string, string, double?) Active(string text, string icon, int elapsed, int duration) =>
+                    ($"{text} · {TickCount(duration - elapsed)} left", icon, ShowsBar(duration) ? (double)elapsed / duration : null);
+            }
+        }
+
+        public double CreatureTimingFill => CreatureTiming.Progress ?? 0d;
+        public Visibility CreatureTimingBarVisibility => CreatureTiming.Progress.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility CreatureTimingVisibility => string.IsNullOrEmpty(CreatureTimingText) ? Visibility.Collapsed : Visibility.Visible;
+        public string CreatureTimingIcon => CreatureTiming.Icon;
+
+        static string TickCount(int ticks) => ticks == 1 ? "1 tick" : $"{ticks} ticks";
+
+        public string CreatureRelationshipsText
+        {
+            get
+            {
+                if (!TryGetSelectedExperience(out _)) return string.Empty;
+                var selected = SelectedCell;
+                var relationships = lastRun.GetCreatureRelationships(selected.SpeciesId, selected.EntityId);
+                if (relationships.Count == 0) return "No recorded bonds or relatives yet.";
+
+                const int shownLimit = 6;
+                var lines = new List<string>();
+                for (var index = 0; index < Math.Min(shownLimit, relationships.Count); index++)
+                {
+                    var relationship = relationships[index];
+                    var label = relationship.Kinship switch
+                    {
+                        CreatureKinship.Parent => "Parent",
+                        CreatureKinship.Offspring => "Offspring",
+                        CreatureKinship.Sibling => "Sibling",
+                        CreatureKinship.ParentsSibling => "Parent's sibling",
+                        CreatureKinship.SiblingsOffspring => "Sibling's offspring",
+                        _ => relationship.IsMate ? "Mate" : "Acquaintance",
+                    };
+                    if (relationship.Kinship != CreatureKinship.None && relationship.IsMate) label += " / Mate";
+                    var affection = relationship.Affection > 0 ? "Liked" : relationship.Affection < 0 ? "Disliked" : "Neutral";
+                    var reason = relationship.LastEvent switch
+                    {
+                        CreatureAffectionEvent.Paired => "Paired successfully",
+                        CreatureAffectionEvent.ShelterDenied => "Couldn't use their private burrow",
+                        _ => null,
+                    };
+                    var name = creatureNames?.GetName(selected.SpeciesId, relationship.OtherId) ?? $"#{relationship.OtherId}";
+                    lines.Add($"{label} {name} · {affection}");
+                    if (reason != null) lines.Add(reason);
+                }
+                if (relationships.Count > shownLimit)
+                    lines.Add($"+ {relationships.Count - shownLimit} more");
+                return string.Join("\n", lines);
+            }
+        }
+
         public string InspectionText
         {
             get
             {
-                if (!HasSelection) return "Click a cell, or Tab to the board and use arrow keys to inspect it.";
+                if (!HasSelection) return "Click a cell, or use Shift+Tab to focus the board and arrow keys to inspect it.";
                 var cell = SelectedCell;
                 var location = $"CELL {selectedX + 1}, {selectedY + 1}";
-                if (cell.IsCreature)
-                {
-                    var species = cell.SpeciesId.Value.ToUpperInvariant();
-                    var heading = IsTrackingCreature
-                        ? $"TRACKING {species} #{trackedCreatureId}\n{location}"
-                        : $"{location}  {species}";
-                    return $"{heading}\nHealth {cell.Health}  Energy {cell.Energy}\n{cell.BehaviorState}";
-                }
+                if (focusedResourceEvent?.Target == SimulationFieldTarget.Burrow)
+                    return $"{location}  BURROW\nSheltering rabbits";
                 if (cell.IsMeatResource)
-                    return $"{location}  CARCASS\nFood {cell.FoodReserve.ToString("0.#", CultureInfo.InvariantCulture)}";
+                    return $"{location}  CARCASS\n{FormatSpeciesName(cell.SpeciesId)} · Food {CarcassFood}";
                 if (cell.IsPlantResource || cell.IsTerrainResource)
                     return $"{location}  FOOD\nAvailable {(cell.IsTerrainResource ? cell.TerrainEnergy : cell.FoodReserve).ToString("0.#", CultureInfo.InvariantCulture)}";
                 return $"{location}  {(cell.TerrainId.IsValid ? cell.TerrainId.Value.ToUpperInvariant() : "GROUND")}\nNo creature or food here.";
@@ -86,23 +335,69 @@ namespace SaltyGame
             Refresh(true);
         }
 
-        public bool SelectCell(int x, int y)
+        public bool SelectCell(int x, int y) => SetSelection(x, y, null);
+
+        bool SetSelection(int x, int y, SimulationFieldUpdate resourceEvent)
         {
-            if (snapshot == null || !snapshot.TryGetCell(x, y, out _))
+            if (snapshot == null || !snapshot.TryGetCell(x, y, out var cell))
             {
                 return false;
             }
 
-            if (selectedX == x && selectedY == y)
-            {
-                return true;
-            }
-
-            SetTrackedCreature(0);
+            var coordinatesChanged = selectedX != x || selectedY != y;
+            focusedResourceEvent = resourceEvent;
+            SetTrackedCreature(resourceEvent == null && cell.IsCreature ? cell.EntityId : 0);
             selectedX = x;
             selectedY = y;
-            NotifySelectionChanged(coordinatesChanged: true);
+            NotifySelectionChanged(coordinatesChanged);
             return true;
+        }
+
+        internal string DescribeCreature(SpeciesId species, long id) =>
+            creatureNames?.GetName(species, id) ?? FormatSpeciesName(species);
+
+        static string FormatSpeciesName(SpeciesId species) =>
+            CultureInfo.InvariantCulture.TextInfo.ToTitleCase(species.Value ?? string.Empty);
+
+        internal void FocusFieldUpdate(SimulationFieldUpdate update)
+        {
+            if (update.Target == SimulationFieldTarget.Creature
+                && TryFindCreature(update.EntityId, out var x, out var y))
+            {
+                SelectCell(x, y);
+                return;
+            }
+
+            if (IsCurrentResourceFor(update))
+            {
+                SetSelection(update.X, update.Y, update);
+                return;
+            }
+
+            ClearSelection();
+        }
+
+        bool IsCurrentResourceFor(SimulationFieldUpdate update)
+        {
+            if (update.Target is not (SimulationFieldTarget.Carcass or SimulationFieldTarget.Burrow)
+                || lastRun == null || snapshot == null
+                || update.Tick <= SimulationFieldUpdate.GetMapStartTick(lastRun)
+                || !snapshot.TryGetCell(update.X, update.Y, out var cell))
+                return false;
+
+            if (update.Target == SimulationFieldTarget.Burrow)
+                return Array.IndexOf(lastRun.CopyRabbitBurrowCellIndices(occupiedOnly: true),
+                    update.X + update.Y * snapshot.Width) >= 0;
+
+            if (!cell.IsMeatResource || cell.SpeciesId != update.Species) return false;
+            var deaths = lastRun.Metrics.DeathEvents;
+            for (var index = deaths.Count - 1; index >= 0 && deaths[index].Tick >= update.Tick; index--)
+            {
+                var death = deaths[index];
+                if (!death.IsCreature || death.X != update.X || death.Y != update.Y) continue;
+                return death.EntityId == update.EntityId;
+            }
+            return false;
         }
 
         public void ClearSelection()
@@ -113,6 +408,7 @@ namespace SaltyGame
             }
 
             SetTrackedCreature(0);
+            focusedResourceEvent = null;
             selectedX = -1;
             selectedY = -1;
             NotifySelectionChanged(coordinatesChanged: true);
@@ -147,6 +443,39 @@ namespace SaltyGame
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasSelection)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedCell)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(InspectionText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureCardVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CarcassInspectionVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TerrainInspectionVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CarcassTitle)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CarcassFood)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureSpeciesKey)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureTitle)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureIdentity)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureActivity)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureHealthMaximum)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureHealth)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureHealthValue)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureHealthTooltip)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureHealthMeterVisibility)));
+            UpdateHealthHearts();
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureEnergyMaximum)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureEnergy)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureEnergyValue)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureEnergyMeterVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureAttackVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureAttack)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureBlock)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureExperienceVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureExperienceBarVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureExperienceText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureExperienceFill)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureExperienceHistory)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureRelationshipsText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureTimingText)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureTimingFill)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureTimingBarVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureTimingVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CreatureTimingIcon)));
             TrackCreatureCommand?.RaiseCanExecuteChanged();
         }
 
@@ -163,18 +492,28 @@ namespace SaltyGame
                 return;
             }
 
+            if (TryFindCreature(trackedCreatureId, out var x, out var y))
+            {
+                selectedX = x;
+                selectedY = y;
+                return;
+            }
+            ClearSelection();
+        }
+
+        bool TryFindCreature(long id, out int x, out int y)
+        {
+            x = y = -1;
+            if (snapshot == null || id <= 0) return false;
             var cells = snapshot.Cells;
             for (var index = 0; index < cells.Count; index++)
             {
-                if (cells[index].IsCreature && cells[index].EntityId == trackedCreatureId)
-                {
-                    selectedX = index % snapshot.Width;
-                    selectedY = index / snapshot.Width;
-                    return;
-                }
+                if (!cells[index].IsCreature || cells[index].EntityId != id) continue;
+                x = index % snapshot.Width;
+                y = index / snapshot.Width;
+                return true;
             }
-
-            ClearSelection();
+            return false;
         }
 
         void Update()
@@ -190,8 +529,9 @@ namespace SaltyGame
             }
 
             var run = preview.Run;
+            var cells = run?.Cells;
             var tick = run?.Tick ?? -1;
-            if (!force && ReferenceEquals(lastRun, run) && lastTick == tick)
+            if (!force && ReferenceEquals(lastRun, run) && lastTick == tick && ReferenceEquals(lastCells, cells))
             {
                 return;
             }
@@ -262,17 +602,20 @@ namespace SaltyGame
             }
 
             lastRun = run;
+            lastCells = cells;
             lastTick = tick;
             var previousX = selectedX;
             var previousY = selectedY;
             snapshot = SimulationBoardSnapshot.Create(run, preview.ActiveSpeciesRules, preview.PlayerSpecies);
+            UpdateEventIcons(run);
             UpdateTrackedSelection();
-            if (!HasSelection)
+            if (!HasSelection || (focusedResourceEvent != null && !IsCurrentResourceFor(focusedResourceEvent)))
             {
                 ClearSelection();
             }
 
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Snapshot)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HabitatCoverage)));
             NotifySelectionChanged(previousX != selectedX || previousY != selectedY);
         }
 
@@ -296,6 +639,89 @@ namespace SaltyGame
                 }
             }
             return cues;
+        }
+
+        void UpdateEventIcons(SimulationRunState run)
+        {
+            eventIcons.Clear();
+            if (snapshot == null) return;
+
+            iconCandidates.Clear();
+            iconCells.Clear();
+            var oldest = Math.Max(run.PhaseStartTick + 1, snapshot.Tick - BoardIconLifetimeTicks + 1);
+            var births = run.Metrics.BirthEvents;
+            for (var i = births.Count - 1; i >= 0 && births[i].Tick >= oldest; i--)
+                Add(SimulationIcon.Birth, births[i].ChildX, births[i].ChildY, births[i].Tick);
+            var deaths = run.Metrics.DeathEvents;
+            for (var i = deaths.Count - 1; i >= 0 && deaths[i].Tick >= oldest; i--)
+                if (deaths[i].IsCreature) Add(SimulationIcon.Death, deaths[i].X, deaths[i].Y, deaths[i].Tick);
+            foreach (var cue in run.Metrics.ActionCues)
+            {
+                if (cue.Tick < oldest) continue;
+                Add(cue.Kind switch
+                {
+                    SimulationActionKind.Hit => SimulationIcon.Hit,
+                    SimulationActionKind.StoppedAttack => SimulationIcon.StoppedAttack,
+                    SimulationActionKind.AvoidedAttack => SimulationIcon.Escape,
+                    SimulationActionKind.ReproductiveDrive => SimulationIcon.ReproductiveDrive,
+                    _ => SimulationIcon.Ate,
+                }, cue.X, cue.Y, cue.Tick);
+            }
+            foreach (var index in run.CopyRabbitBurrowCellIndices(occupiedOnly: true))
+                Add(SimulationIcon.Burrowing, index % snapshot.Width, index / snapshot.Width, snapshot.Tick);
+
+            for (var index = 0; index < snapshot.Cells.Count; index++)
+            {
+                var cell = snapshot.Cells[index];
+                if (!cell.IsCreature) continue;
+                var icon = GetCreatureIcon(cell);
+                if (icon.HasValue) Add(icon.Value, index % snapshot.Width, index / snapshot.Width, snapshot.Tick);
+            }
+
+            iconCandidates.Sort((left, right) =>
+            {
+                var priority = left.Icon.CompareTo(right.Icon);
+                if (priority != 0) return priority;
+                var recency = right.Tick.CompareTo(left.Tick);
+                if (recency != 0) return recency;
+                var row = left.Y.CompareTo(right.Y);
+                return row != 0 ? row : left.X.CompareTo(right.X);
+            });
+            foreach (var entry in iconCandidates)
+            {
+                if (iconCells.Add(entry.X + entry.Y * snapshot.Width)) eventIcons.Add(entry);
+                if (eventIcons.Count == MaxBoardIcons) break;
+            }
+
+            void Add(SimulationIcon icon, int x, int y, int tick)
+            {
+                if (tick <= snapshot.Tick && snapshot.TryGetCell(x, y, out _))
+                    iconCandidates.Add(new SimulationIconPin(icon, x, y, tick));
+            }
+        }
+
+        SimulationIcon? GetCreatureIcon(SimulationCellSnapshot cell)
+        {
+            var cues = cell.CreatureCues;
+            if ((cues & CreatureBoardCue.LevelUp) != 0) return SimulationIcon.LevelUp;
+            if ((cues & (CreatureBoardCue.Escape | CreatureBoardCue.Evading | CreatureBoardCue.PreyEscaped)) != 0)
+                return SimulationIcon.Escape;
+            if ((cues & (CreatureBoardCue.Pairing | CreatureBoardCue.MatingInProgress)) != 0) return SimulationIcon.Mating;
+            if ((cues & CreatureBoardCue.HuntSniffing) != 0) return SimulationIcon.Searching;
+            if ((cues & CreatureBoardCue.HuntNoticed) != 0) return SimulationIcon.Alert;
+            if ((cues & CreatureBoardCue.Pursuit) != 0) return SimulationIcon.Hunting;
+            if (cell.BehaviorStateTicks > 4 && cell.EntityId != trackedCreatureId) return null;
+
+            return cell.BehaviorState switch
+            {
+                SpeciesBehaviorState.Threatened => SimulationIcon.Alert,
+                SpeciesBehaviorState.Mating => SimulationIcon.Mating,
+                SpeciesBehaviorState.Hunting when !cell.IsFollowingScent && cell.HasTrackingTarget
+                    && snapshot.SpeciesRoles.TryGetValue(cell.SpeciesId, out var role) && role == SpeciesRole.Carnivore
+                    => SimulationIcon.Hunting,
+                SpeciesBehaviorState.Hunting => SimulationIcon.Searching,
+                _ => null,
+            };
         }
 
         static bool IsCurrentHuntingFox(Grid<SpeciesCell> cells, SpeciesBehaviorTransition transition)

@@ -100,7 +100,25 @@ namespace SaltyGame.EditorTests
         }
 
         [Test]
-        public void AuthoredIrregularLandRecreatesAConnectedCoastWithBothSeams()
+        public void ForestEdgeIrregularLandFillsTheGridInsideAOneCellWaterRim()
+        {
+            var scenario = AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(ScenarioPath);
+            var data = scenario.CreateRuntimeData();
+            var land = data.Topology.PlayableCoordinates.ToArray();
+            AssertCardinallyConnected(land);
+            Assert.That((data.Width, data.Height), Is.EqualTo((46, 29)));
+            Assert.That((land.Min(cell => cell.x), land.Max(cell => cell.x)), Is.EqualTo((1, data.Width - 2)));
+            Assert.That((land.Min(cell => cell.y), land.Max(cell => cell.y)), Is.EqualTo((1, data.Height - 2)));
+            Assert.That(land.Length, Is.GreaterThanOrEqualTo(data.Width * data.Height * 3 / 5));
+            Assert.That(data.Topology.IsPlayableCell(data.Width / 2, data.Height / 2), Is.False);
+
+            var rabbit = new SpeciesId("rabbit");
+            var otherStartingPopulation = data.StartingPopulations.Where(entry => entry.Key != rabbit).Sum(entry => entry.Value);
+            Assert.That(data.Topology.CellCount, Is.GreaterThanOrEqualTo(otherStartingPopulation + data.SpeciesRules[rabbit].MaximumPopulation));
+        }
+
+        [Test]
+        public void AuthoredIrregularLandRecreatesAConnectedCoastWithScreenEdgeSeams()
         {
             var scenario = Object.Instantiate(AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(ScenarioPath));
             try
@@ -109,6 +127,8 @@ namespace SaltyGame.EditorTests
                 serialized.FindProperty("mapLayout.shape").intValue = (int)MapTopologyDefinition.FixedShape.IrregularLand;
                 serialized.FindProperty("mapLayout.mapSeed").intValue = 17;
                 serialized.FindProperty("mapLayout.edgeRoughness").intValue = 65;
+                serialized.FindProperty("mapLayout.mainlandRadiusPercent").intValue = 70;
+                serialized.FindProperty("mapLayout.keepOuterWaterRim").boolValue = false;
                 serialized.FindProperty("mapLayout.interiorHole").boolValue = false;
                 serialized.FindProperty("mapLayout.detachedIsland").boolValue = false;
                 serialized.FindProperty("width").intValue = 45;
@@ -259,9 +279,13 @@ namespace SaltyGame.EditorTests
                 .Select(column => (First: column.First(), Last: column.Last(), Direction: Vector2Int.down));
             foreach (var edge in rowEdges.Concat(columnEdges))
             {
-                Assert.That(topology.TryResolveOffset(edge.First.x, edge.First.y, edge.Direction, out var target), Is.True);
+                var spansMap = edge.Direction == Vector2Int.left
+                    ? edge.First.x == 0 && edge.Last.x == topology.Width - 1
+                    : edge.First.y == 0 && edge.Last.y == topology.Height - 1;
+                Assert.That(topology.TryResolveOffset(edge.First.x, edge.First.y, edge.Direction, out var target), Is.EqualTo(spansMap));
+                Assert.That(topology.TryResolveOffset(edge.Last.x, edge.Last.y, -edge.Direction, out var returned), Is.EqualTo(spansMap));
+                if (!spansMap) continue;
                 Assert.That(target, Is.EqualTo(edge.Last));
-                Assert.That(topology.TryResolveOffset(target.x, target.y, -edge.Direction, out var returned), Is.True);
                 Assert.That(returned, Is.EqualTo(edge.First));
                 if (edge.First != edge.Last)
                 {

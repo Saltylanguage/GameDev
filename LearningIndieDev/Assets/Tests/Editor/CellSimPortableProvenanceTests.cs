@@ -86,15 +86,19 @@ namespace SaltyGame.EditorTests
             Assert.That(withBurrowDigest, Is.Not.EqualTo(surfaceOnlyDigest));
         }
 
-        [Test]
-        public void ShapeTopologyAndGenerationInputsSurvivePortableJsonAndChangeReplayIdentity()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ShapeTopologyAndGenerationInputsSurvivePortableJsonAndChangeReplayIdentity(bool legacyShoreline)
         {
             var cells = new[] { new Vector2Int(0, 1), new Vector2Int(1, 1), new Vector2Int(2, 1), new Vector2Int(1, 0), new Vector2Int(1, 2) };
-            var edges = new[] { new MapBoundaryConnection(cells[0], Vector2Int.left, cells[2]),
+            var edges = new List<MapBoundaryConnection> { new MapBoundaryConnection(cells[0], Vector2Int.left, cells[2]),
                 new MapBoundaryConnection(cells[3], Vector2Int.down, cells[4]) };
-            var topology = new MapTopology(3, 3, cells, edges, "cross;seed=17");
+            if (legacyShoreline) edges.Add(new MapBoundaryConnection(cells[3], Vector2Int.left, cells[3]));
+            var topology = new MapTopology(3, 3, cells, edges, "cross;seed=17", useSavedConnections: legacyShoreline);
             var authored = JsonUtility.FromJson<MapTopologyDefinition>(JsonUtility.ToJson(new MapTopologyDefinition(topology)));
-            Assert.That(authored.Create(3, 3).Fingerprint, Is.EqualTo(topology.Fingerprint));
+            var authoredTopology = authored.Create(3, 3);
+            Assert.That(authoredTopology.TryResolveOffset(1, 0, Vector2Int.left, out _), Is.False);
+            if (!legacyShoreline) Assert.That(authoredTopology.Fingerprint, Is.EqualTo(topology.Fingerprint));
             var none = new GridPattern(Array.Empty<Vector2Int>());
             var rules = new SpeciesRules(0f, none, none, 0, none, 0, none, null, none, 0, 0f, 0);
             var data = new CellularSimData(3, 3, new Dictionary<SpeciesId, float>(),
@@ -108,8 +112,9 @@ namespace SaltyGame.EditorTests
             Assert.That(restored.Topology.Fingerprint, Is.EqualTo(topology.Fingerprint));
             Assert.That(restored.Topology.TryResolveOffset(0, 1, Vector2Int.left, out var target), Is.True);
             Assert.That(target, Is.EqualTo(new Vector2Int(2, 1)));
+            Assert.That(restored.Topology.TryResolveOffset(1, 0, Vector2Int.left, out _), Is.EqualTo(legacyShoreline));
             var first = new SimulationRunState(SpeciesInitialGridFactory.Create(data, 17), SpeciesIds.Herbivore, 17, 10f);
-            var changedData = data.WithTopology(new MapTopology(3, 3, cells, edges, "cross;seed=18"));
+            var changedData = data.WithTopology(new MapTopology(3, 3, cells, edges, "cross;seed=18", useSavedConnections: legacyShoreline));
             var changed = new SimulationRunState(SpeciesInitialGridFactory.Create(changedData, 17), SpeciesIds.Herbivore, 17, 10f);
             Assert.That(GetPortableRunStateDigest(first), Is.Not.EqualTo(GetPortableRunStateDigest(changed)));
             snapshotType.GetField("mapCells").SetValue(deserialized, null);
