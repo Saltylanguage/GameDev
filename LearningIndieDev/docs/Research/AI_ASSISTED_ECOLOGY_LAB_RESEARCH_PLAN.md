@@ -1,11 +1,19 @@
 # AI-Assisted Ecology Laboratory Research Plan
 
-**Status:** Bounded program checkpoint; P0–P3 complete, EX-011 follow-on transfer study accepted within its narrow scope, P4–P6 not started<br>
-**Version:** 1.21<br>
-**Created:** 2026-08-15  
+**Status:** P0–P3 complete within their recorded scope. EX-011 accepted as a bounded follow-up. P4 selection is open, and P4–P6 have yet to start.<br>
+**Version:** 1.22<br>
+**Created:** 2026-08-15<br>
+**Updated:** 2026-12-07<br>
 **Primary question:** Can a deterministic ecological simulation, connected to AI through an auditable evidence workflow, help a small team discover, test, explain, and promote better game rules—including validated variable interactions and risk thresholds—without surrendering human design authority?
 
 ## Executive position
+
+**2026-12-07 program update.** The team has established a repeatable way to
+test specific predictions in CellSim. The next milestone is to use that
+evidence to help players understand what happened and choose how to respond.
+Forest Edge now has creature-level events and tracking for that test. The
+opening Mutation pilot also points to a concrete next mechanics comparison.
+See [current status and experiment readiness](#current-program-status-and-next-research-selection).
 
 **2026-09-06 program update:** CF-0 through CF-5 are implemented and verified.
 The runtime preserves one world across upgrade/skip breaks and publishes
@@ -922,49 +930,107 @@ Every research bundle should preserve:
 
 ## Current program status and next research selection
 
-### Current program state
+### What the research has established
 
-- The initial source-reading pass for change-impact analysis is captured in
-  [Change Impact Analysis Source Readings](CHANGE_IMPACT_ANALYSIS_SOURCE_READINGS.md).
-- EX-001 is accepted as a current-code ForestEdge reproducibility baseline.
-- EX-001B has an accepted bounded reproducibility result for matching
-  current-code pairs across ForestEdge, OpenRange, Wetland, and BaselineParity.
-- EX-002 (BaselineParity herbivore decline/extinction attribution) has a
-  bounded deterministic schema-6 control, matched intervention matrix, and
-  held-out check over the declared seed ranges. Its interpretation remains
-  scoped to that protocol.
-- CIA-001 remains proposed research work, not validated predictive capability.
-  EX-007 now has complete training and held-out run/report/analysis evidence;
-  its bounded human decision is accepted. The current adapter-backed reruns
-  also verify that its research fixture values can be consumed through the same
-  snapshot path used by authored game loadouts. EX-008 added a crowding-only arm
-  and a reversed sequence, while EX-009 closed the same-held-out-seed gap for
-  launch-time order. EX-010 then executed the approved continued-world schedule
-  and received a bounded human acceptance from Josh and Sim. P3 is closed under
-  the [P3 gate decision](P3_GATE_DECISION_2026-09-06.md); broader workflow
-  validity and production promotion remain outside that decision.
+- **P0–P2 established the protocol and trustworthy evidence within named
+  fixtures.** EX-001 and EX-001B reproduced results in ForestEdge, OpenRange,
+  Wetland, and BaselineParity. EX-002 completed a matched intervention matrix
+  and held-out check for herbivore decline in its schema-6 BaselineParity
+  fixture. Two cited EX-002 raw control bundles are unavailable in this
+  checkout. [Experiment records](Experiments/README.md)
+- **P3 is closed within its recorded scope.** EX-007 tested a preregistered
+  forecast, EX-008 supplied exploratory follow-up, and EX-009 found zero
+  same-seed differences when the tested additive pair was reversed at launch.
+  In EX-010, reversing six acquisitions made during an evolving ForestEdge/Hare
+  run changed later and final Stat-Lines. The changes varied enough that the
+  team could not rank one order as better. Josh and Sim accepted the EX-010
+  finding. EX-003, the broader recommendation-validity study, remains deferred.
+  [P3 gate](P3_GATE_DECISION_2026-09-06.md) · [EX-010 decision](Experiments/EX-010-Sequential-Upgrade-Continuation/HUMAN_DECISION.md)
+- **EX-011 extended the evidence to one new setup.** Josh accepted that Faster
+  Movement followed by Crowding Tolerance increased final Deer population in
+  Open Range in 20 of 20 development pairs and five of five held-out pairs.
+  The evidence covers the combination under the historical rules. CIA-001,
+  broader change-impact prediction, remains proposed.
+  [EX-011 decision](Experiments/EX-011-Cross-Biome-Species-Transfer/HUMAN_DECISION.md) · [CIA-001 brief](CHANGE_IMPACT_ANALYSIS_RESEARCH_BRIEF.md)
 
-P0 through P3 are complete within their recorded bounds. Josh approved EX-011
-on 2026-09-12 as a separate follow-on transfer smoke test and accepted its
-narrow finding on 2026-09-17: the ordered Faster Movement then Crowding
-Tolerance combination increased final Deer population in the tested Open
-Range/Deer setup. This does not establish individual-upgrade effects, player
-fun, production balance, or generalized transfer. The historical packages
-remain evidence, not a standing instruction to rerun or expand them.
+### December 7 game baseline
 
-The next research selection must be a deliberate human-owned choice:
+The December 4 collaboration checkpoint at `3302d633` is the comparison point.
+Forest Edge is a 46×29 shaped map with 832 playable land cells, an interior lake,
+and a water rim. Its authored start is 400 Plants, three Rabbits, and two Foxes,
+with a 600-tick window and a 0.2-second simulation step.
+The Rabbit journey continues the same ecosystem within a simulation node. At
+the next node, surviving Rabbits carry their identities and creature state onto
+a fresh board with new Plants and Foxes. Creature Cards, Follow, and
+played-species Field Updates make individual events traceable. M2 is still
+open. Its full Rabbit player-route review and player accept/revise decision
+remain product milestones.
+[December 4 handoff](../handoffs/2026-12-04-1118-codex-forest-edge-and-creature-feedback-checkpoint.md) · [Forest Edge asset](../../Assets/Data/ProductionData/CellularSimulation/Scenarios/ForestEdge.asset) · [M2 milestone](https://trello.com/c/PoxE1gpz)
 
-1. Select a P4 design-translation question (EX-004, EX-005, or EX-006), or
-   explicitly keep research paused while product work proceeds.
-2. Approve a fresh contract, owner, evidence budget, seed roles, artifact
-   retention plan, and promotion boundary before execution.
-3. Treat any P5 collaboration validation or P6 promotion review as a new gate;
-   neither follows automatically from P3.
+The local `codex/creature-movement-cap` worktree has later changes. The
+December 5 work adds named Mutation feedback, sound cues, and phase summaries,
+plus Camouflage as a fourth opening choice at Creek Bend. Camouflage has a
+provisional 75% chance to block an eligible distant initial Fox sighting. The
+December 7 work caps movement at one adjacent cell per tick. On ordinary
+ground, base Rabbits take two ticks per step, base Foxes take three, and a
+Rabbit with one rank of Long Stride takes one. These changes affect when and
+how often animals meet. Freeze the source and authored inputs for each new
+study. Survival rates and movement effects from earlier rules remain evidence
+for their original setup.
+[Working state](../WORKING_STATE.md) · [Movement and creature rules](../PROJECT_CONTEXT.md)
 
-Before another confirmatory predictive study, close or explicitly accept the
-remaining evidence-hygiene gaps: a versioned metric dictionary, sealed AI
-context manifest, seed registry, event-level confidence/scoring, endpoint
-families, complete run provenance, and raw-artifact retention.
+The December 5 pilot completed 72 matched first-node runs under the prior
+movement rule. Current Escape Instinct and Tough Hide each cleared seven of
+12 seeds. Skip and Reproductive Drive each cleared five, and Reproductive
+Drive changed none of the tracked outcomes. The isolated Tough Hide prototype
+triggered a last-hit save by tick 200 in 11 seeds and cleared six. The isolated
+Escape Instinct prototype cleared seven, with an early eligible opportunity in
+four of 12 against a minimum of six. Both prototypes missed their advance
+criteria, and the pilot excluded Camouflage. The report and per-seed data are
+retained locally at `artifacts/rabbit-mutation-impact-20261205/run-20261205-171825`.
+[Pilot summary in working state](../WORKING_STATE.md)
+
+### Experiments that could run next
+
+| Candidate | Readiness and proposed test | Decision it informs |
+| --- | --- | --- |
+| **EX-004 — Replay to explanation** | Ready for a small P4 pilot on a frozen build once the contract is approved. Pick a successful run, a loss, and a case where a visible Mutation effect failed to save the population. Pair each replay with its report. Have a designer verify the causal claims against the evidence. Ask players, without coaching, to name the main pressure, what their choice changed, why the run ended as it did, and what they would try next. Compare the current Field Updates/results with the same evidence plus a short AI-assisted explanation. Agree on the scoring rubric and pass criteria up front. | Whether the explanation helps players understand causes and choose what to do next. Fits M2-07/M2-08 and can use first-node evidence while the full Rabbit route review remains open. |
+| **EX-005 — Camouflage versus Skip** | Ready to prepare a matched first-node diagnostic. Use the normal Creek Bend opening with the same map, neutral Genome, seed, authored cadence, and later choices in both arms. Verify one eligible distant sighting and one nearby or active-pursuit case, then check that the capture retains eligible and suppressed sightings with tick and creature identity. The current generic Mutation summary lacks a dedicated Camouflage count. Use the live PlayMode journey and capture those events, or establish parity before using a headless proxy. Track initial sightings or hunts, Fox and hunger losses, and Rabbit survival at tick 600 or earlier extinction. | Whether Camouflage gets visible chances to matter and whether they carry through to node survival. Use fresh held-out seeds and a sealed prediction only if advancing to a confirmatory comparison. |
+| **Long Stride cadence check** | A narrow mechanics diagnostic is ready to scope once the movement revision is frozen. Compare the same Rabbit setup with zero and one rank. Verify step intervals on ordinary and higher-cost ground and continuity through a checkpoint. Add a small paired Forest Edge panel only if the question is about pursuit, hunger, or survival. Record when the rank takes effect and count opportunities as well as outcomes. | Whether crossing the provisional movement threshold changes the expected mechanic and whether a separate ecological study is warranted. |
+| **EX-006 — Curator stability** | Needs an agreed Biome Simulation fixture, an authored disturbance, and definitions and windows for recovery, diversity, resource renewal, and extinction. Use a declared active Genome and no Mutations. | Whether a biome recovers from a specific disturbance under declared conditions. |
+
+**Proposed first selection is EX-004.** It uses the game’s current feedback and
+answers a P4 question with a short player session. EX-005 is the first choice
+if the decision is about opening Mutation mechanics. No P4 experiment has been
+selected. Before running either, record the named human decision owner,
+approved scope and budget, frozen inputs, success and failure criteria, and
+artifact retention. Use the [CellSim tooling guide](../UNITY_SIMULATION_TOOLING.md)
+to match the runner to the question.
+
+### What remains before the program is complete
+
+1. **P4 — Translate results into design.** Select and run a bounded pilot, then
+   complete the EX-004/EX-005 gate with evidence and a human decision on design
+   candidates. Keep EX-006 as a separately scoped biome study. The full Rabbit
+   route still needs its M2 player review, including Mutation choices, outcome
+   explanation, and replay from the ordinary game flow.
+2. **P5 — Validate collaboration and prediction quality.** Repeat approved
+   tasks across scenarios and contributors. Compare AI-assisted results with
+   a simple baseline and designer review. Measure time and review burden,
+   supported and missed impacts, false alarms, and calibration on unseen
+   cases. Reopen EX-003 only if recommendation usefulness is the selected
+   question.
+3. **P6 — Decide what to promote.** Review reproducibility, design value, and
+   cost. Decide what earns use in the game, tooling, or studio practice, what
+   remains research, and whether external research merits a separate review.
+
+EX-011 already provides a pattern for the
+[versioned metric dictionary](METRIC_DICTIONARY.md), sealed AI context, seed
+registry, and artifact validation. Before a new confirmatory forecast, apply
+those practices to the frozen build, check that the required events can be
+measured, name the primary and supporting endpoints, preregister scoring and
+uncertainty, and retain raw run and replay artifacts. A first-node diagnostic
+or successful explanation study alone cannot establish a calibrated predictor.
 
 ## Promotion rules
 
@@ -1036,3 +1102,4 @@ rule.
 | 1.19 | 2026-09-07 | Refreshed the program status and indexes, recorded P0–P3 disposition and EX-002 raw-artifact availability, and made future P4–P6 work contingent on a new human-selected contract. |
 | 1.20 | 2026-09-12 | Recorded the human-approved EX-011 cross-biome/species transfer smoke test, its sealed development/held-out evidence, and that the separate human decision was still pending at that time, without advancing P4–P6. |
 | 1.21 | 2026-09-17 | Recorded Josh's narrow acceptance of EX-011, bounded reuse to its tested Open Range/Deer ordered-combination result, and kept P4–P6 unstarted with no next experiment selected. |
+| 1.22 | 2026-12-07 | Updated the Forest Edge research baseline, recorded experiment readiness and evidence limits, and identified the work still needed for P4–P6. |
