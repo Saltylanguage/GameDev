@@ -9,7 +9,7 @@ namespace SaltyGame
     public static class CellularSimDataFingerprint
     {
         public const string Version = "cellular-sim-data-v12";
-        public const string RunVersion = "cellular-sim-run-v4";
+        public const string RunVersion = "cellular-sim-run-v5";
 
         public static string Create(CellularSimData data)
         {
@@ -86,6 +86,7 @@ namespace SaltyGame
             orderedLoadout = orderedLoadout ?? Array.Empty<string>();
             var canonical = new StringBuilder(256);
             canonical.Append(RunVersion).Append('|');
+            Append(canonical, SpeciesSimulation.OneTickMovementSpeed);
             Append(canonical, scenarioFingerprint);
             Append(canonical, (int)combatResolutionMode);
             Append(canonical, (int)attackOpportunityMode);
@@ -123,6 +124,12 @@ namespace SaltyGame
             Append(builder, rules.StartingEnergy);
             Append(builder, rules.ForageBelowEnergy);
             Append(builder, rules.ForageThresholdFraction);
+            if (rules.StarvingEnergyThreshold != 0 || rules.StarvingMovementSpeedBonus != 0f)
+            {
+                Append(builder, SpeciesAttributeIds.StarvingEnergyThreshold);
+                Append(builder, rules.StarvingEnergyThreshold);
+                Append(builder, rules.StarvingMovementSpeedBonus);
+            }
             Append(builder, rules.MatingEnergyThresholdFraction);
             Append(builder, rules.MatingEnergyCostFraction);
             Append(builder, rules.DistributeMatingEnergyToOffspring);
@@ -144,6 +151,11 @@ namespace SaltyGame
             Append(builder, rules.Awareness.VisionRange);
             Append(builder, rules.Awareness.Intelligence);
             Append(builder, rules.Awareness.PredatorDetectionRangeBonus);
+            if (rules.Awareness.CamouflageChance != 0f)
+            {
+                Append(builder, SpeciesAttributeIds.CamouflageChance);
+                Append(builder, rules.Awareness.CamouflageChance);
+            }
             Append(builder, rules.DigestionEnergyBonus);
             Append(builder, rules.CrowdingTolerance);
             Append(builder, rules.CrowdingEnergyReduction);

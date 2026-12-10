@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 
 namespace SaltyGame.Tests
@@ -487,8 +488,9 @@ namespace SaltyGame.Tests
             Assert.That(restored.PopulationHistory, Has.Count.EqualTo(run.PopulationHistory.Count));
             AssertGridEqual(run.Cells, restored.Cells);
 
-            restored.Cells.SetCell(0, 0, SpeciesCell.Empty);
-            Assert.That(run.Cells.GetCell(0, 0).IsOccupied, Is.True);
+            var occupied = run.Cells.Topology.PlayableCoordinates.First(point => run.Cells.GetCell(point.x, point.y).IsOccupied);
+            restored.Cells.SetCell(occupied.x, occupied.y, SpeciesCell.Empty);
+            Assert.That(run.Cells.GetCell(occupied.x, occupied.y).IsOccupied, Is.True);
         }
 
         [Test]

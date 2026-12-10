@@ -31,6 +31,9 @@ namespace SaltyGame.PlayModeTests
             // The scene host now starts the canonical Forest Edge run on entry.
             // Reset because the remainder of this test exercises setup controls.
             runtime.SpeciesPreview.StopSimulation();
+            var replay = TryGetReplayConfiguration();
+            if (replay == null)
+                GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(runtime.SpeciesPreview);
 
             var continuousSettingsApplied = runtime.SpeciesPreview.TryApplyContinuousPhases(
                 enabled: false,
@@ -38,7 +41,6 @@ namespace SaltyGame.PlayModeTests
                 out var continuousMessage);
             Assert.That(continuousSettingsApplied, Is.True, continuousMessage);
 
-            var replay = TryGetReplayConfiguration();
             if (replay != null)
             {
                 var scenarioName = Path.GetFileNameWithoutExtension(

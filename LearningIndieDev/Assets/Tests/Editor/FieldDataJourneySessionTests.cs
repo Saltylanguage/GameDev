@@ -36,14 +36,16 @@ namespace SaltyGame.EditorTests
                 var choice = choices.Choices.Single();
                 Assert.That(choice.OrdinaryUpgrade.Id, Is.EqualTo(SpeciesUpgradeCatalog.BurrowingId));
                 Assert.That(session.ResolveRewardChoice(choices.SourceId, choice.Id, out var error), Is.True, error);
-                for (var y = 0; y < run.Cells.Height; y++)
-                    for (var x = 0; x < run.Cells.Width; x++)
-                        run.Cells.SetCell(x, y, SpeciesCell.Empty);
-                run.Cells.SetCell(2, 2, new SpeciesCell(rabbit, energy: 48));
+                foreach (var cell in run.Cells.Topology.PlayableCoordinates)
+                    run.Cells.SetCell(cell.x, cell.y, SpeciesCell.Empty);
+                var neighbors = GridPatternTemplates.CreateMooreRange(1);
+                var burrow = run.Cells.Topology.PlayableCoordinates.First(cell =>
+                    run.Cells.GetPattern(cell.x, cell.y, neighbors).Count == 8);
+                run.Cells.SetCell(burrow.x, burrow.y, new SpeciesCell(rabbit, energy: 48));
                 Assert.That(session.Continue(), Is.True);
                 manager.Advance(0.11f);
                 Assert.That(run.GetRabbitBurrowStateFingerprint(), Is.Not.Null);
-                Assert.That(run.Cells.GetCell(2, 2).Energy, Is.EqualTo(24));
+                Assert.That(run.Cells.GetCell(burrow.x, burrow.y).Energy, Is.EqualTo(24));
                 var expanded = pool.Single(upgrade => upgrade.Id == SpeciesUpgradeCatalog.ExpandedBurrowsId);
                 for (var rank = 1; rank <= SpeciesUpgradeCatalog.ExpandedBurrowsMaxLevel; rank++)
                     Assert.That(progression.TryApplyFieldDataReward(expanded), Is.True);
@@ -282,9 +284,8 @@ namespace SaltyGame.EditorTests
 
         static IEnumerable<SpeciesCell> AllCells(Grid<SpeciesCell> grid)
         {
-            for (var y = 0; y < grid.Height; y++)
-                for (var x = 0; x < grid.Width; x++)
-                    yield return grid.GetCell(x, y);
+            foreach (var position in grid.Topology.PlayableCoordinates)
+                yield return grid.GetCell(position.x, position.y);
         }
 
         [Test]
@@ -398,12 +399,9 @@ namespace SaltyGame.EditorTests
                 var ordinaryMovement = progression.CurrentRules.MovementSpeed;
 
                 var grid = session.Run.Cells;
-                var creatureIndex = Enumerable.Range(0, grid.Width * grid.Height)
-                    .First(index => grid.GetCell(index % grid.Width, index / grid.Width).IsCreature);
-                var creatureX = creatureIndex % grid.Width;
-                var creatureY = creatureIndex / grid.Width;
-                var creature = grid.GetCell(creatureX, creatureY);
-                grid.SetCell(creatureX, creatureY, creature.WithEntity(
+                var position = grid.Topology.PlayableCoordinates.First(cell => grid.GetCell(cell.x, cell.y).IsCreature);
+                var creature = grid.GetCell(position.x, position.y);
+                grid.SetCell(position.x, position.y, creature.WithEntity(
                     species, creature.Health, 17, 23, 2, 3f)
                     .WithAttackCooldown(4).WithReproductionCooldown(7)
                     .WithBehaviorState(SpeciesBehaviorState.Sleeping, 3));

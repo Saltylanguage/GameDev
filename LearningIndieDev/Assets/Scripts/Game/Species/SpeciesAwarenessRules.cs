@@ -9,7 +9,8 @@ namespace SaltyGame
         readonly GridPattern visionPattern;
         readonly GridPattern predatorDetectionPattern;
 
-        public SpeciesAwarenessRules(int visionRange = 0, int intelligence = 0, int predatorDetectionRangeBonus = 0)
+        public SpeciesAwarenessRules(int visionRange = 0, int intelligence = 0, int predatorDetectionRangeBonus = 0,
+            float camouflageChance = 0f)
         {
             if (visionRange < 0)
             {
@@ -29,6 +30,7 @@ namespace SaltyGame
             VisionRange = visionRange;
             Intelligence = intelligence;
             PredatorDetectionRangeBonus = predatorDetectionRangeBonus;
+            CamouflageChance = Math.Clamp(camouflageChance, 0f, 1f);
             visionPattern = GridPatternTemplates.CreateMooreRange(visionRange);
             predatorDetectionPattern = GridPatternTemplates.CreateMooreRange(visionRange + predatorDetectionRangeBonus);
         }
@@ -36,6 +38,7 @@ namespace SaltyGame
         public int VisionRange { get; }
         public int Intelligence { get; }
         public int PredatorDetectionRangeBonus { get; }
+        public float CamouflageChance { get; }
         public GridPattern VisionPattern => visionPattern;
         public GridPattern PredatorDetectionPattern => predatorDetectionPattern;
     }

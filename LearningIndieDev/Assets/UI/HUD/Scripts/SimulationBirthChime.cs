@@ -1,27 +1,30 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SaltyGame
 {
-    internal enum SimulationSound { Selection, Upgrade, Hunt, Success, Failure, Birth, Loss }
+    internal enum SimulationSound
+    {
+        Selection, Upgrade, Hunt, Success, Failure, Birth, Loss, Camouflage,
+        HuntSucceeded, Hit, Block, Escape, MutationWorked, PhaseComplete,
+    }
 
     internal static class SimulationSoundPalette
     {
         const int SampleRate = 11025;
         const float MinimumFieldCueSpacing = 0.45f;
-        static readonly float[] minimumSpacing = { 0.12f, 0.25f, 1.5f, 2f, 2f, 0.6f, 1.5f };
-        static readonly AudioClip[] cues = new AudioClip[minimumSpacing.Length];
-        static readonly float[] lastPlayedAt = { -10f, -10f, -10f, -10f, -10f, -10f, -10f };
-        static float lastFieldCueAt = -10f;
+        static readonly Dictionary<SimulationSound, AudioClip> cues = new Dictionary<SimulationSound, AudioClip>();
+        static readonly Dictionary<SimulationSound, float> lastPlayedAt = new Dictionary<SimulationSound, float>();
+        static float lastFieldCueAt = float.NegativeInfinity;
         static AudioClip ambience;
         static AudioClip music;
 
         public static void Play(GameObject owner, SimulationSound sound)
         {
             if (owner == null || !Application.isPlaying || AudioListener.volume <= 0f || AudioListener.pause) return;
-            var index = (int)sound;
             var now = Time.unscaledTime;
-            var fieldCue = IsFieldCue(sound);
-            if (now - lastPlayedAt[index] < minimumSpacing[index]
+            var fieldCue = FieldPriority(sound) > 0;
+            if ((lastPlayedAt.TryGetValue(sound, out var previous) && now - previous < MinimumSpacing(sound))
                 || (fieldCue && now - lastFieldCueAt < MinimumFieldCueSpacing))
             {
                 return;
@@ -34,8 +37,13 @@ namespace SaltyGame
                 source.spatialBlend = 0f;
                 source.volume = 0.36f;
             }
-            source.PlayOneShot(cues[index] ??= CreateCue(sound));
-            lastPlayedAt[index] = now;
+            if (!cues.TryGetValue(sound, out var clip) || clip == null)
+            {
+                clip = CreateCue(sound);
+                cues[sound] = clip;
+            }
+            source.PlayOneShot(clip);
+            lastPlayedAt[sound] = now;
             if (fieldCue) lastFieldCueAt = now;
         }
 
@@ -78,11 +86,34 @@ namespace SaltyGame
             source.clip = clip;
         }
 
-        static bool IsFieldCue(SimulationSound sound) =>
-            sound == SimulationSound.Birth || sound == SimulationSound.Hunt || sound == SimulationSound.Loss;
+        internal static int FieldPriority(SimulationSound sound) => sound switch
+        {
+            SimulationSound.Loss => 9,
+            SimulationSound.PhaseComplete => 8,
+            SimulationSound.HuntSucceeded => 7,
+            SimulationSound.MutationWorked => 6,
+            SimulationSound.Camouflage => 5,
+            SimulationSound.Escape or SimulationSound.Birth => 4,
+            SimulationSound.Hit or SimulationSound.Block => 3,
+            SimulationSound.Hunt => 2,
+            _ => 0,
+        };
+
+        static float MinimumSpacing(SimulationSound sound) => sound switch
+        {
+            SimulationSound.Selection => 0.12f,
+            SimulationSound.Upgrade => 0.25f,
+            SimulationSound.Birth => 0.6f,
+            SimulationSound.Camouflage => 0.8f,
+            SimulationSound.Hunt or SimulationSound.Loss => 1.5f,
+            SimulationSound.Success or SimulationSound.Failure or SimulationSound.PhaseComplete => 2f,
+            _ => MinimumFieldCueSpacing,
+        };
 
         static AudioClip CreateCue(SimulationSound sound)
         {
+            if (sound == SimulationSound.Camouflage) return CreateCamouflageWhoosh();
+
             float[] notes;
             var noteLength = 0.16f;
             switch (sound)
@@ -93,9 +124,15 @@ namespace SaltyGame
                 case SimulationSound.Birth: notes = new[] { 659.25f, 783.99f, 987.77f }; noteLength = 0.10f; break;
                 case SimulationSound.Loss: notes = new[] { 349.23f, 293.66f }; noteLength = 0.12f; break;
                 case SimulationSound.Success: notes = new[] { 523.25f, 659.25f, 783.99f, 1046.5f }; break;
+                case SimulationSound.HuntSucceeded: notes = new[] { 293.66f, 329.63f }; noteLength = 0.10f; break;
+                case SimulationSound.Hit: notes = new[] { 146.83f }; noteLength = 0.09f; break;
+                case SimulationSound.Block: notes = new[] { 329.63f, 261.63f }; noteLength = 0.06f; break;
+                case SimulationSound.Escape: notes = new[] { 440f, 659.25f }; noteLength = 0.08f; break;
+                case SimulationSound.MutationWorked: notes = new[] { 659.25f, 987.77f }; noteLength = 0.11f; break;
+                case SimulationSound.PhaseComplete: notes = new[] { 392f, 523.25f, 659.25f }; noteLength = 0.12f; break;
                 default: notes = new[] { 392f, 329.63f, 261.63f }; break;
             }
-            var gain = sound == SimulationSound.Loss ? 0.15f : IsFieldCue(sound) ? 0.23f : 0.28f;
+            var gain = sound == SimulationSound.Loss ? 0.15f : FieldPriority(sound) > 0 ? 0.23f : 0.28f;
             var samples = new float[Mathf.CeilToInt(SampleRate * notes.Length * noteLength)];
             for (var i = 0; i < samples.Length; i++)
             {
@@ -108,6 +145,26 @@ namespace SaltyGame
                     + Mathf.Sin(4f * Mathf.PI * notes[note] * localTime) * 0.14f);
             }
             var clip = AudioClip.Create("Field station " + sound, samples.Length, 1, SampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        static AudioClip CreateCamouflageWhoosh()
+        {
+            var samples = new float[Mathf.CeilToInt(SampleRate * 0.28f)];
+            uint noise = 8547391;
+            var filtered = 0f;
+            for (var i = 0; i < samples.Length; i++)
+            {
+                var progress = i / (float)(samples.Length - 1);
+                noise = unchecked(noise * 1664525u + 1013904223u);
+                var sample = (noise >> 16) / 32767.5f - 1f;
+                filtered = Mathf.Lerp(filtered, sample, Mathf.Lerp(0.58f, 0.13f, progress));
+                var envelope = Mathf.Sin(Mathf.PI * Mathf.Pow(progress, 0.65f));
+                samples[i] = filtered * envelope * envelope * 0.34f;
+            }
+
+            var clip = AudioClip.Create("Field station Camouflage", samples.Length, 1, SampleRate, false);
             clip.SetData(samples, 0);
             return clip;
         }

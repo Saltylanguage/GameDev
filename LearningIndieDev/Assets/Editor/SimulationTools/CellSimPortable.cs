@@ -378,6 +378,7 @@ namespace SaltyGame.EditorTools
             { SpeciesAttributeIds.Metabolism, nameof(RuleData.metabolism) },
             { SpeciesAttributeIds.VisionRange, nameof(RuleData.visionRange) },
             { SpeciesAttributeIds.Intelligence, nameof(RuleData.intelligence) },
+            { SpeciesAttributeIds.CamouflageChance, nameof(RuleData.camouflageChance) },
             { SpeciesAttributeIds.MaximumEnergy, nameof(RuleData.maximumEnergy) },
             { SpeciesAttributeIds.LitterMinimum, nameof(RuleData.litterMinimum) },
             { SpeciesAttributeIds.LitterMaximum, nameof(RuleData.litterMaximum) },
@@ -385,6 +386,8 @@ namespace SaltyGame.EditorTools
             { SpeciesAttributeIds.DigestionEnergyBonus, nameof(RuleData.digestionEnergyBonus) },
             { SpeciesAttributeIds.CrowdingTolerance, nameof(RuleData.crowdingTolerance) },
             { SpeciesAttributeIds.CrowdingEnergyReduction, nameof(RuleData.crowdingEnergyReduction) },
+            { SpeciesAttributeIds.StarvingEnergyThreshold, nameof(RuleData.starvingEnergyThreshold) },
+            { SpeciesAttributeIds.StarvingMovementSpeedBonus, nameof(RuleData.starvingMovementSpeedBonus) },
             { SpeciesAttributeIds.FleeMovementSpeedBonus, nameof(RuleData.fleeMovementSpeedBonus) },
             { SpeciesAttributeIds.TrackingPersistenceSteps, nameof(RuleData.trackingPersistenceSteps) },
         };
@@ -800,6 +803,7 @@ namespace SaltyGame.EditorTools
             public int metabolism;
             public int visionRange;
             public int intelligence;
+            public float camouflageChance;
             public SpeciesRole role;
             public int forageBelowEnergy;
             public int maximumEnergy;
@@ -816,6 +820,8 @@ namespace SaltyGame.EditorTools
             public bool foragesUntilFull;
             public int energyLossIntervalTicks;
             public float forageThresholdFraction;
+            public int starvingEnergyThreshold;
+            public float starvingMovementSpeedBonus;
             public float matingEnergyThresholdFraction;
             public float matingEnergyCostFraction;
             public bool distributeMatingEnergyToOffspring;
@@ -848,6 +854,7 @@ namespace SaltyGame.EditorTools
                     metabolism = value.Metabolism,
                     visionRange = value.Awareness.VisionRange,
                     intelligence = value.Awareness.Intelligence,
+                    camouflageChance = value.Awareness.CamouflageChance,
                     role = value.Role,
                     forageBelowEnergy = value.ForageBelowEnergy,
                     maximumEnergy = value.MaximumEnergy,
@@ -864,6 +871,8 @@ namespace SaltyGame.EditorTools
                     foragesUntilFull = value.ForagesUntilFull,
                     energyLossIntervalTicks = value.EnergyLossIntervalTicks,
                     forageThresholdFraction = value.ForageThresholdFraction,
+                    starvingEnergyThreshold = value.StarvingEnergyThreshold,
+                    starvingMovementSpeedBonus = value.StarvingMovementSpeedBonus,
                     matingEnergyThresholdFraction = value.MatingEnergyThresholdFraction,
                     matingEnergyCostFraction = value.MatingEnergyCostFraction,
                     distributeMatingEnergyToOffspring = value.DistributeMatingEnergyToOffspring,
@@ -893,7 +902,7 @@ namespace SaltyGame.EditorTools
                 seedDropChance: seedDropChance,
                 energyValue: energyValue,
                 metabolism: metabolism,
-                awareness: new SpeciesAwarenessRules(visionRange, intelligence),
+                awareness: new SpeciesAwarenessRules(visionRange, intelligence, camouflageChance: camouflageChance),
                 role: role,
                 forageBelowEnergy: forageBelowEnergy,
                 maximumEnergy: maximumEnergy,
@@ -910,6 +919,8 @@ namespace SaltyGame.EditorTools
                 foragesUntilFull: foragesUntilFull,
                 energyLossIntervalTicks: energyLossIntervalTicks,
                 forageThresholdFraction: forageThresholdFraction,
+                starvingEnergyThreshold: starvingEnergyThreshold,
+                starvingMovementSpeedBonus: starvingMovementSpeedBonus,
                 matingEnergyThresholdFraction: matingEnergyThresholdFraction,
                 matingEnergyCostFraction: matingEnergyCostFraction,
                 distributeMatingEnergyToOffspring: distributeMatingEnergyToOffspring,

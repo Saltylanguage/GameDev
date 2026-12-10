@@ -29,6 +29,8 @@ namespace SaltyGame
         int maximumPopulation;
         [SerializeField, Min(0)] int startingEnergy;
         [SerializeField, Min(0)] int forageBelowEnergy;
+        [SerializeField, Min(0)] int starvingEnergyThreshold;
+        [SerializeField] float starvingMovementSpeedBonus;
         [SerializeField, Range(0f, 1f)] float forageThresholdFraction;
         [SerializeField, Range(0f, 1f)] float matingEnergyThresholdFraction;
         [SerializeField, Range(0f, 1f)] float matingEnergyCostFraction;
@@ -102,7 +104,9 @@ namespace SaltyGame
                 crowdingEnergyReduction: crowdingEnergyReduction,
                 gestationTicks: Role == SpeciesRole.Plant ? 0 : gestationTicks,
                 maximumHealth: maximumHealth,
-                maximumPopulation: maximumPopulation);
+                maximumPopulation: maximumPopulation,
+                starvingEnergyThreshold: starvingEnergyThreshold,
+                starvingMovementSpeedBonus: starvingMovementSpeedBonus);
         }
 
         public bool TryCreateAlphaRule(out AlphaOffspringRule rule)

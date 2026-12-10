@@ -15,6 +15,28 @@ namespace SaltyGame.EditorTests
         const string ScenarioPath = "Assets/Data/ProductionData/CellularSimulation/Scenarios/ForestEdge.asset";
         const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
 
+        [TestCase(10105)]
+        [TestCase(10108)]
+        [TestCase(10109)]
+        public void AuthoredForestEdgeHasReachableShoreWithShrubCover(int seed)
+        {
+            var scenario = AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(ScenarioPath);
+            var data = scenario.CreateRuntimeData();
+            var cells = SpeciesInitialGridFactory.Create(data, seed);
+            var run = new SimulationRunState(cells, new SpeciesId("rabbit"), seed, data.RunDurationSeconds,
+                enableSurvivalNeeds: true);
+            var cardinal = new[] { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down };
+            var hasCoveredShore = cells.Topology.PlayableCoordinates.Any(point => run.HasHabitatCoverAt(point.x, point.y)
+                && cardinal.Any(offset =>
+                {
+                    var water = point + offset;
+                    return water.x >= 0 && water.x < cells.Width && water.y >= 0 && water.y < cells.Height
+                        && !cells.IsPlayableCell(water.x, water.y);
+                }));
+
+            Assert.That(hasCoveredShore, Is.True, $"Forest Edge seed {seed}");
+        }
+
         [TestCase(MapTopologyDefinition.FixedShape.Square, 11, 121)]
         [TestCase(MapTopologyDefinition.FixedShape.Circle, 11, 97)]
         [TestCase(MapTopologyDefinition.FixedShape.Oval, 16, 136)]
@@ -315,16 +337,21 @@ namespace SaltyGame.EditorTests
             finally { Object.DestroyImmediate(root); }
         }
 
-        static CellularSimData ApplyOverrides(params string[] arguments)
+        static CellularSimData ApplyOverrides(CellularSimData data, params string[] arguments)
         {
             var runner = AppDomain.CurrentDomain.GetAssemblies()
                 .Select(assembly => assembly.GetType("SaltyGame.EditorTools.CellularSimulationExperimentRunner"))
                 .First(type => type != null);
             var optionsType = runner.GetNestedType("CommandLineOptions", BindingFlags.NonPublic);
             var options = optionsType.GetMethod("Parse").Invoke(null, new object[] { arguments });
-            var data = AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(ScenarioPath).CreateRuntimeData();
             return (CellularSimData)runner.GetMethod("ApplyOverrides", BindingFlags.Static | BindingFlags.NonPublic)
                 .Invoke(null, new[] { (object)data, options });
+        }
+
+        static CellularSimData RectangularFixtureData()
+        {
+            var authored = AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(ScenarioPath).CreateRuntimeData();
+            return authored.WithTopology(new RectangularGridTopology(authored.Width, authored.Height, authored.WrapEdges));
         }
 
         [Test]
@@ -361,7 +388,7 @@ namespace SaltyGame.EditorTests
 
         static CellularSimData GenomeFixtureData()
         {
-            var data = AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(ScenarioPath).CreateRuntimeData();
+            var data = RectangularFixtureData();
             var populations = data.SpeciesRules.Keys.ToDictionary(id => id, _ => 0);
             populations[data.SpeciesRules.First(entry => entry.Value.IsPlant).Key] = 20;
             populations[GenomeContract.RabbitSpeciesId] = 4;
@@ -710,10 +737,11 @@ namespace SaltyGame.EditorTests
             previewObject.SetActive(false);
             try
             {
-                Assert.That(forest.CreateRuntimeData().WrapEdges, Is.True);
+                var forestData = forest.CreateRuntimeData();
+                Assert.That(forestData.WrapEdges, Is.True);
                 Assert.That(bounded.CreateRuntimeData().WrapEdges, Is.False);
-                Assert.That(ApplyOverrides().WrapEdges, Is.True);
-                Assert.That(ApplyOverrides("-wrapEdges", "false").WrapEdges, Is.False);
+                Assert.That(ApplyOverrides(forestData).WrapEdges, Is.True);
+                Assert.That(ApplyOverrides(forestData, "-wrapEdges", "false").WrapEdges, Is.False);
 
                 var preview = previewObject.AddComponent<SpeciesSimulationPreview>();
                 preview.ConfigureScenarioOptions(new[] { forest, bounded });
@@ -735,9 +763,10 @@ namespace SaltyGame.EditorTests
         [Test]
         public void WrappingOverridesSurviveDataCopiesAndCheckpointsWithMatchedInitialCells()
         {
-            var bounded = ApplyOverrides("-wrapEdges", "false", "-gridWidth", "36", "-gridHeight", "20", "-runTicks", "600",
+            var rectangle = RectangularFixtureData();
+            var bounded = ApplyOverrides(rectangle, "-wrapEdges", "false", "-gridWidth", "36", "-gridHeight", "20", "-runTicks", "600",
                 "-stepIntervalSeconds", "0.1", "-startingPopulations", "plant=400,rabbit=15,fox=10");
-            var wrapped = ApplyOverrides("-wrapEdges", "true", "-gridWidth", "36", "-gridHeight", "20",
+            var wrapped = ApplyOverrides(rectangle, "-wrapEdges", "true", "-gridWidth", "36", "-gridHeight", "20",
                 "-runTicks", "600", "-stepIntervalSeconds", "0.1", "-startingPopulations", "plant=400,rabbit=15,fox=10");
             Assert.That(bounded.WrapEdges, Is.False);
             Assert.That(wrapped.WrapEdges, Is.True);
@@ -781,6 +810,10 @@ namespace SaltyGame.EditorTests
                 var apply = editor.GetMethod("TryApplyS4Fixture");
                 var arguments = new object[] { preview, 10100, null };
                 Assert.That(apply.Invoke(null, arguments), Is.True, (string)arguments[2]);
+                var authored = scenario.CreateRuntimeData();
+                Assert.That(preview.GridWidth, Is.EqualTo(authored.Width));
+                Assert.That(preview.GridHeight, Is.EqualTo(authored.Height));
+                Assert.That(preview.Run.Cells.Topology.PlayableCoordinates, Is.EqualTo(authored.Topology.PlayableCoordinates));
                 Assert.That(preview.PlayerSpecies.Value, Is.EqualTo("rabbit"));
                 Assert.That(preview.WrapEdges, Is.False);
                 Assert.That(preview.TryApplyWrapEdges(true, out _), Is.True);
@@ -1051,7 +1084,7 @@ namespace SaltyGame.EditorTests
         [Test]
         public void StartingPopulationsAndGridOverridesAreAppliedTogether()
         {
-            var data = ApplyOverrides("-gridWidth", "10", "-gridHeight", "10",
+            var data = ApplyOverrides(RectangularFixtureData(), "-gridWidth", "10", "-gridHeight", "10",
                 "-startingPopulations", "plant=40,rabbit=5,fox=2");
             Assert.That(data.Width, Is.EqualTo(10));
             Assert.That(data.Height, Is.EqualTo(10));
@@ -1072,7 +1105,7 @@ namespace SaltyGame.EditorTests
         public void InvalidStartingPopulationsAreRejected(string populations)
         {
             var exception = Assert.Throws<TargetInvocationException>(() =>
-                ApplyOverrides("-gridWidth", "10", "-gridHeight", "10", "-startingPopulations", populations));
+                ApplyOverrides(RectangularFixtureData(), "-gridWidth", "10", "-gridHeight", "10", "-startingPopulations", populations));
             Assert.That(exception.InnerException, Is.InstanceOf<ArgumentException>());
         }
 

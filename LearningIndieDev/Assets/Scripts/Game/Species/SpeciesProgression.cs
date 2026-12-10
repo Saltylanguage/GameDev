@@ -41,7 +41,9 @@ namespace SaltyGame
         public bool IsMutationResearched(string id) => mutationResearch == null || mutationResearch(id);
         public bool IsMutationAvailable(string id) => IsMutationResearched(id)
             && (!UsesGeneLabResearch || mutationEquipment != null && mutationEquipment(id));
-        public bool HasMutationAccess(string id) => IsMutationAvailable(id)
+        public bool HasMutationAccess(string id) => id == SpeciesUpgradeCatalog.CamouflageId
+            ? Definition.Id.Value == "rabbit" && (introductoryRabbitMutations || IsMutationAvailable(id))
+            : IsMutationAvailable(id)
             || (introductoryRabbitMutations && Definition.Id.Value == "rabbit"
                 && (id == SpeciesUpgradeCatalog.ThreatExposureId
                     || id == SpeciesUpgradeCatalog.ToughHideId

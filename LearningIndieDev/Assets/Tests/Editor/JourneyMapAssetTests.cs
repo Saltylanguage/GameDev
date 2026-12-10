@@ -30,7 +30,13 @@ namespace SaltyGame.EditorTests
             Assert.That(openings, Has.Length.EqualTo(3));
             Assert.That(openings, Does.Contain(map.StartNode));
             Assert.That(openings.All(node => node.Kind == JourneyNodeKind.Reward
-                && node.PlayableInPrototype && node.RewardMutationIds.Count == 3), Is.True);
+                && node.PlayableInPrototype), Is.True);
+            Assert.That(openings.Where(node => node != map.StartNode).Select(node => node.RewardMutationIds.Count), Is.All.EqualTo(3));
+            Assert.That(map.StartNode.RewardMutationIds, Is.EqualTo(new[]
+            {
+                SpeciesUpgradeCatalog.ThreatExposureId, SpeciesUpgradeCatalog.ToughHideId,
+                SpeciesUpgradeCatalog.ReproductiveDriveId, SpeciesUpgradeCatalog.CamouflageId,
+            }));
             Assert.That(openings.Select(LongestRouteFrom), Is.All.EqualTo(13));
             Assert.That(openings.SelectMany(ReachableNodesFrom).Distinct().Count(),
                 Is.EqualTo(map.Nodes.Count));

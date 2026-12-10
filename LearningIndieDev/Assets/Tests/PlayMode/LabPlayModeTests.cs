@@ -186,6 +186,7 @@ namespace SaltyGame.PlayModeTests
             Assert.That(runtime, Is.Not.Null);
             var preview = runtime.SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TrySetJourneyPrototypeEnabled(false), Is.True);
             Assert.That(preview.TryApplyContinuousPhases(true, "2", out var phaseMessage), Is.True, phaseMessage);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
@@ -655,6 +656,7 @@ namespace SaltyGame.PlayModeTests
             if (output != null)
                 yield return GalapagOSVisualAcceptanceTests.CaptureCamera(output, "population-01-genome", root.GetComponent<Camera>());
             var preview = root.GetComponent<SpeciesSimulationPreview>();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TryApplyContinuousPhases(true, "1", out var reason), Is.True, reason);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
                 "12", "8", "10100", "0", "0", "12", "0.1", "0", "0", "0",
@@ -1025,6 +1027,7 @@ namespace SaltyGame.PlayModeTests
 
             ExecuteCommand(window, "CloseCommand");
             var preview = root.GetComponent<SpeciesSimulationPreview>();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
                 "12", "12", "10100", "144", "0", "2400", "0.2", "0", "0", "0", false,
                 "0", "1", "0", out var error), Is.True, error);
@@ -1522,6 +1525,7 @@ namespace SaltyGame.PlayModeTests
 
         static void ConfigureStablePermanentScenario(SpeciesSimulationPreview preview)
         {
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
                 "36", "20", "10100", "0", "0", "1800", "0.1", "0", "0", "0", false,
                 "200", "10", "0", out var error), Is.True, error);
@@ -2663,6 +2667,7 @@ namespace SaltyGame.PlayModeTests
 
         static void ConfigureShortRewardJourney(SpeciesSimulationPreview preview)
         {
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             // Keep the production route and events; use short phases and no predators to isolate reward wiring from balance.
             Assert.That(preview.TryApplyContinuousPhases(true, "1", out var reason), Is.True, reason);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(

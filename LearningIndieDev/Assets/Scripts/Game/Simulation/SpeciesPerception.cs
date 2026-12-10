@@ -35,6 +35,9 @@ namespace SaltyGame
         public const int DroppingScentDurationTicks = BaseScentDurationTicks * 2;
         public const int DroppingScentRange = BaseScentRange * 3 / 2;
         public const int SniffedTargetRange = DroppingScentRange * 3 / 2;
+        const int CamouflageCheckWindowTicks = 5;
+        static readonly SpeciesId Fox = new SpeciesId("fox");
+        static readonly SpeciesId Rabbit = new SpeciesId("rabbit");
 
         public static bool TryFindDroppingScent(
             Grid<SpeciesCell> cells,
@@ -206,7 +209,12 @@ namespace SaltyGame
             int y,
             SpeciesRules rules,
             System.Random random,
-            out SpeciesPerceivedTarget target)
+            out SpeciesPerceivedTarget target,
+            IReadOnlyDictionary<SpeciesId, SpeciesRules> ecosystemRules = null,
+            int seed = 0,
+            SpeciesSimulationMetrics metrics = null,
+            long pursuedPreyId = 0,
+            Func<int, int, bool> isCovered = null)
         {
             if (rules == null || !rules.DietTargetId.HasValue)
             {
@@ -214,6 +222,8 @@ namespace SaltyGame
                 return false;
             }
 
+            var searcher = cells.GetCell(x, y);
+            var camouflage = GetPreyCamouflageChance(searcher, rules, ecosystemRules);
             return TryFindTarget(
                 cells,
                 x,
@@ -223,8 +233,14 @@ namespace SaltyGame
                 SpeciesMovementIntent.Food,
                 requireCreature: false,
                 random,
-                out target);
+                out target, camouflage, searcher, seed, metrics, pursuedPreyId, isCovered: isCovered);
         }
+
+        internal static float GetPreyCamouflageChance(SpeciesCell searcher, SpeciesRules rules,
+            IReadOnlyDictionary<SpeciesId, SpeciesRules> ecosystemRules) =>
+            searcher.SpeciesId == Fox && rules.DietTargetId == Rabbit
+                && ecosystemRules != null && ecosystemRules.TryGetValue(Rabbit, out var rabbitRules)
+                ? rabbitRules.Awareness.CamouflageChance : 0f;
 
         public static bool TryFindTrackedFoodTarget(
             Grid<SpeciesCell> cells,
@@ -281,7 +297,8 @@ namespace SaltyGame
             SpeciesId species,
             SpeciesRules rules,
             System.Random random,
-            out SpeciesPerceivedTarget target)
+            out SpeciesPerceivedTarget target,
+            Predicate<SpeciesCell> eligibleMate = null)
         {
             return TryFindTarget(
                 cells,
@@ -292,7 +309,8 @@ namespace SaltyGame
                 SpeciesMovementIntent.Mate,
                 requireCreature: true,
                 random,
-                out target);
+                out target,
+                eligibleTarget: eligibleMate);
         }
 
         public static bool TryFindThreatTarget(
@@ -482,7 +500,14 @@ namespace SaltyGame
             SpeciesMovementIntent intent,
             bool requireCreature,
             System.Random random,
-            out SpeciesPerceivedTarget target)
+            out SpeciesPerceivedTarget target,
+            float camouflage = 0f,
+            SpeciesCell searcher = default,
+            int seed = 0,
+            SpeciesSimulationMetrics metrics = null,
+            long pursuedPreyId = 0,
+            Predicate<SpeciesCell> eligibleTarget = null,
+            Func<int, int, bool> isCovered = null)
         {
             if (cells == null)
             {
@@ -506,6 +531,7 @@ namespace SaltyGame
                 var targetXResolved = cells.TryResolveOffset(x, y, offset, out var targetX, out var targetY);
                 if (!targetXResolved
                     || !cells.TryGetCell(targetX, targetY, out var candidate)
+                    || (eligibleTarget != null && !eligibleTarget(candidate))
                     || (requireCreature
                         ? !candidate.IsCreature || candidate.SpeciesId != targetSpecies
                         : !IsDietTarget(candidate, targetSpecies)))
@@ -514,6 +540,20 @@ namespace SaltyGame
                 }
 
                 var distance = cells.GetDistance(x, y, targetX, targetY);
+                if (candidate.IsCreature && distance > 2 && candidate.EntityId != pursuedPreyId
+                    && (searcher.TrackingTicksRemaining <= 0 || searcher.TrackingTargetEntityId != candidate.EntityId)
+                    && isCovered?.Invoke(targetX, targetY) == true)
+                    continue;
+
+                if (camouflage > 0f && candidate.IsCreature && distance > 1 && candidate.EntityId != pursuedPreyId
+                    && (searcher.TrackingTicksRemaining <= 0 || searcher.TrackingTargetEntityId != candidate.EntityId)
+                    && SpeciesSimulation.PassesEncounterChance(camouflage, (seed / CamouflageCheckWindowTicks) ^ 0x3A9B271,
+                        x, y, targetX, targetY))
+                {
+                    metrics?.RecordActionCue(SimulationActionKind.Camouflage, targetX, targetY, candidate, searcher);
+                    continue;
+                }
+
                 if (distance < bestDistance || (distance == bestDistance && random.Next(2) == 0))
                 {
                     bestDistance = distance;

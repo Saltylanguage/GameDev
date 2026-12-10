@@ -146,10 +146,16 @@ namespace SaltyGame
         bool panMoved;
         int selectedX = -1;
         int selectedY = -1;
+        long relatedCreatureId;
         private bool isTrackingCreature;
         int selectionMarkerLift;
         readonly Pen selectionShadow = new Pen { Brush = Brushes.Black, Thickness = 3f };
         readonly Pen selectionOutline = new Pen { Brush = Brushes.White, Thickness = 1.5f };
+        readonly Pen relatedCreatureOutline = new Pen
+        {
+            Brush = new SolidColorBrush(Noesis.Color.FromArgb(255, 241, 176, 83)),
+            Thickness = 1.5f,
+        };
         readonly Brush selectionMarkerShadow = new SolidColorBrush(Noesis.Color.FromArgb(255, 69, 45, 25));
         readonly Brush selectionMarkerShade = new SolidColorBrush(Noesis.Color.FromArgb(255, 196, 120, 46));
         readonly Brush selectionMarkerShine = new SolidColorBrush(Noesis.Color.FromArgb(255, 255, 247, 198));
@@ -161,6 +167,15 @@ namespace SaltyGame
         SolidColorBrush birthPoofShadowBrush;
         SolidColorBrush birthPoofFillBrush;
         readonly Dictionary<SimulationIcon, ImageSource> feedbackImages = new Dictionary<SimulationIcon, ImageSource>();
+        const float CamouflageFadeDuration = 0.65f;
+        readonly List<CamouflageFade> camouflageFades = new List<CamouflageFade>();
+
+        sealed class CamouflageFade
+        {
+            public long EntityId;
+            public float StartedAt;
+            public ImageBrush Brush;
+        }
         SolidColorBrush canopyShadowBrush;
         SolidColorBrush canopyDeepBrush;
         SolidColorBrush canopyFillBrush;
@@ -421,6 +436,29 @@ namespace SaltyGame
                 return;
             }
 
+            var previousTick = snapshot?.Tick ?? -1;
+            if (nextSnapshot == null || nextSnapshot.Tick < previousTick)
+            {
+                camouflageFades.Clear();
+                previousTick = -1;
+            }
+
+            if (nextSnapshot != null && !VM_GalapagOS_Desktop.ReducedMotionEnabled)
+            {
+                foreach (var cue in nextSnapshot.CamouflageCues)
+                {
+                    if (cue.Tick <= previousTick || nextSnapshot.Tick - cue.Tick > 5) continue;
+
+                    var fade = camouflageFades.Find(item => item.EntityId == cue.EntityId);
+                    if (fade == null)
+                    {
+                        fade = new CamouflageFade { EntityId = cue.EntityId };
+                        camouflageFades.Add(fade);
+                    }
+                    fade.StartedAt = Time.unscaledTime;
+                }
+            }
+
             snapshot = nextSnapshot;
             playerSpecies = snapshot?.PlayerSpecies ?? default;
             ConstrainPanToViewport();
@@ -428,18 +466,27 @@ namespace SaltyGame
             InvalidateVisual();
         }
 
-        public void SetSelectedCell(int x, int y, bool trackCreature)
+        public void SetSelectedCell(int x, int y, bool trackCreature, long relatedEntity = 0)
         {
-            if (selectedX == x && selectedY == y && isTrackingCreature == trackCreature) return;
+            if (selectedX == x && selectedY == y && isTrackingCreature == trackCreature && relatedCreatureId == relatedEntity) return;
             selectedX = x;
             selectedY = y;
             isTrackingCreature = trackCreature;
+            relatedCreatureId = relatedEntity;
             KeepSelectionInView();
             InvalidateVisual();
         }
 
         public void UpdateSelectionMarker()
         {
+            if (camouflageFades.Count > 0)
+            {
+                var now = Time.unscaledTime;
+                if (VM_GalapagOS_Desktop.ReducedMotionEnabled) camouflageFades.Clear();
+                else camouflageFades.RemoveAll(fade => now - fade.StartedAt >= CamouflageFadeDuration);
+                InvalidateVisual();
+            }
+
             var lift = 0;
             if (isTrackingCreature && !VM_GalapagOS_Desktop.ReducedMotionEnabled)
             {
@@ -801,6 +848,11 @@ namespace SaltyGame
                         || (cell.IsPlantResource && !cell.IsTerrainResource))
                     {
                         DrawSpeciesSprite(context, cell, cellRect);
+                        if (relatedCreatureId > 0 && cell.IsCreature && cell.EntityId == relatedCreatureId)
+                        {
+                            context.DrawRectangle(null, selectionShadow, cellRect);
+                            context.DrawRectangle(null, relatedCreatureOutline, cellRect);
+                        }
                     }
 
                     if (snapshot.HasBurrowAt(x, y))
@@ -1479,6 +1531,19 @@ namespace SaltyGame
                 || index >= animalSprites.Length
                 || animalSprites[index] == null)
             {
+                return;
+            }
+
+            foreach (var fade in camouflageFades)
+            {
+                if (fade.EntityId != cell.EntityId) continue;
+
+                var progress = Mathf.Clamp01((Time.unscaledTime - fade.StartedAt) / CamouflageFadeDuration);
+                fade.Brush ??= new ImageBrush();
+                fade.Brush.ImageSource = animalSprites[index];
+                fade.Brush.Opacity = Mathf.Lerp(1f, 0.3f, progress < 0.4f
+                    ? progress / 0.4f : (1f - progress) / 0.6f);
+                context.DrawRectangle(fade.Brush, null, cellRect);
                 return;
             }
 

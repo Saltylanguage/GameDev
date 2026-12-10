@@ -161,7 +161,8 @@ namespace SaltyGame
             SpeciesGestation gestation = default,
             SpeciesScentMarker scentMarker = default,
             SpeciesScentMemory scentMemory = default,
-            bool isMeatResource = false)
+            bool isMeatResource = false,
+            int lastMovementAge = 0)
         {
             if (health < 0)
             {
@@ -263,6 +264,7 @@ namespace SaltyGame
             EnergyRemainder = energyRemainder;
             CrowdingEnergyRemainder = crowdingEnergyRemainder;
             Age = age;
+            LastMovementAge = lastMovementAge;
             FoodEaten = foodEaten;
             FoodReserve = foodReserve;
             IsAlpha = isAlpha && isOccupied && !isResourceSpecies;
@@ -412,7 +414,8 @@ namespace SaltyGame
                 reproductionCooldownTicksRemaining: ReproductionCooldownTicksRemaining,
                 forageReservePhase: ForagePhase,
                 terrainResourceGrowthElapsedTicks: 0,
-                gestation: Gestation);
+                gestation: Gestation,
+                lastMovementAge: LastMovementAge);
         }
 
         public bool IsOccupied { get; }
@@ -447,6 +450,7 @@ namespace SaltyGame
         public float EnergyRemainder { get; }
         public decimal CrowdingEnergyRemainder { get; }
         public int Age { get; }
+        internal int LastMovementAge { get; }
         public int FoodEaten { get; }
         public float FoodReserve { get; }
         public bool IsAlpha { get; }
@@ -478,7 +482,8 @@ namespace SaltyGame
             long entityId = 0,
             float? energyRemainder = null,
             int? reproductionCooldownTicksRemaining = null,
-            decimal? crowdingEnergyRemainder = null)
+            decimal? crowdingEnergyRemainder = null,
+            int? lastMovementAge = null)
         {
             var resolvedEntityId = entityId > 0
                 ? entityId
@@ -526,7 +531,8 @@ namespace SaltyGame
                 terrainResourceGrowthElapsedTicks: TerrainResourceGrowthElapsedTicks,
                 gestation: preserveTracking ? Gestation : default,
                 scentMarker: ScentMarker,
-                scentMemory: preserveTracking ? ScentMemory : default);
+                scentMemory: preserveTracking ? ScentMemory : default,
+                lastMovementAge: Math.Max(0, Math.Min(age, lastMovementAge ?? (preserveTracking ? LastMovementAge : 0))));
         }
 
         public SpeciesCell WithMeatResource(SpeciesId species, float energy)
@@ -611,7 +617,8 @@ namespace SaltyGame
                 tile.MovementCost, tile.resourceSpeciesId, BehaviorState, BehaviorStateTicks, EntityId,
                 AttackCooldownTicksRemaining, EnergyRemainder, TrackingTargetEntityId, TrackingTargetX,
                 TrackingTargetY, TrackingTicksRemaining, ReproductionCooldownTicksRemaining, ForagePhase,
-                tile.TerrainResourceGrowthElapsedTicks, CrowdingEnergyRemainder, Gestation, tile.ScentMarker, ScentMemory);
+                tile.TerrainResourceGrowthElapsedTicks, CrowdingEnergyRemainder, Gestation, tile.ScentMarker, ScentMemory,
+                lastMovementAge: LastMovementAge);
         }
 
         public SpeciesCell WithBehaviorState(SpeciesBehaviorState state, int ticks = 0)
@@ -652,7 +659,7 @@ namespace SaltyGame
                 CrowdingEnergyRemainder,
                 Gestation,
                 ScentMarker,
-                ScentMemory);
+                ScentMemory, lastMovementAge: LastMovementAge);
         }
 
         public SpeciesCell WithAttackCooldown(int ticks)
@@ -698,7 +705,7 @@ namespace SaltyGame
                 CrowdingEnergyRemainder,
                 Gestation,
                 ScentMarker,
-                ScentMemory);
+                ScentMemory, lastMovementAge: LastMovementAge);
         }
 
         public SpeciesCell WithTrackingTarget(long entityId, int x, int y, int ticksRemaining)
@@ -747,7 +754,7 @@ namespace SaltyGame
                 CrowdingEnergyRemainder,
                 Gestation,
                 ScentMarker,
-                ScentMemory);
+                ScentMemory, lastMovementAge: LastMovementAge);
         }
 
         public SpeciesCell WithoutEntity()
@@ -814,7 +821,7 @@ namespace SaltyGame
                     gestation: Gestation,
                     scentMarker: ScentMarker,
                     scentMemory: ScentMemory,
-                    isMeatResource: isMeatResource);
+                    isMeatResource: isMeatResource, lastMovementAge: LastMovementAge);
             }
 
             return IsOccupied && isResourceSpecies ? WithoutEntity() : this;
@@ -878,7 +885,7 @@ namespace SaltyGame
                 gestation: Gestation,
                 scentMarker: ScentMarker,
                 scentMemory: ScentMemory,
-                isMeatResource: isMeatResource);
+                isMeatResource: isMeatResource, lastMovementAge: LastMovementAge);
         }
 
         public SpeciesCell WithTerrainResourceGrowthElapsedTicks(int ticks)
@@ -925,7 +932,7 @@ namespace SaltyGame
                 gestation: Gestation,
                 scentMarker: ScentMarker,
                 scentMemory: ScentMemory,
-                isMeatResource: isMeatResource);
+                isMeatResource: isMeatResource, lastMovementAge: LastMovementAge);
         }
 
         public SpeciesCell WithReproductionCooldown(int ticks)
@@ -971,7 +978,7 @@ namespace SaltyGame
                 CrowdingEnergyRemainder,
                 Gestation,
                 ScentMarker,
-                ScentMemory);
+                ScentMemory, lastMovementAge: LastMovementAge);
         }
 
         internal SpeciesCell WithGestation(SpeciesGestation pending)
@@ -1012,7 +1019,7 @@ namespace SaltyGame
                 CrowdingEnergyRemainder,
                 pending,
                 ScentMarker,
-                ScentMemory);
+                ScentMemory, lastMovementAge: LastMovementAge);
         }
 
         internal SpeciesCell WithForageReservePhase(ForageReservePhase phase)
@@ -1053,7 +1060,7 @@ namespace SaltyGame
                 CrowdingEnergyRemainder,
                 Gestation,
                 ScentMarker,
-                ScentMemory);
+                ScentMemory, lastMovementAge: LastMovementAge);
         }
 
         public SpeciesCell WithScentMarker(SpeciesScentMarker marker)
@@ -1065,7 +1072,7 @@ namespace SaltyGame
                 AttackCooldownTicksRemaining, EnergyRemainder, TrackingTargetEntityId,
                 TrackingTargetX, TrackingTargetY, TrackingTicksRemaining,
                 ReproductionCooldownTicksRemaining, ForagePhase, TerrainResourceGrowthElapsedTicks,
-                CrowdingEnergyRemainder, Gestation, marker, ScentMemory, isMeatResource);
+                CrowdingEnergyRemainder, Gestation, marker, ScentMemory, isMeatResource, LastMovementAge);
         }
 
         public SpeciesCell WithScentMemory(SpeciesScentMemory memory)
@@ -1082,7 +1089,8 @@ namespace SaltyGame
                 AttackCooldownTicksRemaining, EnergyRemainder, TrackingTargetEntityId,
                 TrackingTargetX, TrackingTargetY, TrackingTicksRemaining,
                 ReproductionCooldownTicksRemaining, ForagePhase, TerrainResourceGrowthElapsedTicks,
-                CrowdingEnergyRemainder, Gestation, ScentMarker, memory);
+                CrowdingEnergyRemainder, Gestation, ScentMarker, memory,
+                lastMovementAge: LastMovementAge);
         }
     }
 }

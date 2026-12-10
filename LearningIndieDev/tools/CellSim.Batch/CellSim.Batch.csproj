@@ -47,6 +47,9 @@
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataSpeciesEffects.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/RabbitLineage.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/CreatureProgression.cs" />
+    <SharedSource Include="../../Assets/Scripts/Game/Simulation/CreatureNeeds.cs" />
+    <SharedSource Include="../../Assets/Scripts/Game/Terrain/HabitatCover.cs" />
+    <SharedSource Include="../../Assets/Scripts/Game/Presentation/TerrainTileResolver.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/RabbitBurrows.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/JourneyNodeKind.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/CellularSimData.cs" />

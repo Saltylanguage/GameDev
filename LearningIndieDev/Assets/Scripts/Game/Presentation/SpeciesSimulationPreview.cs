@@ -192,6 +192,8 @@ namespace SaltyGame
                 GestationTicks = rules.GestationTicks;
                 LitterMaximumText = rules.LitterMaximum.ToString(CultureInfo.InvariantCulture);
                 ForageBelowEnergy = rules.ForageBelowEnergy;
+                StarvingEnergyThreshold = rules.StarvingEnergyThreshold;
+                StarvingMovementSpeedBonus = rules.StarvingMovementSpeedBonus;
                 ForageThresholdFraction = rules.ForageThresholdFraction;
                 MatingEnergyThresholdFraction = rules.MatingEnergyThresholdFraction;
                 MatingEnergyCostFraction = rules.MatingEnergyCostFraction;
@@ -208,6 +210,7 @@ namespace SaltyGame
                 Intelligence = rules.Awareness.Intelligence;
                 IntelligenceText = rules.Awareness.Intelligence.ToString(CultureInfo.InvariantCulture);
                 PredatorDetectionRangeBonus = rules.Awareness.PredatorDetectionRangeBonus;
+                CamouflageChance = rules.Awareness.CamouflageChance;
                 TrackingPersistenceSteps = rules.TrackingPersistenceSteps;
                 BehaviorStateRules = rules.BehaviorStateRules.ToArray();
                 ReproductionEnabled = rules.ReproductionChance > 0f;
@@ -261,6 +264,8 @@ namespace SaltyGame
             public int GestationTicks;
             public string LitterMaximumText;
             public int ForageBelowEnergy;
+            public int StarvingEnergyThreshold;
+            public float StarvingMovementSpeedBonus;
             public string ForageBelowEnergyText;
             public float ForageThresholdFraction;
             public float MatingEnergyThresholdFraction;
@@ -277,6 +282,7 @@ namespace SaltyGame
             public int Intelligence;
             public string IntelligenceText;
             public int PredatorDetectionRangeBonus;
+            public float CamouflageChance;
             public int TrackingPersistenceSteps;
             public SpeciesBehaviorStateRule[] BehaviorStateRules;
             public bool WiltEnabled;
@@ -2973,7 +2979,9 @@ namespace SaltyGame
                 durationSeconds,
                 targetTicks,
                 activeGenomeSnapshot,
-                enableCreatureProgression: true);
+                enableCreatureProgression: true,
+                enableSurvivalNeeds: true,
+                enableRabbitSocialInteractions: true);
             if (continuousRun)
             {
                 run.ConfigureContinuousPhases(phaseLengthTicks);
@@ -3194,6 +3202,8 @@ namespace SaltyGame
                     return "Add 10 percentage points to eligible reproduction attempts. More young need more food.";
                 case SpeciesUpgradeCatalog.ThreatExposureId:
                     return "Avoid some Fox attacks before combat (+8 percentage points per rank). A caught Rabbit is still vulnerable.";
+                case SpeciesUpgradeCatalog.CamouflageId:
+                    return $"{SpeciesUpgradeCatalog.CamouflageChance:P0} chance to slip past a distant Fox's scan. Close Foxes and active pursuers can still spot you.";
                 case SpeciesUpgradeCatalog.QuickEscapeId:
                     return "Move 0.5 faster while Threatened; ordinary movement stays the same.";
                 case SpeciesUpgradeCatalog.LargerMinimumLitterId:
@@ -3442,7 +3452,7 @@ namespace SaltyGame
                     seedDropChance: draft.SeedDropEnabled ? draft.SeedDropChance : 0f,
                     energyValue: draft.EnergyValue,
                     metabolism: draft.Metabolism,
-                    awareness: new SpeciesAwarenessRules(draft.VisionRange, draft.Intelligence, draft.PredatorDetectionRangeBonus),
+                    awareness: new SpeciesAwarenessRules(draft.VisionRange, draft.Intelligence, draft.PredatorDetectionRangeBonus, draft.CamouflageChance),
                     role: draft.Role,
                     forageBelowEnergy: draft.ForageBelowEnergy,
                     maximumEnergy: draft.MaximumEnergy,
@@ -3460,7 +3470,9 @@ namespace SaltyGame
                     distributeMatingEnergyToOffspring: draft.DistributeMatingEnergyToOffspring,
                     crowdingEnergyReduction: draft.CrowdingEnergyReduction,
                     gestationTicks: draft.GestationTicks,
-                    maximumPopulation: draft.MaximumPopulation);
+                    maximumPopulation: draft.MaximumPopulation,
+                    starvingEnergyThreshold: draft.StarvingEnergyThreshold,
+                    starvingMovementSpeedBonus: draft.StarvingMovementSpeedBonus);
             }
 
             return result;

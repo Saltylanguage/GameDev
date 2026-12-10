@@ -27,6 +27,9 @@ namespace SaltyGame
         CrowdingEnergyReduction,
         SeedDropChance,
         PredatorDetectionRangeBonus,
+        CamouflageChance,
+        StarvingEnergyThreshold,
+        StarvingMovementSpeedBonus,
     }
 
     public sealed class SpeciesUpgrade
@@ -70,6 +73,9 @@ namespace SaltyGame
 
         public SpeciesUpgradeSnapshot CreateSnapshot(SpeciesId targetSpecies)
         {
+            if (Type == SpeciesUpgradeType.CamouflageChance && targetSpecies.Value != "rabbit")
+                throw new ArgumentException("Camouflage is a Rabbit Mutation.", nameof(targetSpecies));
+
             var modifiers = new List<SpeciesUpgradeModifier>();
             switch (Type)
             {
@@ -117,11 +123,20 @@ namespace SaltyGame
                 case SpeciesUpgradeType.ForageBelowEnergy:
                     modifiers.Add(new SpeciesUpgradeModifier(SpeciesAttributeIds.ForageBelowEnergy, Value));
                     break;
+                case SpeciesUpgradeType.StarvingEnergyThreshold:
+                    modifiers.Add(new SpeciesUpgradeModifier(SpeciesAttributeIds.StarvingEnergyThreshold, Value));
+                    break;
+                case SpeciesUpgradeType.StarvingMovementSpeedBonus:
+                    modifiers.Add(new SpeciesUpgradeModifier(SpeciesAttributeIds.StarvingMovementSpeedBonus, Value));
+                    break;
                 case SpeciesUpgradeType.TrackingPersistenceSteps:
                     modifiers.Add(new SpeciesUpgradeModifier(SpeciesAttributeIds.TrackingPersistenceSteps, Value));
                     break;
                 case SpeciesUpgradeType.PredatorDetectionRangeBonus:
                     modifiers.Add(new SpeciesUpgradeModifier(SpeciesAttributeIds.PredatorDetectionRangeBonus, Value));
+                    break;
+                case SpeciesUpgradeType.CamouflageChance:
+                    modifiers.Add(new SpeciesUpgradeModifier(SpeciesAttributeIds.CamouflageChance, Value));
                     break;
                 case SpeciesUpgradeType.PopulationReinforcement:
                 case SpeciesUpgradeType.GestationReductionPercent:
@@ -165,6 +180,12 @@ namespace SaltyGame
                     ? $"Extend target tracking memory by {(int)Value} simulation steps."
                     : Type == SpeciesUpgradeType.PredatorDetectionRangeBonus
                     ? $"Detect predators {(int)Value} tiles farther away."
+                    : Type == SpeciesUpgradeType.CamouflageChance
+                    ? $"{Value:P0} chance to go unseen when a Fox scans for prey. Nearby Foxes or Foxes already tracking you can still find you."
+                    : Type == SpeciesUpgradeType.StarvingEnergyThreshold
+                    ? $"Start urgently seeking food at {(int)Value} more energy."
+                    : Type == SpeciesUpgradeType.StarvingMovementSpeedBonus
+                    ? $"Increase movement speed by {Value.ToString("0.##", CultureInfo.InvariantCulture)} while Starving."
                     : Type == SpeciesUpgradeType.PopulationReinforcement
                     ? $"Add {(int)Value} {targetSpecies.Value} to the next phase."
                     : Type == SpeciesUpgradeType.LitterMinimum
@@ -192,6 +213,16 @@ namespace SaltyGame
             if (Type == SpeciesUpgradeType.PreContactAvoidanceChance)
             {
                 return rules;
+            }
+            if (Type == SpeciesUpgradeType.CamouflageChance)
+            {
+                return SpeciesAttributeRegistry.Apply(rules, new SpeciesUpgradeModifier(SpeciesAttributeIds.CamouflageChance, Value));
+            }
+            if (Type == SpeciesUpgradeType.StarvingEnergyThreshold || Type == SpeciesUpgradeType.StarvingMovementSpeedBonus)
+            {
+                var attribute = Type == SpeciesUpgradeType.StarvingEnergyThreshold
+                    ? SpeciesAttributeIds.StarvingEnergyThreshold : SpeciesAttributeIds.StarvingMovementSpeedBonus;
+                return SpeciesAttributeRegistry.Apply(rules, new SpeciesUpgradeModifier(attribute, Value));
             }
             if (Type == SpeciesUpgradeType.GestationReductionPercent)
             {
@@ -305,7 +336,7 @@ namespace SaltyGame
                 seedDropChance,
                 rules.EnergyValue,
                 rules.Metabolism,
-                awareness: new SpeciesAwarenessRules(visionRange, intelligence, predatorDetectionRangeBonus),
+                awareness: new SpeciesAwarenessRules(visionRange, intelligence, predatorDetectionRangeBonus, rules.Awareness.CamouflageChance),
                 role: rules.Role,
                 forageBelowEnergy: forageBelowEnergy,
                 maximumEnergy: rules.MaximumEnergy,
@@ -327,7 +358,9 @@ namespace SaltyGame
                 crowdingEnergyReduction: crowdingEnergyReduction,
                 gestationTicks: rules.GestationTicks,
                 maximumHealth: maximumHealth,
-                maximumPopulation: rules.MaximumPopulation);
+                maximumPopulation: rules.MaximumPopulation,
+                starvingEnergyThreshold: rules.StarvingEnergyThreshold,
+                starvingMovementSpeedBonus: rules.StarvingMovementSpeedBonus);
         }
     }
 
@@ -488,6 +521,7 @@ namespace SaltyGame
         public static int GetMaxLevel(string upgradeId)
         {
             return upgradeId == FasterMovementId ? FasterMovementMaxLevel
+                : upgradeId == CamouflageId ? 1
                 : upgradeId == OpenGroundSprintId ? OpenGroundSprintMaxLevel
                 : upgradeId == FasterGestationId ? FasterGestationMaxLevel
                 : upgradeId == QuickEscapeId ? QuickEscapeMaxLevel
@@ -513,6 +547,8 @@ namespace SaltyGame
             return string.Equals(upgradeId, PopulationReinforcementId, StringComparison.Ordinal);
         }
         public const string ThreatExposureId = "threat-exposure";
+        public const string CamouflageId = "camouflage";
+        public const float CamouflageChance = 0.75f;
         public const string LegacyThreatResponseId = "threat-response";
         [Obsolete("Use ThreatExposureId.")]
         public const string ThreatResponseId = LegacyThreatResponseId;
@@ -581,7 +617,7 @@ namespace SaltyGame
 
         public static bool IsExperimentalHerbivoreMutationId(string upgradeId)
         {
-            return Array.IndexOf(PhaseHerbivoreUpgradeIds, upgradeId) >= 0;
+            return upgradeId == CamouflageId || Array.IndexOf(PhaseHerbivoreUpgradeIds, upgradeId) >= 0;
         }
 
         public static SpeciesUpgrade[] CreateExperimentalHerbivoreMutationOffer(
@@ -802,6 +838,8 @@ namespace SaltyGame
                         5,
                         SpeciesUpgradeType.PreContactAvoidanceChance,
                         ThreatExposureAvoidanceChanceBonus);
+                case CamouflageId:
+                    return new SpeciesUpgrade(CamouflageId, 5, SpeciesUpgradeType.CamouflageChance, CamouflageChance);
                 default:
                     const string blockSweepPrefix = "stronger-block-";
                     if (id.StartsWith(blockSweepPrefix, StringComparison.Ordinal)
@@ -868,6 +906,8 @@ namespace SaltyGame
                     return "GENERAL MOVEMENT";
                 case QuickEscapeId:
                     return "QUICK ESCAPE";
+                case CamouflageId:
+                    return "CAMOUFLAGE";
                 case OpenGroundSprintId:
                     return "OPEN-GROUND SPRINT";
                 case FasterGestationId:

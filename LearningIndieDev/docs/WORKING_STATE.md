@@ -1,5 +1,107 @@
 # Working state
 
+**December 9 creature simulation branch checkpoint:** The movement cadence,
+Field Updates feedback, Rabbit courtship, survival needs, and shrub cover
+are collected on `codex/creature-movement-cap` from the December 4
+`ProjectMain` baseline. The [checkpoint handoff](handoffs/2026-12-09-2230-codex-forest-edge-creature-simulation-checkpoint.md)
+records validation and the open Forest Edge balance finding for seed 10101.
+
+**December 9 Forest Edge survival route check, local:** A dehydrated
+herbivore can seek water while a predator is visible beyond two tiles and
+outside attack range. Phase recaps count dehydration losses for the played
+species. All 219 selected EditMode checks and the portable baseline replay
+passed. Five of six PlayMode route checks passed. Authored seed 10100 cleared
+all four nodes, and its seed 10108 restart reached the first shop at tick
+600. The restart fixture records the actual boundary; a dedicated extinction
+fixture checks wallet reset. The authored seed 10101 acceptance check still
+fails before the first shop. The last Rabbit died of dehydration at tick 340
+before the fix and died in combat at tick 346 after it.
+
+**December 9 shrub cover, local:** Shrubs cover their own tile and the four
+adjacent dry, passable tiles. Grass edges can now grow visible shrubs. Animals
+starting a rest can seek cover within three steps, and thirst can favor a
+sheltered shore within two extra steps. Fatigue recovers 40% faster in cover.
+Cover limits an initial visual discovery to two cells. Active pursuits and
+known targets can still be tracked. Cover refreshes when grass spreads or a
+new node starts.
+
+**December 8 creature needs and Rabbit interactions, local:** The live
+simulation uses shoreline drinking, dehydration, Resting, and Sleeping.
+Rabbit social progression requires a second calm encounter and a shared
+meal, rest, or shelter. Affection shortens waits. Juveniles and close
+relatives are ineligible to court. Three Forest Edge smoke starts exercised
+the behaviors. Seed 10105 formed one family, 10108 reached tick 600 with no
+families, and 10109 went extinct at tick 352. The timings remain provisional.
+
+**December 8 Rabbit courtship, local:** Played Rabbits advance through
+Attraction, Courting, Bonding, and Bonded before a successful mating creates
+Family status. Courting makes the pair exclusive. It carries across maps and
+checkpoints, including when a living partner is underground. Losing a partner
+clears the restriction for the survivor. The first Forest Edge node produced
+one family in four of six starts, two in one, and none in one with the
+provisional waits of 8, 36, 72, and 32 ticks. Seeds were 10105–10110 with
+individual progression enabled and no player interventions.
+
+**December 8 Starving status, local:** Rabbit, Deer, Fox, Owl, and Wolf have
+provisional critical-energy thresholds. Starving animals seek food and defer
+mating while retaining their threat responses. The creature card displays the
+status alongside the current action. Species upgrades can change the threshold
+and add a conditional movement-speed modifier. All 197 selected EditMode
+tests, the focused creature-card PlayMode check at 1920×1080, and the portable
+replay self-test passed.
+
+**December 7 Forest Edge regression baseline, local:** Gameplay fixtures
+now use the map's playable coordinates. Tests that resize the grid use a
+temporary rectangular scenario. The S4-style Inspector preset uses the
+authored Forest Edge layout with bounded edges. The full EditMode run passed
+861 checks with one manifest-driven skip. The separately supplied manifest
+passed, with Unity and the standalone runner matching all 23 decision
+boundaries and the terminal state at tick 2,400. The standard PlayMode suite
+passed 124 checks with two opt-in visual skips. The separate funded shop
+fixture passed and captured its offers, paid reorders, and route results. The
+authored visual route reached Success and returned to the map. Its restart
+used the intended seed 10108, which reached the first shop at tick 600. The
+test still expects extinction there and records that mismatch. Reports and
+captures are in `artifacts/forest-edge-regression-20261207/`.
+
+**December 7 creature movement cadence, local:** One adjacent cell per tick
+is the fastest cadence. The local rule uses a provisional speed threshold of
+2.7 on ordinary ground. Base Rabbits take two ticks, base Foxes take three,
+and a Rabbit with one rank of Long Stride takes one. Higher-cost ground can
+lengthen a step. A creature's last step stays with it through checkpoints and
+node transitions. The December 5 Mutation pilot used the earlier movement rule.
+
+**December 5 encounter feedback, local:** Field Updates now supplies the
+played species' sound cues. A burst keeps the most important new cue under
+the shared sound cooldown. Pursuit entries name both animals. Selecting an
+encounter marks its other visible participant on the current map. Escape
+Instinct, Tough Hide, Reproductive Drive, and Camouflage have named Field
+Updates when they affect an event. The phase decision shows births, combat
+losses, hunger losses, and the latest recorded Mutation effect for that phase.
+The Habitat view can offer to follow an animal, including the same survivor
+again when the next map opens. Focused PlayMode checks and the portable
+regression suite passed. A scripted mix capture played seven of seven cues at
+1× and four of seven at 4× under the shared cooldown, with Cozy Pond audible
+in both captures.
+
+**December 5 Rabbit Mutation pilot, local:** All 72 matched first-node runs
+completed. The isolated Tough Hide prototype triggered a last-hit save by
+tick 200 in 11 of 12 seeds and cleared the node in 6 of 12, down from 7 for
+current Tough Hide. The isolated Escape Instinct prototype cleared 7 of 12,
+matching the current version, and had an early opportunity in 4 of 12, below
+the six-seed threshold. Reproductive Drive matched the control on the
+recorded outcomes in this panel. Both prototypes remain in the isolated test
+project. The report and per-seed data are under
+`artifacts/rabbit-mutation-impact-20261205/run-20261205-171825`.
+
+**December 5 Rabbit Camouflage, local:** Creek Bend offers Camouflage as a
+fourth opening Mutation. The played Rabbits have a provisional 75% chance to
+avoid a distant Fox's initial visual detection. Repeated scans of the same
+positions share a roll in each five-tick window. Nearby Foxes and active pursuits
+can still find the Rabbit. A successful check fades the Rabbit briefly, plays
+a whoosh, and names the encounter in Field Updates. The Mutation's impact on
+first-node survival remains a playtest question.
+
 **December 4 collaboration checkpoint:** The
 [Forest Edge and creature feedback handoff](handoffs/2026-12-04-1118-codex-forest-edge-and-creature-feedback-checkpoint.md)
 records the common `ProjectMain` baseline for Josh and Sim and the files

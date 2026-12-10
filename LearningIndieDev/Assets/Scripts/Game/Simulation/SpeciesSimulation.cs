@@ -20,6 +20,7 @@ namespace SaltyGame
     public static class SpeciesSimulation
     {
         public const int FixedRateDiagnosticPeriodTicks = 3;
+        internal const float OneTickMovementSpeed = 2.7f;
         const int ReproductionCooldownTicks = 24;
         static readonly GridPattern NearbyPattern = GridPatternTemplates.CreateMooreRange(1);
         static readonly SpeciesId FoxSpeciesId = new SpeciesId("fox");
@@ -347,6 +348,7 @@ namespace SaltyGame
                 terrainDefinitions,
                 random,
                 metrics,
+                seed,
                 experimentalOptions,
                 previousSource,
                 creatureProgression);
@@ -427,6 +429,7 @@ namespace SaltyGame
                 baselineTerrainDefinitions,
                 baselineRandom,
                 baselineMetrics,
+                seed,
                 experimentalOptions,
                 baselinePreviousSource);
             PrepareStep(
@@ -436,6 +439,7 @@ namespace SaltyGame
                 blockPlusTwoTerrainDefinitions,
                 blockPlusTwoRandom,
                 blockPlusTwoMetrics,
+                seed,
                 experimentalOptions,
                 blockPlusTwoPreviousSource);
 
@@ -532,10 +536,12 @@ namespace SaltyGame
             IReadOnlyDictionary<TerrainId, TerrainDefinition> terrainDefinitions,
             System.Random random,
             SpeciesSimulationMetrics metrics,
+            int seed,
             SpeciesExperimentalOptions experimentalOptions = null,
             Grid<SpeciesCell> previousSource = null,
             CreatureProgression creatureProgression = null)
         {
+            creatureProgression?.Needs?.PrepareMap(source);
             ResolveAging(next, rules);
             ResolveResourceGrowthTimers(next, rules, terrainDefinitions);
             ResolveAttackCooldowns(next, experimentalOptions);
@@ -543,7 +549,7 @@ namespace SaltyGame
             ResolveGestationTimers(next);
             ResolveScentDecay(next);
             SpeciesBehaviorSystem.UpdateWithEncounters(
-                source, next, rules, random, metrics, previousSource, experimentalOptions, creatureProgression);
+                source, next, rules, random, metrics, previousSource, experimentalOptions, creatureProgression, seed);
         }
 
         static void ResolveScentDecay(Grid<SpeciesCell> next)
@@ -604,12 +610,15 @@ namespace SaltyGame
                 forcedOpportunity,
                 experimentalOptions,
                 creatureProgression);
-            ResolveMovement(source, next, rules, random, metrics, creatureProgression);
+            ResolveMovement(source, next, rules, random, metrics, creatureProgression, seed);
             ResolveMetabolism(next, rules);
             ResolveTerrainRegrowth(next, terrainDefinitions);
             ResolveCrowdingMetabolism(next, rules, metrics, hiddenRabbits);
             ResolveStarvation(next, rules, metrics);
-            ResolveSeedDrops(next, rules, terrainDefinitions, random, metrics, genomeSnapshot);
+            if (creatureProgression?.Needs != null)
+                ResolveCreatureNeeds(next, creatureProgression.Needs, metrics);
+            if (ResolveSeedDrops(next, rules, terrainDefinitions, random, metrics, genomeSnapshot))
+                creatureProgression?.Needs?.InvalidateMap();
             ResolveWilt(next, rules, random, metrics);
             ResolveGestationBirths(next, rules, alphaOffspringRules, random, metrics, playedSpeciesLineage, creatureProgression);
             ResolveReproduction(
@@ -917,7 +926,7 @@ namespace SaltyGame
                         if (isCarnivoreHerbivoreInteraction
                             && experimentalOptions != null
                             && experimentalOptions.HasPreContactAvoidance
-                            && ShouldAvoidPreContact(
+                            && PassesEncounterChance(
                                 experimentalOptions.PreContactAvoidanceChance,
                                 seed,
                                 x,
@@ -928,20 +937,25 @@ namespace SaltyGame
                             if (creatureProgression != null
                                 && next.GetCell(targetX, targetY).EntityId == target.EntityId)
                                 creatureProgression.RecordAvoidedAttack(target, attacker.EntityId);
-                            if (metrics != null && target.SpeciesId == metrics.MutationSpecies
+                            var escapeInstinctWorked = metrics != null && target.SpeciesId == metrics.MutationSpecies
                                 && metrics.MutationAvoidanceBonus > 0f
                                 && next.TryGetCell(targetX, targetY, out var stillPresent)
-                                && stillPresent.IsCreature && stillPresent.SpeciesId == target.SpeciesId
-                                && !ShouldAvoidPreContact(
+                                && stillPresent.IsCreature && stillPresent.EntityId == target.EntityId
+                                && !PassesEncounterChance(
                                     Math.Max(0f, experimentalOptions.PreContactAvoidanceChance
                                         - metrics.MutationAvoidanceBonus),
-                                    seed, x, y, targetX, targetY))
+                                    seed, x, y, targetX, targetY);
+                            if (escapeInstinctWorked)
+                            {
                                 metrics.RecordMutationAvoidedContact();
+                                metrics.RecordActionCue(SimulationActionKind.EscapeInstinct, targetX, targetY, target, attacker);
+                            }
                             // Bev experimental pre-contact avoidance removes the interaction
                             // before ECN/PREY accounting and combat resolution.
                             if (timedHunt)
                             {
-                                metrics?.RecordActionCue(SimulationActionKind.AvoidedAttack, targetX, targetY, target, attacker);
+                                if (!escapeInstinctWorked)
+                                    metrics?.RecordActionCue(SimulationActionKind.AvoidedAttack, targetX, targetY, target, attacker);
                                 break;
                             }
                             continue;
@@ -1055,14 +1069,16 @@ namespace SaltyGame
                                 damageDealt: Math.Min(damage, currentTarget.Health));
                             if (remainingHealth > 0)
                             {
-                                metrics?.RecordActionCue(SimulationActionKind.Hit, targetX, targetY, currentTarget, currentAttacker);
-                                if (metrics != null && attackerRules.Role == SpeciesRole.Carnivore
+                                var toughHideWorked = metrics != null && attackerRules.Role == SpeciesRole.Carnivore
                                     && currentTarget.SpeciesId == metrics.MutationSpecies
                                     && metrics.MutationHealthBonus > 0f
                                     && targetRules != null
                                     && currentTarget.Health == targetRules.MaximumHealth
-                                    && currentTarget.Health - metrics.MutationHealthBonus - damage <= 0f)
+                                    && currentTarget.Health - metrics.MutationHealthBonus - damage <= 0f;
+                                if (toughHideWorked)
                                     metrics.RecordMutationDecisiveFullHealthHit();
+                                metrics?.RecordActionCue(toughHideWorked ? SimulationActionKind.ToughHide : SimulationActionKind.Hit,
+                                    targetX, targetY, currentTarget, currentAttacker);
                                 next.SetCell(targetX, targetY, currentTarget.WithEntity(
                                     currentTarget.SpeciesId,
                                     remainingHealth,
@@ -1126,7 +1142,7 @@ namespace SaltyGame
             }
         }
 
-        static bool ShouldAvoidPreContact(
+        internal static bool PassesEncounterChance(
             float chance,
             int seed,
             int attackerX,
@@ -1555,65 +1571,14 @@ namespace SaltyGame
             return false;
         }
 
-        static void ResolveMovement(
-            Grid<SpeciesCell> source,
-            Grid<SpeciesCell> next,
-            IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
-            System.Random random,
-            SpeciesSimulationMetrics metrics,
-            CreatureProgression creatureProgression)
-        {
-            var lowestMovementCost = float.MaxValue;
-            var fastestLeveledSpeed = 0f;
-            for (var y = 0; y < source.Height; y++)
-            {
-                for (var x = 0; x < source.Width; x++)
-                {
-                    if (!source.IsPlayableCell(x, y)) continue;
-                    var cell = source.GetCell(x, y);
-                    if (cell.IsPassable)
-                    {
-                        lowestMovementCost = Math.Min(lowestMovementCost, cell.MovementCost);
-                    }
-                    if (creatureProgression != null && cell.IsCreature && cell.SpeciesId == creatureProgression.Species
-                        && rules.TryGetValue(cell.SpeciesId, out var baseRules))
-                    {
-                        var movementRules = creatureProgression.GetMovementRules(cell, baseRules);
-                        fastestLeveledSpeed = Math.Max(fastestLeveledSpeed,
-                            movementRules.MovementSpeed + movementRules.FleeMovementSpeedBonus);
-                    }
-                }
-            }
-
-            if (lowestMovementCost == float.MaxValue)
-            {
-                lowestMovementCost = 1f;
-            }
-
-            var movementPasses = Math.Max(1, (int)Math.Ceiling(fastestLeveledSpeed / lowestMovementCost));
-            foreach (var speciesRules in rules.Values)
-            {
-                movementPasses = Math.Max(
-                    movementPasses,
-                    (int)Math.Ceiling(
-                        (speciesRules.MovementSpeed + speciesRules.FleeMovementSpeedBonus)
-                        / lowestMovementCost));
-            }
-
-            for (var pass = 0; pass < movementPasses; pass++)
-            {
-                var movementSource = pass == 0 ? source : next.Copy();
-                ResolveMovementPass(movementSource, next, rules, pass, random, metrics, creatureProgression);
-            }
-        }
-
         static bool TryFindMateTargetAnywhere(
             Grid<SpeciesCell> cells,
             int x,
             int y,
             SpeciesId species,
             System.Random random,
-            out SpeciesPerceivedTarget target)
+            out SpeciesPerceivedTarget target,
+            Predicate<SpeciesCell> eligibleMate)
         {
             var bestDistance = int.MaxValue;
             target = default;
@@ -1630,6 +1595,7 @@ namespace SaltyGame
                     var candidate = cells.GetCell(targetX, targetY);
                     if (!candidate.IsCreature
                         || candidate.SpeciesId != species
+                        || (eligibleMate != null && !eligibleMate(candidate))
                         || candidate.ReproductionCooldownTicksRemaining > 0
                         || candidate.PendingLitterSize > 0)
                     {
@@ -1652,19 +1618,21 @@ namespace SaltyGame
             return bestDistance != int.MaxValue;
         }
 
-        static void ResolveMovementPass(
+        static void ResolveMovement(
             Grid<SpeciesCell> source,
             Grid<SpeciesCell> next,
             IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
-            int movementPass,
             System.Random random,
             SpeciesSimulationMetrics metrics,
-            CreatureProgression creatureProgression)
+            CreatureProgression creatureProgression,
+            int seed)
         {
             var moved = new bool[source.StorageCount];
             var claimed = new bool[source.StorageCount];
             var plantEnergyValue = GetFirstPlantEnergyValue(rules);
             var processingOrder = CreateShuffledIndices(source.StorageCount, random);
+            var needs = creatureProgression?.Needs;
+            Func<int, int, bool> isCovered = needs == null ? null : needs.IsCovered;
 
             for (var orderIndex = 0; orderIndex < processingOrder.Length; orderIndex++)
             {
@@ -1686,6 +1654,49 @@ namespace SaltyGame
                 if (creatureProgression != null && currentCell.SpeciesId == creatureProgression.Species)
                     speciesRules = creatureProgression.GetMovementRules(currentCell, speciesRules);
 
+                var rabbitCourtship = creatureProgression?.UsesRabbitCourtship(currentCell.SpeciesId) == true;
+                var canSeekMate = !rabbitCourtship || creatureProgression.CanSeekRabbitMate(currentCell);
+                Predicate<SpeciesCell> eligibleMate = rabbitCourtship
+                    ? candidate => creatureProgression.CanPair(currentCell.EntityId, candidate.EntityId)
+                        && creatureProgression.CanSeekRabbitMate(candidate)
+                        && CanSeekMate(candidate, speciesRules)
+                    : null;
+
+                if (needs?.HasCover == true
+                    && currentCell.BehaviorState is SpeciesBehaviorState.Resting or SpeciesBehaviorState.Sleeping
+                    && sourceCell.BehaviorState != currentCell.BehaviorState && !needs.IsCovered(x, y)
+                    && SpeciesNavigation.TryFindCoverStep(source, new Vector2Int(x, y), speciesRules.MovementPattern,
+                        needs, random, out var coverStep)
+                    && TryMoveForSurvival(source, next, x, y, currentCell, speciesRules, coverStep,
+                        SpeciesBehaviorState.SeekingCover, plantEnergyValue, moved, claimed, metrics))
+                    continue;
+
+                if (needs?.HasCover == true && currentCell.BehaviorState == SpeciesBehaviorState.Drinking
+                    && currentCell.BehaviorStateTicks == 1 && !needs.IsCovered(x, y)
+                    && !needs.Get(currentCell.EntityId).IsDehydrated
+                    && SpeciesNavigation.TryFindShoreStep(source, new Vector2Int(x, y), speciesRules.MovementPattern,
+                        needs, preferCover: true, random, out var shelteredShoreStep)
+                    && TryMoveForSurvival(source, next, x, y, currentCell, speciesRules, shelteredShoreStep,
+                        SpeciesBehaviorState.SeekingWater, plantEnergyValue, moved, claimed, metrics))
+                    continue;
+
+                if (currentCell.BehaviorState is SpeciesBehaviorState.Drinking or SpeciesBehaviorState.Resting
+                    || (needs != null && currentCell.BehaviorState == SpeciesBehaviorState.Sleeping))
+                    continue;
+
+                if (currentCell.BehaviorState == SpeciesBehaviorState.SeekingWater
+                    && needs != null
+                    && SpeciesNavigation.TryFindShoreStep(source, new Vector2Int(x, y), speciesRules.MovementPattern,
+                        needs, preferCover: !needs.Get(currentCell.EntityId).IsDehydrated, random, out var shoreStep))
+                {
+                    if (TryMoveTo(source, next, x, y, currentCell, speciesRules, shoreStep.x, shoreStep.y,
+                        plantEnergyValue, moved, claimed, metrics, feedOnDietTarget: false,
+                        allowOvercrowdedDestination: true))
+                        continue;
+                }
+                if (currentCell.BehaviorState == SpeciesBehaviorState.SeekingWater)
+                    canSeekMate = false;
+
                 if (speciesRules.TryGetBehaviorStateRule(currentCell.BehaviorState, out var behaviorStateRule)
                     && behaviorStateRule.StopsMovement)
                 {
@@ -1701,17 +1712,22 @@ namespace SaltyGame
                     currentCell,
                     speciesRules,
                     rules,
-                    movementPass,
                     plantEnergyValue,
                     moved,
                     claimed,
                     random,
-                    metrics))
+                    metrics,
+                    seed,
+                    creatureProgression?.GetPursuedPrey(currentCell.EntityId) ?? 0,
+                    canSeekMate,
+                    eligibleMate,
+                    isCovered))
                 {
                     continue;
                 }
 
                 if (speciesRules.ForagesUntilFull
+                    && canSeekMate
                     && CanSeekMate(currentCell, speciesRules)
                     && TryFindMateTargetAnywhere(
                         source,
@@ -1719,7 +1735,8 @@ namespace SaltyGame
                         y,
                         currentCell.SpeciesId,
                         random,
-                        out var mateTarget)
+                        out var mateTarget,
+                        eligibleMate)
                     && TryMoveTowardPerceivedTarget(
                         source,
                         next,
@@ -1728,7 +1745,6 @@ namespace SaltyGame
                         currentCell,
                         speciesRules,
                         mateTarget,
-                        movementPass,
                         plantEnergyValue,
                         moved,
                         claimed,
@@ -1747,7 +1763,6 @@ namespace SaltyGame
                         currentCell,
                         speciesRules,
                         speciesRules.DietPattern,
-                        movementPass,
                         plantEnergyValue,
                         requireDietTarget: true,
                         moved,
@@ -1759,6 +1774,7 @@ namespace SaltyGame
                 }
 
                 if (speciesRules.ReproductionNeighborCount > 0
+                    && canSeekMate
                     && HasReproductionEnergy(currentCell, speciesRules)
                     && CountPatternSpeciesNeighbors(
                         source,
@@ -1775,11 +1791,11 @@ namespace SaltyGame
                         y,
                         currentCell,
                         speciesRules,
-                        movementPass,
                         moved,
                         claimed,
                         random,
-                        metrics))
+                        metrics,
+                        eligibleMate))
                 {
                     continue;
                 }
@@ -1792,7 +1808,6 @@ namespace SaltyGame
                     currentCell,
                     speciesRules,
                     speciesRules.MovementPattern,
-                    movementPass,
                     plantEnergyValue,
                     requireDietTarget: false,
                     moved,
@@ -1803,18 +1818,12 @@ namespace SaltyGame
             }
         }
 
-        static bool CanMoveThisPass(float movementSpeed, int movementPass, System.Random random)
+        static bool CanMoveThisTick(SpeciesCell creature, float movementSpeed, float terrainCost)
         {
-            var guaranteedMoves = (int)Math.Floor(movementSpeed);
-            if (movementPass < guaranteedMoves)
-            {
-                return true;
-            }
-
-            var fractionalMoveChance = movementSpeed - guaranteedMoves;
-            return movementPass == guaranteedMoves
-                && fractionalMoveChance > 0f
-                && random.NextDouble() < fractionalMoveChance;
+            var ticksSinceStep = creature.Age - creature.LastMovementAge;
+            var workRequired = (double)OneTickMovementSpeed * terrainCost;
+            const double floatRoundingTolerance = 1e-7;
+            return ticksSinceStep > 0 && ticksSinceStep * (double)movementSpeed >= workRequired * (1d - floatRoundingTolerance);
         }
 
         static bool TryMove(
@@ -1825,7 +1834,6 @@ namespace SaltyGame
             SpeciesCell cell,
             SpeciesRules speciesRules,
             GridPattern pattern,
-            int movementPass,
             int plantEnergyValue,
             bool requireDietTarget,
             bool[] moved,
@@ -1849,6 +1857,11 @@ namespace SaltyGame
             for (var offsetIndex = 0; offsetIndex < pattern.Count; offsetIndex++)
             {
                 var offset = pattern.Offsets[(startOffset + offsetIndex) % pattern.Count];
+                if (!requireDietTarget && !SpeciesNavigation.IsStepOffset(offset))
+                {
+                    continue;
+                }
+
                 var targetXResolved = source.TryResolveOffset(x, y, offset, out var targetX, out var targetY);
                 if (!targetXResolved)
                 {
@@ -1922,13 +1935,24 @@ namespace SaltyGame
                 speciesRules,
                 bestX,
                 bestY,
-                movementPass,
                 plantEnergyValue,
                 moved,
                 claimed,
-                random,
                 metrics,
                 allowOvercrowdedDestination: isCrowdedRabbit);
+        }
+
+        static bool TryMoveForSurvival(Grid<SpeciesCell> source, Grid<SpeciesCell> next, int x, int y,
+            SpeciesCell cell, SpeciesRules rules, Vector2Int step, SpeciesBehaviorState action, int plantEnergyValue,
+            bool[] moved, bool[] claimed, SpeciesSimulationMetrics metrics)
+        {
+            var moving = cell.WithBehaviorState(action, 1);
+            if (!TryMoveTo(source, next, x, y, moving, rules, step.x, step.y, plantEnergyValue, moved,
+                claimed, metrics, feedOnDietTarget: false, allowOvercrowdedDestination: true))
+                return false;
+            if (next.GetCell(x, y).EntityId == cell.EntityId)
+                next.SetCell(x, y, moving);
+            return true;
         }
 
         static bool TryResolveVisionMovement(
@@ -1939,12 +1963,16 @@ namespace SaltyGame
             SpeciesCell currentCell,
             SpeciesRules speciesRules,
             IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
-            int movementPass,
             int plantEnergyValue,
             bool[] moved,
             bool[] claimed,
             System.Random random,
-            SpeciesSimulationMetrics metrics)
+            SpeciesSimulationMetrics metrics,
+            int seed,
+            long pursuedPreyId,
+            bool maySeekMate,
+            Predicate<SpeciesCell> eligibleMate,
+            Func<int, int, bool> isCovered)
         {
             var isThreatened = currentCell.BehaviorState == SpeciesBehaviorState.Threatened;
             var isHunting = currentCell.BehaviorState == SpeciesBehaviorState.Hunting;
@@ -1977,7 +2005,6 @@ namespace SaltyGame
                     currentCell,
                     speciesRules,
                     threatTarget,
-                    movementPass,
                     plantEnergyValue,
                     moved,
                     claimed,
@@ -1993,7 +2020,8 @@ namespace SaltyGame
 
             var foodTarget = default(SpeciesPerceivedTarget);
             var hasFood = ShouldForage(currentCell, speciesRules)
-                && SpeciesPerception.TryFindFoodTarget(source, x, y, speciesRules, random, out foodTarget);
+                && SpeciesPerception.TryFindFoodTarget(source, x, y, speciesRules, random, out foodTarget,
+                    rules, seed, metrics, pursuedPreyId, isCovered);
             var trackedFoodTarget = default(SpeciesPerceivedTarget);
             var hasTrackedFood = !hasFood
                 && ShouldForage(currentCell, speciesRules)
@@ -2007,7 +2035,7 @@ namespace SaltyGame
                 && ShouldForage(currentCell, speciesRules)
                 && SpeciesPerception.TryFindScentMemoryTarget(
                     source, currentCell.ScentMemory, out scentTarget);
-            var canSeekMate = CanSeekMate(currentCell, speciesRules)
+            var canSeekMate = maySeekMate && CanSeekMate(currentCell, speciesRules)
                 && CountPatternSpeciesNeighbors(
                     source,
                     x,
@@ -2025,7 +2053,8 @@ namespace SaltyGame
                     currentCell.SpeciesId,
                     speciesRules,
                     random,
-                    out mateTarget)
+                    out mateTarget,
+                    eligibleMate)
                 && CanSeekMate(mateTarget.Cell, speciesRules)
                 && mateTarget.Cell.ReproductionCooldownTicksRemaining <= 0;
             var prioritizeMate = hasMate
@@ -2043,7 +2072,6 @@ namespace SaltyGame
                     currentCell,
                     speciesRules,
                     mateTarget,
-                    movementPass,
                     plantEnergyValue,
                     moved,
                     claimed,
@@ -2062,7 +2090,6 @@ namespace SaltyGame
                     currentCell,
                     speciesRules,
                     foodTarget,
-                    movementPass,
                     plantEnergyValue,
                     moved,
                     claimed,
@@ -2081,7 +2108,6 @@ namespace SaltyGame
                     currentCell,
                     speciesRules,
                     scentTarget,
-                    movementPass,
                     plantEnergyValue,
                     moved,
                     claimed,
@@ -2101,7 +2127,6 @@ namespace SaltyGame
                     currentCell,
                     speciesRules,
                     trackedFoodTarget,
-                    movementPass,
                     plantEnergyValue,
                     moved,
                     claimed,
@@ -2121,7 +2146,6 @@ namespace SaltyGame
                     currentCell,
                     speciesRules,
                     mateTarget,
-                    movementPass,
                     plantEnergyValue,
                     moved,
                     claimed,
@@ -2137,7 +2161,6 @@ namespace SaltyGame
             SpeciesCell cell,
             SpeciesRules speciesRules,
             SpeciesPerceivedTarget threat,
-            int movementPass,
             int plantEnergyValue,
             bool[] moved,
             bool[] claimed,
@@ -2156,6 +2179,11 @@ namespace SaltyGame
             {
                 var offset = movementPattern.Offsets[
                     (startOffset + offsetIndex) % movementPattern.Count];
+                if (!SpeciesNavigation.IsStepOffset(offset))
+                {
+                    continue;
+                }
+
                 var targetXResolved = source.TryResolveOffset(x, y, offset, out var targetX, out var targetY);
                 if (!targetXResolved
                     || claimed[GetIndex(source, targetX, targetY)])
@@ -2188,11 +2216,9 @@ namespace SaltyGame
                     speciesRules,
                     bestX,
                     bestY,
-                    movementPass,
                     plantEnergyValue,
                     moved,
                     claimed,
-                    random,
                     metrics,
                     feedOnDietTarget: false);
         }
@@ -2205,7 +2231,6 @@ namespace SaltyGame
             SpeciesCell cell,
             SpeciesRules speciesRules,
             SpeciesPerceivedTarget target,
-            int movementPass,
             int plantEnergyValue,
             bool[] moved,
             bool[] claimed,
@@ -2238,11 +2263,9 @@ namespace SaltyGame
                 speciesRules,
                 nextStep.x,
                 nextStep.y,
-                movementPass,
                 plantEnergyValue,
                 moved,
                 claimed,
-                random,
                 metrics,
                 feedOnDietTarget: !speciesRules.ForagesUntilFull
                     || target.Intent != SpeciesMovementIntent.Mate);
@@ -2257,11 +2280,9 @@ namespace SaltyGame
             SpeciesRules speciesRules,
             int targetX,
             int targetY,
-            int movementPass,
             int plantEnergyValue,
             bool[] moved,
             bool[] claimed,
-            System.Random random,
             SpeciesSimulationMetrics metrics,
             bool feedOnDietTarget = true,
             bool allowOvercrowdedDestination = false)
@@ -2307,13 +2328,11 @@ namespace SaltyGame
             }
 
             var movementSpeed = speciesRules.MovementSpeed
+                + (speciesRules.IsStarving(cell.Energy) ? speciesRules.StarvingMovementSpeedBonus : 0f)
                 + (IsThreatenedState(cell.BehaviorState)
                     ? speciesRules.FleeMovementSpeedBonus
                     : 0f);
-            if (!CanMoveThisPass(
-                movementSpeed / sourceTarget.MovementCost,
-                movementPass,
-                random))
+            if (!CanMoveThisTick(cell, movementSpeed, sourceTarget.MovementCost))
             {
                 moved[GetIndex(source, x, y)] = true;
                 return true;
@@ -2342,7 +2361,8 @@ namespace SaltyGame
                 entityId: cell.EntityId,
                 energyRemainder: cell.EnergyRemainder,
                 crowdingEnergyRemainder: cell.CrowdingEnergyRemainder,
-                reproductionCooldownTicksRemaining: cell.ReproductionCooldownTicksRemaining)
+                reproductionCooldownTicksRemaining: cell.ReproductionCooldownTicksRemaining,
+                lastMovementAge: cell.Age)
                 .WithGestation(cell.Gestation)
                 .WithScentMemory(cell.ScentMemory);
             if (cell.TrackingTargetEntityId > 0 && cell.TrackingTicksRemaining > 0)
@@ -2399,11 +2419,11 @@ namespace SaltyGame
             int y,
             SpeciesCell cell,
             SpeciesRules speciesRules,
-            int movementPass,
             bool[] moved,
             bool[] claimed,
             System.Random random,
-            SpeciesSimulationMetrics metrics)
+            SpeciesSimulationMetrics metrics,
+            Predicate<SpeciesCell> eligibleMate)
         {
             if (!CanSeekMate(cell, speciesRules))
             {
@@ -2415,6 +2435,11 @@ namespace SaltyGame
             for (var offsetIndex = 0; offsetIndex < pattern.Count; offsetIndex++)
             {
                 var offset = pattern.Offsets[(startOffset + offsetIndex) % pattern.Count];
+                if (!SpeciesNavigation.IsStepOffset(offset))
+                {
+                    continue;
+                }
+
                 var targetXResolved = source.TryResolveOffset(x, y, offset, out var targetX, out var targetY);
                 if (!targetXResolved)
                 {
@@ -2462,6 +2487,7 @@ namespace SaltyGame
                             out var neighbor)
                         || !neighbor.IsCreature
                         || neighbor.SpeciesId != cell.SpeciesId
+                        || (eligibleMate != null && !eligibleMate(neighbor))
                         || !CanSeekMate(neighbor, speciesRules))
                     {
                         continue;
@@ -2476,10 +2502,7 @@ namespace SaltyGame
                     continue;
                 }
 
-                if (!CanMoveThisPass(
-                    speciesRules.MovementSpeed / source.GetCell(targetX, targetY).MovementCost,
-                    movementPass,
-                    random))
+                if (!CanMoveThisTick(cell, speciesRules.MovementSpeed, target.MovementCost))
                 {
                     moved[GetIndex(source, x, y)] = true;
                     return true;
@@ -2500,7 +2523,8 @@ namespace SaltyGame
                     entityId: cell.EntityId,
                     energyRemainder: cell.EnergyRemainder,
                     crowdingEnergyRemainder: cell.CrowdingEnergyRemainder,
-                    reproductionCooldownTicksRemaining: cell.ReproductionCooldownTicksRemaining)
+                    reproductionCooldownTicksRemaining: cell.ReproductionCooldownTicksRemaining,
+                    lastMovementAge: cell.Age)
                     .WithGestation(cell.Gestation)
                     .WithScentMemory(cell.ScentMemory)
                     .WithForageReservePhase(cell.ForagePhase)
@@ -2720,6 +2744,25 @@ namespace SaltyGame
             }
         }
 
+        static void ResolveCreatureNeeds(Grid<SpeciesCell> cells, CreatureNeeds needs, SpeciesSimulationMetrics metrics)
+        {
+            foreach (var position in cells.Topology.PlayableCoordinates)
+            {
+                var x = position.x;
+                var y = position.y;
+                var cell = cells.GetCell(x, y);
+                if (!cell.IsCreature || !needs.Advance(cell, x, y, cells.Width)) continue;
+                if (cell.Health > 1)
+                {
+                    cells.SetCell(x, y, cell.WithEntity(cell.SpeciesId, cell.Health - 1, cell.Energy, cell.Age,
+                        cell.FoodEaten, cell.FoodReserve, cell.IsAlpha));
+                    continue;
+                }
+                cells.SetCell(x, y, MarkCreatureDead(cells, x, y, metrics).WithoutEntity());
+                metrics?.RecordDeath(cell, x, y, SpeciesDeathCause.Dehydration);
+            }
+        }
+
         static void ResolveMetabolism(
             Grid<SpeciesCell> next,
             IReadOnlyDictionary<SpeciesId, SpeciesRules> rules)
@@ -2850,7 +2893,7 @@ namespace SaltyGame
             }
         }
 
-        static void ResolveSeedDrops(
+        static bool ResolveSeedDrops(
             Grid<SpeciesCell> next,
             IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
             IReadOnlyDictionary<TerrainId, TerrainDefinition> terrainDefinitions,
@@ -2861,13 +2904,14 @@ namespace SaltyGame
             var plantEntry = GetFirstPlant(rules);
             if (!plantEntry.HasValue || plantEntry.Value.Value.StartingFoodReserve <= 0f)
             {
-                return;
+                return false;
             }
 
             var plantSpecies = plantEntry.Value.Key;
             var plantRules = plantEntry.Value.Value;
             var fertileDroppings = genomeSnapshot != null
                 && genomeSnapshot.GetSpeciesGenome(RabbitSpeciesId).HasActiveNode(FertileDroppingsNodeId);
+            var terrainChanged = false;
 
             for (var y = 0; y < next.Height; y++)
             {
@@ -2919,6 +2963,7 @@ namespace SaltyGame
                             terrainDefinitions[TerrainIds.Grass],
                             plantRules.StartingFoodReserve,
                             plantSpecies).WithScentMarker(previousSeedCell.ScentMarker));
+                        terrainChanged |= previousSeedCell.TerrainId != TerrainIds.Grass;
                         var spentCell = cell.WithEntity(
                             cell.SpeciesId,
                             cell.Health,
@@ -2945,6 +2990,7 @@ namespace SaltyGame
                     }
                 }
             }
+            return terrainChanged;
         }
 
         static bool IsSeedDropLocationAvailable(Grid<SpeciesCell> grid, int x, int y)
@@ -3247,6 +3293,13 @@ namespace SaltyGame
                     }
 
                     var currentParent = next.GetCell(x, y);
+                    var rabbitCourtship = creatureProgression?.UsesRabbitCourtship(parent.SpeciesId) == true;
+                    if (rabbitCourtship && (currentParent.EntityId != parent.EntityId
+                        || !creatureProgression.CanSeekRabbitMate(currentParent)))
+                        continue;
+                    if (parent.IsCreature && creatureProgression?.Needs != null
+                        && IsAttendingSurvivalNeed(currentParent.BehaviorState))
+                        continue;
                     var plantGrowthIntervalSeconds = speciesRules.IsPlant
                         && terrainDefinitions.TryGetValue(parent.TerrainId, out var parentTerrain)
                             ? parentTerrain.GrowthIntervalSeconds
@@ -3286,7 +3339,8 @@ namespace SaltyGame
                         continue;
                     }
 
-                    if (!HasReproductionEnergyAfterMetabolism(currentParent, speciesRules))
+                    if ((parent.IsCreature && speciesRules.IsStarving(parent.Energy))
+                        || !HasReproductionEnergyAfterMetabolism(currentParent, speciesRules))
                     {
                         metrics?.RecordReproductionOutcome(
                             parent.SpeciesId,
@@ -3298,6 +3352,8 @@ namespace SaltyGame
                     var mateX = -1;
                     var mateY = -1;
                     var timedMating = parent.IsCreature && creatureProgression?.Species == parent.SpeciesId;
+                    var preferredMateId = rabbitCourtship && creatureProgression.TryGetRabbitBond(parent.EntityId, out var bond)
+                        ? bond.PartnerId : 0;
                     if (speciesRules.ReproductionNeighborCount > 0
                         || speciesRules.MaxReproductionGroupSize > 0)
                     {
@@ -3308,12 +3364,20 @@ namespace SaltyGame
                                 && IsSameSpecies(neighbor, parent.SpeciesId))
                             {
                                 sameSpeciesNeighbors++;
-                                if (mateX < 0
+                                var currentNeighbor = next.GetCell(resolvedMateX, resolvedMateY);
+                                if ((mateX < 0 || (preferredMateId > 0 && neighbor.EntityId == preferredMateId))
+                                    && (!rabbitCourtship || (currentNeighbor.EntityId == neighbor.EntityId
+                                        && currentNeighbor.BehaviorState != SpeciesBehaviorState.Threatened
+                                        && creatureProgression.CanSeekRabbitMate(currentNeighbor)
+                                        && CanSeekMate(currentNeighbor, speciesRules)))
+                                    && (creatureProgression?.Needs == null || !currentNeighbor.IsCreature
+                                        || !IsAttendingSurvivalNeed(currentNeighbor.BehaviorState))
+                                    && (!neighbor.IsCreature || !speciesRules.IsStarving(neighbor.Energy))
+                                    && (!currentNeighbor.IsCreature || !speciesRules.IsStarving(currentNeighbor.Energy))
                                     && (!timedMating || creatureProgression.CanPair(parent.EntityId, neighbor.EntityId))
                                     && (speciesRules.GestationTicks == 0
                                         || (neighbor.PendingLitterSize == 0
-                                            && next.GetCell(resolvedMateX, resolvedMateY)
-                                                .ReproductionCooldownTicksRemaining == 0)))
+                                            && currentNeighbor.ReproductionCooldownTicksRemaining == 0)))
                                 {
                                     mateX = resolvedMateX;
                                     mateY = resolvedMateY;
@@ -3330,7 +3394,7 @@ namespace SaltyGame
                         continue;
                     }
 
-                    if (speciesRules.GestationTicks > 0
+                    if ((speciesRules.GestationTicks > 0 || (parent.IsCreature && speciesRules.StarvingEnergyThreshold > 0))
                         && speciesRules.ReproductionNeighborCount > 0
                         && mateX < 0)
                     {
@@ -3496,6 +3560,7 @@ namespace SaltyGame
                         }
 
                         next.SetCell(childX, childY, offspring);
+                        if (childCell.TerrainId != offspring.TerrainId) creatureProgression?.Needs?.InvalidateMap();
                         populationCounts[parent.SpeciesId] = populationCounts[parent.SpeciesId] + 1;
                         if (!parentIsPlant && playedSpeciesLineage?.Species == parent.SpeciesId)
                         {
@@ -3672,11 +3737,11 @@ namespace SaltyGame
         static bool ShouldForage(SpeciesCell cell, SpeciesRules rules)
         {
             return rules.DietTargetId.HasValue
-                && (rules.ForagesUntilFull
+                && (rules.IsStarving(cell.Energy) || (rules.ForagesUntilFull
                     ? cell.Energy < rules.ForageBelowEnergy
                         || (cell.ForagePhase == ForageReservePhase.Refilling
                             && cell.Energy < rules.MaximumEnergy)
-                    : cell.Energy <= rules.ForageBelowEnergy);
+                    : cell.Energy <= rules.ForageBelowEnergy));
         }
 
         static bool TryFeedOnPlant(
@@ -3717,7 +3782,8 @@ namespace SaltyGame
                         SpeciesBehaviorState.Eating,
                         Math.Max(1, eater.BehaviorStateTicks)));
             metrics?.RecordFoodAction(eater.SpeciesId, successful: true, consumedAmount: consumedEnergy);
-            metrics?.RecordActionCue(SimulationActionKind.Ate, eaterX, eaterY, eater);
+            metrics?.RecordActionCue(eaterRules.IsStarving(eater.Energy)
+                ? SimulationActionKind.AteWhileStarving : SimulationActionKind.Ate, eaterX, eaterY, eater);
             var remainingEnergy = availableEnergy - consumedEnergy;
             next.SetCell(plantX, plantY, plant.IsTerrainResource
                 ? remainingEnergy > 0f
@@ -3830,6 +3896,10 @@ namespace SaltyGame
                 : (int)(cell.IsTerrainResource ? cell.TerrainEnergy : cell.FoodReserve);
         }
 
+        static bool IsAttendingSurvivalNeed(SpeciesBehaviorState state) => state is SpeciesBehaviorState.SeekingWater
+            or SpeciesBehaviorState.SeekingCover or SpeciesBehaviorState.Drinking or SpeciesBehaviorState.Resting
+            or SpeciesBehaviorState.Sleeping;
+
         static bool IsForagingState(SpeciesBehaviorState state)
         {
             return state == SpeciesBehaviorState.Hunting
@@ -3839,6 +3909,9 @@ namespace SaltyGame
 
         static bool HasReproductionEnergy(SpeciesCell cell, SpeciesRules rules)
         {
+            if (cell.IsCreature && rules.IsStarving(cell.Energy))
+                return false;
+
             if (rules.MatingEnergyThresholdFraction <= 0f
                 && rules.ForagesUntilFull
                 && cell.ForagePhase != ForageReservePhase.Full
@@ -3852,6 +3925,9 @@ namespace SaltyGame
 
         static bool HasReproductionEnergyAfterMetabolism(SpeciesCell cell, SpeciesRules rules)
         {
+            if (cell.IsCreature && rules.IsStarving(cell.Energy))
+                return false;
+
             if (rules.MatingEnergyThresholdFraction <= 0f || !cell.IsCreature)
             {
                 return HasReproductionEnergy(cell, rules);
@@ -4085,7 +4161,8 @@ namespace SaltyGame
             SpeciesSimulationMetrics metrics,
             Grid<SpeciesCell> previousSource,
             SpeciesExperimentalOptions experimentalOptions,
-            CreatureProgression creatureProgression)
+            CreatureProgression creatureProgression,
+            int seed = 0)
         {
             if (source == null)
             {
@@ -4123,6 +4200,8 @@ namespace SaltyGame
             var previousEntityPositions = previousSource == null
                 ? null
                 : SpeciesPerception.BuildEntityPositionIndex(previousSource);
+            var needs = creatureProgression?.Needs;
+            Func<int, int, bool> isCovered = needs == null ? null : needs.IsCovered;
             metrics?.BeginBehaviorTracking(source);
             for (var y = 0; y < source.Height; y++)
             {
@@ -4135,7 +4214,9 @@ namespace SaltyGame
                         continue;
                     }
 
-                    var trackedCell = UpdateTracking(source, next, x, y, cell, speciesRules, random);
+                    var pursuedPreyId = creatureProgression?.GetPursuedPrey(cell.EntityId) ?? 0;
+                    var trackedCell = UpdateTracking(source, next, x, y, cell, speciesRules, random, rules, seed, metrics,
+                        pursuedPreyId, isCovered);
                     var perceivedCell = UpdateScentMemory(
                         source, next, x, y, trackedCell, speciesRules, metrics,
                         experimentalOptions ?? SpeciesExperimentalOptions.None);
@@ -4149,7 +4230,12 @@ namespace SaltyGame
                         rules,
                         random,
                         previousEntityPositions,
-                        out var huntTargetId);
+                        out var huntTargetId,
+                        seed,
+                        metrics,
+                        pursuedPreyId,
+                        creatureProgression,
+                        isCovered);
                     if (creatureProgression != null && speciesRules.Role == SpeciesRole.Carnivore
                         && (speciesRules.DietTargetId == creatureProgression.Species || cell.SpeciesId == creatureProgression.Species)
                         && (state == SpeciesBehaviorState.Hunting || state == SpeciesBehaviorState.Attacking))
@@ -4185,7 +4271,12 @@ namespace SaltyGame
             int y,
             SpeciesCell cell,
             SpeciesRules speciesRules,
-            System.Random random)
+            System.Random random,
+            IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
+            int seed,
+            SpeciesSimulationMetrics metrics,
+            long pursuedPreyId,
+            Func<int, int, bool> isCovered)
         {
             var updated = next.GetCell(x, y);
             if (speciesRules.TrackingPersistenceSteps > 0
@@ -4196,7 +4287,7 @@ namespace SaltyGame
                     y,
                     speciesRules,
                     random,
-                    out var visibleFood)
+                    out var visibleFood, rules, seed, metrics, pursuedPreyId, isCovered)
                 && visibleFood.Cell.IsCreature)
             {
                 updated = updated.WithTrackingTarget(
@@ -4342,9 +4433,16 @@ namespace SaltyGame
             IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
             System.Random random,
             IReadOnlyDictionary<long, Vector2Int> previousEntityPositions,
-            out long huntTargetId)
+            out long huntTargetId,
+            int seed,
+            SpeciesSimulationMetrics metrics,
+            long pursuedPreyId,
+            CreatureProgression creatureProgression,
+            Func<int, int, bool> isCovered)
         {
             huntTargetId = 0;
+            var needs = creatureProgression?.Needs;
+            var dehydrated = needs?.Get(cell.EntityId).IsDehydrated == true;
             if (previousEntityPositions != null
                 && SpeciesPerception.TryFindApproachingThreatTarget(
                     cells,
@@ -4374,13 +4472,25 @@ namespace SaltyGame
                     cell.SpeciesId,
                     rules,
                     random,
-                    out _))
+                    out var visibleThreat)
+                && (!dehydrated
+                    || cells.GetDistance(x, y, visibleThreat.Location.x, visibleThreat.Location.y) <= 2
+                    || !SpeciesPerception.IsSafeFromThreats(cells, x, y, cell.SpeciesId, rules)))
             {
                 return SpeciesBehaviorState.Threatened;
             }
 
-            if (speciesRules.ForageThresholdFraction > 0f
-                && ShouldForage(cell, speciesRules))
+            var starving = speciesRules.IsStarving(cell.Energy);
+            if (needs != null)
+            {
+                var hungry = ShouldForage(cell, speciesRules);
+                var committed = pursuedPreyId > 0 || cell.BehaviorState == SpeciesBehaviorState.Attacking
+                    || (cell.BehaviorState == SpeciesBehaviorState.Eating && hungry);
+                if (needs.ChooseAction(cell, x, y, cells.Width, starving, hungry, committed) is { } survivalAction)
+                    return survivalAction;
+            }
+            if (starving || (speciesRules.ForageThresholdFraction > 0f
+                && ShouldForage(cell, speciesRules)))
             {
                 if (SpeciesPerception.TryFindFoodTarget(
                     cells,
@@ -4388,7 +4498,7 @@ namespace SaltyGame
                     y,
                     speciesRules,
                     random,
-                    out var priorityFood))
+                    out var priorityFood, rules, seed, metrics, pursuedPreyId, isCovered))
                 {
                     huntTargetId = priorityFood.Cell.EntityId;
                     return IsAdjacent(cells, x, y, priorityFood.Location)
@@ -4406,18 +4516,35 @@ namespace SaltyGame
 
                 if (SpeciesPerception.TryFindScentMemoryTarget(cells, cell.ScentMemory, out _))
                 {
-                    huntTargetId = cell.ScentMemory.TargetEntityId;
+                    if (SpeciesPerception.GetPreyCamouflageChance(cell, speciesRules, rules) <= 0f)
+                        huntTargetId = cell.ScentMemory.TargetEntityId;
                     return SpeciesBehaviorState.Hunting;
                 }
+
+                if (starving)
+                    return SpeciesBehaviorState.Hunting;
             }
 
-            if (speciesRules.TryGetBehaviorStateRule(cell.BehaviorState, out var activeStateRule)
+            var rabbitCourtship = creatureProgression?.UsesRabbitCourtship(cell.SpeciesId) == true;
+            if (rabbitCourtship && creatureProgression.IsTakingCourtshipBreak(cell.EntityId) && !ShouldForage(cell, speciesRules))
+                return SpeciesBehaviorState.Resting;
+            var maySeekMate = !rabbitCourtship || (creatureProgression.CanSeekRabbitMate(cell)
+                && (!creatureProgression.IsWaitingForSharedExperience(cell.EntityId) || !ShouldForage(cell, speciesRules)));
+            if ((maySeekMate || cell.BehaviorState != SpeciesBehaviorState.Mating)
+                && (creatureProgression?.Needs == null || cell.BehaviorState != SpeciesBehaviorState.Sleeping)
+                && speciesRules.TryGetBehaviorStateRule(cell.BehaviorState, out var activeStateRule)
                 && cell.BehaviorStateTicks < activeStateRule.MinimumDurationTicks)
             {
                 return cell.BehaviorState;
             }
 
-            var hasReadyMate = SpeciesSimulation.CanSeekMate(cell, speciesRules)
+            Predicate<SpeciesCell> eligibleMate = rabbitCourtship
+                ? candidate => creatureProgression.CanPair(cell.EntityId, candidate.EntityId)
+                    && creatureProgression.CanSeekRabbitMate(candidate)
+                    && SpeciesSimulation.CanSeekMate(candidate, speciesRules)
+                : null;
+            var hasReadyMate = maySeekMate
+                && SpeciesSimulation.CanSeekMate(cell, speciesRules)
                 && SpeciesPerception.TryFindMateTarget(
                     cells,
                     x,
@@ -4425,10 +4552,11 @@ namespace SaltyGame
                     cell.SpeciesId,
                     speciesRules,
                     random,
-                    out var mate)
+                    out var mate,
+                    eligibleMate)
                 && CanSeekMate(mate.Cell, speciesRules)
                 && mate.Cell.ReproductionCooldownTicksRemaining <= 0
-                && HasReproductionNeighbor(cells, x, y, cell.SpeciesId, speciesRules);
+                && HasReproductionNeighbor(cells, x, y, cell.SpeciesId, speciesRules, eligibleMate);
             if (hasReadyMate)
             {
                 return SpeciesBehaviorState.Mating;
@@ -4441,7 +4569,7 @@ namespace SaltyGame
                     y,
                     speciesRules,
                     random,
-                    out var food))
+                    out var food, rules, seed, metrics, pursuedPreyId, isCovered))
             {
                 huntTargetId = food.Cell.EntityId;
                 return IsAdjacent(cells, x, y, food.Location)
@@ -4461,7 +4589,8 @@ namespace SaltyGame
             if (ShouldForage(cell, speciesRules)
                 && SpeciesPerception.TryFindScentMemoryTarget(cells, cell.ScentMemory, out _))
             {
-                huntTargetId = cell.ScentMemory.TargetEntityId;
+                if (SpeciesPerception.GetPreyCamouflageChance(cell, speciesRules, rules) <= 0f)
+                    huntTargetId = cell.ScentMemory.TargetEntityId;
                 return SpeciesBehaviorState.Hunting;
             }
 
@@ -4470,7 +4599,7 @@ namespace SaltyGame
                 return SpeciesBehaviorState.Wandering;
             }
 
-            if (cell.BehaviorState == SpeciesBehaviorState.Wandering
+            if (creatureProgression?.Needs == null && cell.BehaviorState == SpeciesBehaviorState.Wandering
                 && cell.BehaviorStateTicks >= SleepAfterIdleTicks
                 && random.NextDouble() < 0.02d)
             {
@@ -4482,7 +4611,7 @@ namespace SaltyGame
 
         static bool HasReproductionEnergy(SpeciesCell cell, SpeciesRules rules)
         {
-            return rules.HasMatingEnergy(cell.Energy);
+            return !rules.IsStarving(cell.Energy) && rules.HasMatingEnergy(cell.Energy);
         }
 
         static bool CanSeekMate(SpeciesCell cell, SpeciesRules rules)
@@ -4501,6 +4630,9 @@ namespace SaltyGame
                 return false;
             }
 
+            if (rules.IsStarving(cell.Energy))
+                return true;
+
             if (rules.ForagesUntilFull)
             {
                 return cell.Energy < rules.ForageBelowEnergy
@@ -4518,10 +4650,12 @@ namespace SaltyGame
             int x,
             int y,
             SpeciesId species,
-            SpeciesRules speciesRules)
+            SpeciesRules speciesRules,
+            Predicate<SpeciesCell> eligibleMate)
         {
             var requiredNeighbors = Math.Max(1, speciesRules.ReproductionNeighborCount);
             var neighbors = 0;
+            var hasEligibleMate = eligibleMate == null;
             foreach (var offset in cells.GetPattern(x, y, speciesRules.ReproductionPattern).Offsets)
             {
                 if (cells.TryGetCellAtOffset(x, y, offset, out var neighbor)
@@ -4529,10 +4663,11 @@ namespace SaltyGame
                     && neighbor.SpeciesId == species)
                 {
                     neighbors++;
+                    hasEligibleMate |= eligibleMate?.Invoke(neighbor) == true;
                 }
             }
 
-            return neighbors >= requiredNeighbors
+            return hasEligibleMate && neighbors >= requiredNeighbors
                 && (speciesRules.MaxReproductionGroupSize <= 0
                     || neighbors + 1 < speciesRules.MaxReproductionGroupSize);
         }

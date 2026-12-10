@@ -61,6 +61,7 @@ MonoBehaviour:
   maximumPopulation: 0
   startingEnergy: 28
   forageBelowEnergy: 28
+  starvingEnergyThreshold: 6
   forageThresholdFraction: 0
   matingEnergyThresholdFraction: 0
   matingEnergyCostFraction: 0

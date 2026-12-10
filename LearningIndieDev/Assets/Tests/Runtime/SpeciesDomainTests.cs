@@ -19,7 +19,7 @@ namespace SaltyGame.Tests
         {
             SpeciesRules Rules(GridPattern movement, SpeciesRole role = SpeciesRole.Herbivore,
                 SpeciesId? diet = null, int attack = 0, int vision = 0) => new SpeciesRules(
-                    movementSpeed: 1f, movementPattern: movement, attackPattern: movement,
+                    movementSpeed: 2.7f, movementPattern: movement, attackPattern: movement,
                     attackAmount: attack, blockPattern: EmptyPattern, blockAmount: 0,
                     dietPattern: movement, dietTarget: diet, reproductionPattern: EmptyPattern,
                     reproductionNeighborCount: 0, reproductionChance: 0f, metabolism: 0,
@@ -158,22 +158,32 @@ namespace SaltyGame.Tests
             Assert.That(cell.IsPlantResource, Is.False);
         }
 
-        [Test]
-        public void TerrainMovementCostReducesTheChanceToEnterSlowTerrain()
+        [TestCase(2.7f, 1f, 1, false)]
+        [TestCase(2.2f, 1f, 2, false)]
+        [TestCase(2.2f, 1f, 1, true)]
+        [TestCase(1f, 1f, 3, false)]
+        [TestCase(0.9f, 1f, 3, false)]
+        [TestCase(2.7f, 2f, 2, false)]
+        [TestCase(2.2f, 2f, 3, false)]
+        [TestCase(20f, 1f, 1, false)]
+        [TestCase(0f, 1f, 0, false)]
+        public void CreaturesWaitWholeTicksBetweenAdjacentSteps(float movementSpeed, float terrainCost, int ticksPerStep, bool useLongStride)
         {
             var sand = new TerrainDefinition(
                 new TerrainId("sand"),
                 isPassable: true,
-                movementCost: 2f,
+                movementCost: terrainCost,
                 providesResource: false,
                 presentationColor: Color.yellow);
-            var source = new Grid<SpeciesCell>(2, 1);
-            source.SetCell(0, 0, new SpeciesCell(SpeciesIds.Herbivore, energy: 10));
-            source.SetCell(1, 0, SpeciesCell.FromTerrain(sand));
+            var source = new Grid<SpeciesCell>(7, 1);
+            var creature = new SpeciesCell(SpeciesIds.Herbivore, energy: 10);
+            source.SetCell(0, 0, creature);
+            for (var x = 1; x < source.Width; x++)
+                source.SetCell(x, 0, SpeciesCell.FromTerrain(sand));
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [SpeciesIds.Herbivore] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: movementSpeed,
                     movementPattern: new GridPattern(new[] { Vector2Int.right }),
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -186,15 +196,18 @@ namespace SaltyGame.Tests
                     reproductionChance: 0f,
                     metabolism: 0),
             };
-            var moved = 0;
-
-            for (var seed = 0; seed < 32; seed++)
+            if (useLongStride)
             {
-                moved += SpeciesSimulation.Step(source, rules, seed).GetCell(1, 0).IsCreature ? 1 : 0;
+                var longStride = SpeciesUpgradeCatalog.Create(SpeciesUpgradeCatalog.FasterMovementId);
+                rules[SpeciesIds.Herbivore] = longStride.Apply(rules[SpeciesIds.Herbivore]);
             }
 
-            Assert.That(moved, Is.GreaterThan(0));
-            Assert.That(moved, Is.LessThan(32));
+            for (var tick = 1; tick <= 6; tick++)
+            {
+                source = SpeciesSimulation.Step(source, rules, seed: tick);
+                var expectedX = ticksPerStep == 0 ? 0 : tick / ticksPerStep;
+                Assert.That(source.GetCell(expectedX, 0).EntityId, Is.EqualTo(creature.EntityId), $"Tick {tick}");
+            }
         }
 
         [Test]
@@ -506,7 +519,7 @@ namespace SaltyGame.Tests
                 .WithEntity(rabbit, health: 1, energy: 1, age: 0, foodEaten: 0, foodReserve: 0f, entityId: 99);
             var foxRules = new SpeciesRules(
                 awareness: new SpeciesAwarenessRules(visionRange: 1),
-                movementSpeed: 1f,
+                movementSpeed: 2.7f,
                 movementPattern: right,
                 attackPattern: right,
                 attackAmount: 0,
@@ -2624,7 +2637,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [rabbit] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: new GridPattern(new[] { Vector2Int.left, Vector2Int.right }),
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -2730,7 +2743,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [rabbit] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: new GridPattern(new[] { Vector2Int.right }),
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -2785,7 +2798,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [rabbit] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: right,
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -3236,13 +3249,13 @@ namespace SaltyGame.Tests
                     litterMaximum: 2, maximumPopulation: 4),
             };
             var data = new CellularSimData(5, 3, new Dictionary<SpeciesId, float>(), rules,
-                10f, 0.1f, startingPopulations: new Dictionary<SpeciesId, int> { [rabbit] = 2 }, wrapEdges: false);
+                50f, 0.1f, startingPopulations: new Dictionary<SpeciesId, int> { [rabbit] = 2 }, wrapEdges: false);
             var cells = new Grid<SpeciesCell>(5, 3);
             var parent = new SpeciesCell(rabbit, energy: 20, foodEaten: 1);
             var mate = new SpeciesCell(rabbit, energy: 20);
             cells.SetCell(2, 1, parent);
             cells.SetCell(3, 1, mate);
-            var run = new SimulationRunState(cells, rabbit, 11, 10f, enableCreatureProgression: true);
+            var run = new SimulationRunState(cells, rabbit, 11, 50f, enableCreatureProgression: true);
             run.ConfigureContinuousPhases(1);
             run.Metrics.CaptureDetailedEvents = false;
             var runner = new SpeciesSimulationRunner(run, data);
@@ -3253,16 +3266,24 @@ namespace SaltyGame.Tests
             Assert.That(run.PopulationHistory.Last().GetCount(rabbit), Is.EqualTo(2));
             Assert.That(run.GetCreatureRelationships(rabbit, parent.EntityId), Is.Empty);
             var pendingPair = runner.CreateCheckpoint();
-            for (var elapsed = 1; elapsed <= SimulationRunState.CreatureMatingDurationTicks; elapsed++)
+            for (var elapsed = 1; elapsed <= SimulationRunState.RabbitCourtshipDurationTicks; elapsed++)
             {
                 Assert.That(run.ContinueWithoutUpgrade(), Is.True);
                 Assert.That(runner.AdvanceOneTick(), Is.True);
-                if (elapsed == SimulationRunState.CreatureMatingDurationTicks) break;
+                if (elapsed == SimulationRunState.RabbitCourtshipDurationTicks) break;
                 Assert.That(run.TryGetCreatureMating(mate.EntityId, out matingElapsed), Is.True);
                 Assert.That(matingElapsed, Is.EqualTo(elapsed));
+                Assert.That(run.TryGetRabbitBond(mate.EntityId, out var bond), Is.True);
+                var stage = elapsed < 8 ? RabbitBondStage.Attraction
+                    : elapsed < 44 ? RabbitBondStage.Courting
+                    : elapsed < 116 ? RabbitBondStage.Bonding : RabbitBondStage.Bonded;
+                Assert.That(bond.Stage, Is.EqualTo(stage), $"Elapsed ticks: {elapsed}");
                 Assert.That(run.PopulationHistory.Last().GetCount(rabbit), Is.EqualTo(2));
             }
             Assert.That(run.TryGetCreatureMating(mate.EntityId, out _), Is.False);
+            Assert.That(run.TryGetRabbitBond(mate.EntityId, out var family), Is.True);
+            Assert.That(family.Stage, Is.EqualTo(RabbitBondStage.Family));
+            Assert.That(family.PartnerId, Is.EqualTo(parent.EntityId));
             Assert.That(run.Metrics.BirthEvents, Is.Empty);
             Assert.That(run.PopulationHistory.Last().GetCount(rabbit), Is.EqualTo(4));
             Assert.That(run.TryGetCreatureExperience(rabbit, parent.EntityId, out var parentExperience), Is.True);
@@ -3295,10 +3316,7 @@ namespace SaltyGame.Tests
             interrupted.Run.Cells.SetCell(3, 1, newMate);
             Assert.That(interrupted.Run.ContinueWithoutUpgrade(), Is.True);
             Assert.That(interrupted.AdvanceOneTick(), Is.True);
-            Assert.That(interrupted.Run.TryGetCreatureMating(parent.EntityId, out _), Is.False);
-            if (interrupted.Run.Status == SimulationRunStatus.AwaitingDecision)
-                Assert.That(interrupted.Run.ContinueWithoutUpgrade(), Is.True);
-            Assert.That(interrupted.AdvanceOneTick(), Is.True);
+            Assert.That(interrupted.Run.TryGetRabbitBond(mate.EntityId, out _), Is.False);
             Assert.That(interrupted.Run.TryGetCreatureMating(newMate.EntityId, out var restartedElapsed), Is.True);
             Assert.That(restartedElapsed, Is.Zero);
 
@@ -3311,6 +3329,8 @@ namespace SaltyGame.Tests
             Assert.That(restored.Run.TryGetCreatureExperience(rabbit, parent.EntityId, out var carried), Is.True);
             Assert.That(carried.Experience, Is.EqualTo(6), "The first forage does not pay again on the new board.");
             Assert.That(restored.Run.GetCreatureRelationships(rabbit, parent.EntityId), Is.EqualTo(bonds));
+            Assert.That(restored.Run.TryGetRabbitBond(parent.EntityId, out family), Is.True);
+            Assert.That(family.Stage, Is.EqualTo(RabbitBondStage.Family));
 
             // Move one offspring next to a new mate and let the simulation generate a second generation.
             var nextBoard = restored.Run.Cells;
@@ -3325,7 +3345,7 @@ namespace SaltyGame.Tests
             if (restored.Run.Status == SimulationRunStatus.AwaitingDecision)
                 Assert.That(restored.Run.ContinueWithoutUpgrade(), Is.True);
             Assert.That(restored.AdvanceOneTick(), Is.True);
-            for (var elapsed = 0; elapsed < SimulationRunState.CreatureMatingDurationTicks; elapsed++)
+            for (var elapsed = 0; elapsed < SimulationRunState.RabbitCourtshipDurationTicks; elapsed++)
             {
                 if (restored.Run.Status == SimulationRunStatus.AwaitingDecision)
                     Assert.That(restored.Run.ContinueWithoutUpgrade(), Is.True);
@@ -3559,6 +3579,298 @@ namespace SaltyGame.Tests
             Assert.That(run.Metrics.BirthEvents, Is.EqualTo(births));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnimalsChooseNearbyShrubCoverForRecovery(bool waterTrip)
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var grid = new Grid<SpeciesCell>(13, 7, wrapEdges: false);
+            for (var y = 2; y <= 4; y++)
+                for (var x = 7; x <= 9; x++)
+                    grid.SetCell(x, y, SpeciesCell.Grass(3f));
+            if (waterTrip)
+            {
+                var water = new TerrainDefinition(TerrainIds.Water, isPassable: false, movementCost: 1f,
+                    providesResource: false, presentationColor: Color.blue);
+                grid.SetCell(5, 3, SpeciesCell.FromTerrain(water));
+                grid.SetCell(6, 3, SpeciesCell.FromTerrain(water));
+            }
+
+            var animal = new SpeciesCell(rabbit, energy: 20);
+            grid.SetCell(1, 1, animal);
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [rabbit] = new SpeciesRules(2.7f, SpeciesRuleDefaults.CreateMoorePattern(), EmptyPattern, 0,
+                    EmptyPattern, 0, EmptyPattern, null, EmptyPattern, 0, metabolism: 0),
+            };
+            var run = new SimulationRunState(grid, rabbit, 19, 30f, enableSurvivalNeeds: true);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f);
+            Assert.That(run.HasHabitatCoverAt(7, 3), Is.True);
+            Assert.That(run.HasHabitatCoverAt(6, 3), Is.False);
+            var board = SimulationBoardSnapshot.Create(run, rules, rabbit);
+            var flourish = ForestEdgeFlourishResolver.Resolve(board.GetCell(8, 3), 8, 3);
+            Assert.That(ForestEdgeFlourishResolver.SpriteNames[flourish], Does.Contain("Shrub"));
+
+            var decisionTick = waterTrip ? 140 : 85;
+            while (run.Tick < decisionTick) Assert.That(runner.AdvanceOneTick(), Is.True);
+            var formerPosition = run.Cells.Topology.PlayableCoordinates.Single(
+                position => run.Cells.GetCell(position.x, position.y).EntityId == animal.EntityId);
+            var current = run.Cells.GetCell(formerPosition.x, formerPosition.y);
+            run.Cells.SetCell(formerPosition.x, formerPosition.y, current.WithoutEntity());
+            var start = waterTrip ? new Vector2Int(5, 2) : new Vector2Int(6, 3);
+            var tile = run.Cells.GetCell(start.x, start.y);
+            run.Cells.SetCell(start.x, start.y, tile.WithEntity(rabbit, current.Health, current.Energy, current.Age,
+                current.FoodEaten, current.FoodReserve, entityId: current.EntityId));
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+
+            if (waterTrip)
+            {
+                Assert.That(run.Cells.GetCell(6, 2).BehaviorState, Is.EqualTo(SpeciesBehaviorState.SeekingWater));
+                while (run.Tick < 146) Assert.That(runner.AdvanceOneTick(), Is.True);
+                Assert.That(run.Cells.GetCell(7, 3).EntityId, Is.EqualTo(animal.EntityId));
+                Assert.That(run.Cells.GetCell(7, 3).BehaviorState, Is.EqualTo(SpeciesBehaviorState.Drinking));
+                Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out var status), Is.True);
+                Assert.That(status.TicksWithoutWater, Is.Zero);
+            }
+            else
+            {
+                Assert.That(run.Cells.GetCell(7, 3).BehaviorState, Is.EqualTo(SpeciesBehaviorState.SeekingCover));
+                Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out var before), Is.True);
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+                Assert.That(run.Cells.GetCell(7, 3).BehaviorState, Is.EqualTo(SpeciesBehaviorState.Resting));
+                Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out var after), Is.True);
+                Assert.That(before.Fatigue - after.Fatigue, Is.EqualTo(7));
+            }
+        }
+
+        [TestCase(4, false, false)]
+        [TestCase(4, true, true)]
+        [TestCase(2, false, true)]
+        public void CoverRestrictsInitialPredatorSightWhilePreservingNearbyOrActivePursuit(
+            int distance, bool alreadyPursued, bool shouldSee)
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var fox = new SpeciesId("fox");
+            var grid = new Grid<SpeciesCell>(6, 1, wrapEdges: false);
+            var prey = new SpeciesCell(rabbit, energy: 20);
+            grid.SetCell(0, 0, new SpeciesCell(fox, energy: 5));
+            grid.SetCell(distance, 0, prey);
+            var rules = new SpeciesRules(2.7f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0,
+                EmptyPattern, rabbit, EmptyPattern, 0, awareness: new SpeciesAwarenessRules(visionRange: 5));
+            Assert.That(SpeciesPerception.TryFindFoodTarget(grid, 0, 0, rules, new System.Random(17), out var target,
+                pursuedPreyId: alreadyPursued ? prey.EntityId : 0, isCovered: (x, y) => x == distance),
+                Is.EqualTo(shouldSee));
+            if (shouldSee) Assert.That(target.Cell.EntityId, Is.EqualTo(prey.EntityId));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ThirstNeedsReachableShoreForRecovery(bool openPath)
+        {
+            var rabbit = SpeciesIds.Herbivore;
+            var topology = new MapTopology(5, 1, Enumerable.Range(0, 4).Select(x => new Vector2Int(x, 0)),
+                wrapEdges: false);
+            var grid = new Grid<SpeciesCell>(5, 1, topology);
+            var animal = new SpeciesCell(rabbit, energy: 20);
+            grid.SetCell(0, 0, animal);
+            grid.SetCell(1, 0, SpeciesCell.FromTerrain(new TerrainDefinition(new TerrainId("rock"),
+                isPassable: false, movementCost: 1f, providesResource: false, presentationColor: Color.gray)));
+            var right = new GridPattern(new[] { Vector2Int.right });
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [rabbit] = new SpeciesRules(2.7f, right, EmptyPattern, 0, EmptyPattern, 0, EmptyPattern, null,
+                    EmptyPattern, 0, metabolism: 0),
+            };
+            var run = new SimulationRunState(grid, rabbit, 19, 40f, enableSurvivalNeeds: true);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f);
+            while (run.Tick < 140) Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out var status), Is.True);
+            Assert.That(status.IsThirsty, Is.True);
+            if (openPath)
+            {
+                run.Cells.SetCell(1, 0, SpeciesCell.Empty);
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+                Assert.That(run.Cells.GetCell(1, 0).BehaviorState, Is.EqualTo(SpeciesBehaviorState.SeekingWater));
+                while (run.Tick < 147) Assert.That(runner.AdvanceOneTick(), Is.True);
+                Assert.That(run.Cells.GetCell(3, 0).EntityId, Is.EqualTo(animal.EntityId));
+                Assert.That(run.Cells.GetCell(3, 0).BehaviorState, Is.EqualTo(SpeciesBehaviorState.Drinking));
+                Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out status), Is.True);
+                Assert.That(status.TicksWithoutWater, Is.Zero);
+            }
+            else
+            {
+                while (run.Tick < 340) Assert.That(runner.AdvanceOneTick(), Is.True);
+                Assert.That(run.Cells.GetCell(0, 0).IsCreature, Is.False);
+                Assert.That(run.Metrics.DeathEvents.Single().Cause, Is.EqualTo(SpeciesDeathCause.Dehydration));
+            }
+        }
+
+        [TestCase(3, SpeciesBehaviorState.Threatened)]
+        [TestCase(5, SpeciesBehaviorState.SeekingWater)]
+        public void DehydrationChangesTheResponseToDistantPredators(int foxX, SpeciesBehaviorState expected)
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var fox = new SpeciesId("fox");
+            var water = new TerrainDefinition(TerrainIds.Water, isPassable: false, movementCost: 1f,
+                providesResource: false, presentationColor: Color.blue);
+            var grid = new Grid<SpeciesCell>(7, 1);
+            grid.SetCell(0, 0, SpeciesCell.FromTerrain(water));
+            var animal = new SpeciesCell(rabbit, energy: 20);
+            grid.SetCell(2, 0, animal);
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [rabbit] = new SpeciesRules(0f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0,
+                    EmptyPattern, null, EmptyPattern, 0, metabolism: 0, awareness: new SpeciesAwarenessRules(visionRange: 6)),
+                [fox] = new SpeciesRules(0f, EmptyPattern, SpeciesRuleDefaults.CreateCardinalPattern(), 0, EmptyPattern, 0,
+                    EmptyPattern, rabbit, EmptyPattern, 0, metabolism: 0, role: SpeciesRole.Carnivore),
+            };
+            var run = new SimulationRunState(grid, rabbit, 19, 40f, enableSurvivalNeeds: true);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f);
+            while (run.Tick < 240) Assert.That(runner.AdvanceOneTick(), Is.True);
+            run.Cells.SetCell(foxX, 0, new SpeciesCell(fox, energy: 20));
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.Cells.GetCell(2, 0).BehaviorState, Is.EqualTo(expected));
+            Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out var status), Is.True);
+            Assert.That(status.IsDehydrated, Is.True);
+        }
+
+        [TestCase(20, SpeciesBehaviorState.Resting, 86)]
+        [TestCase(1, SpeciesBehaviorState.Sleeping, 131)]
+        public void FatigueCausesRestOrSleepAndRecovers(int energy, SpeciesBehaviorState expectedState, int actionTick)
+        {
+            var rabbit = SpeciesIds.Herbivore;
+            var grid = new Grid<SpeciesCell>(1, 1);
+            var animal = new SpeciesCell(rabbit, energy: energy);
+            grid.SetCell(0, 0, animal);
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [rabbit] = new SpeciesRules(0f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0, EmptyPattern,
+                    SpeciesIds.Plant, EmptyPattern, 0, metabolism: 0, forageBelowEnergy: 5),
+            };
+            var run = new SimulationRunState(grid, rabbit, 19, 40f, enableSurvivalNeeds: true);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f);
+            while (run.Tick < actionTick - 1) Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out var before), Is.True);
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.Cells.GetCell(0, 0).BehaviorState, Is.EqualTo(expectedState));
+            Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out var after), Is.True);
+            Assert.That(after.Fatigue, Is.LessThan(before.Fatigue));
+            Assert.That(after.TicksWithoutWater, Is.Zero);
+        }
+
+        [Test]
+        public void RabbitBondingRequiresReunionAndSharedExperience()
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var directions = SpeciesRuleDefaults.CreateCardinalPattern();
+            var grid = new Grid<SpeciesCell>(4, 1, wrapEdges: false);
+            var first = new SpeciesCell(rabbit, energy: 20);
+            var second = new SpeciesCell(rabbit, energy: 20);
+            grid.SetCell(1, 0, first);
+            grid.SetCell(2, 0, second);
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [rabbit] = new SpeciesRules(0f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0,
+                    EmptyPattern, null, directions, 1, 1f, 1, metabolism: 0,
+                    awareness: new SpeciesAwarenessRules(visionRange: 1)),
+            };
+            var run = new SimulationRunState(grid, rabbit, 11, 30f, enableRabbitSocialInteractions: true);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f);
+            while (run.Tick < 9) Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out var waiting), Is.True);
+            Assert.That(waiting.Stage, Is.EqualTo(RabbitBondStage.Attraction));
+            Assert.That(waiting.NeedsAnotherEncounter, Is.True);
+            Assert.That(run.Cells.GetCell(1, 0).BehaviorState, Is.EqualTo(SpeciesBehaviorState.Resting));
+            while (run.Tick < 100) Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out waiting), Is.True);
+            Assert.That(waiting.Stage, Is.EqualTo(RabbitBondStage.Bonding));
+            Assert.That(waiting.NeedsSharedExperience, Is.True);
+            for (var x = 1; x <= 2; x++)
+            {
+                var animal = run.Cells.GetCell(x, 0);
+                run.Cells.SetCell(x, 0, animal.WithEntity(rabbit, animal.Health, animal.Energy, animal.Age,
+                    foodEaten: 1, foodReserve: 0f, entityId: animal.EntityId));
+            }
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out waiting), Is.True);
+            Assert.That(waiting.NeedsSharedExperience, Is.False);
+            Assert.That(run.GetCreatureRelationships(rabbit, first.EntityId).Single().LastEvent,
+                Is.EqualTo(CreatureAffectionEvent.SharedMeal));
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out var bonded), Is.True);
+            Assert.That(bonded.Stage, Is.EqualTo(RabbitBondStage.Bonded));
+        }
+
+        [Test]
+        public void RabbitCourtshipReservesPartnersUntilOneDies()
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var neighbors = GridPatternTemplates.CreateMooreRange(1);
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [rabbit] = new SpeciesRules(0f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0,
+                    EmptyPattern, null, neighbors, 1, 1f, 1, metabolism: 0),
+            };
+            var cells = new Grid<SpeciesCell>(7, 3);
+            var first = new SpeciesCell(rabbit, energy: 20);
+            var partner = new SpeciesCell(rabbit, energy: 20);
+            var outsider = new SpeciesCell(rabbit, energy: 20);
+            cells.SetCell(2, 1, first);
+            cells.SetCell(3, 1, partner);
+            var run = new SimulationRunState(cells, rabbit, 11, 50f, enableCreatureProgression: true);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f);
+
+            for (var tick = 0; tick <= 8; tick++) Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out var courting), Is.True);
+            Assert.That(courting.Stage, Is.EqualTo(RabbitBondStage.Courting));
+
+            run.Cells.SetCell(5, 1, run.Cells.GetCell(3, 1));
+            run.Cells.SetCell(3, 1, outsider);
+            for (var tick = 0; tick < courting.StageDurationTicks + 4; tick++)
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out var waiting), Is.True);
+            Assert.That(waiting.Stage, Is.EqualTo(RabbitBondStage.Courting));
+            Assert.That(waiting.PartnerId, Is.EqualTo(partner.EntityId));
+            Assert.That(waiting.TicksRemaining, Is.Zero);
+            Assert.That(run.TryGetRabbitBond(outsider.EntityId, out _), Is.False);
+
+            run.Cells.SetCell(3, 1, run.Cells.GetCell(5, 1));
+            run.Cells.SetCell(5, 1, run.Cells.GetCell(5, 1).WithoutEntity());
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out var bonding), Is.True);
+            Assert.That(bonding.Stage, Is.EqualTo(RabbitBondStage.Bonding));
+            for (var tick = 0; tick < SimulationRunState.RabbitCourtshipDurationTicks - 8 - courting.StageDurationTicks; tick++)
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out var family), Is.True);
+            Assert.That(family.Stage, Is.EqualTo(RabbitBondStage.Family));
+            Assert.That(run.TryGetRabbitBond(partner.EntityId, out var otherFamily), Is.True);
+            Assert.That(otherFamily.PartnerId, Is.EqualTo(first.EntityId));
+            Assert.That(otherFamily.Stage, Is.EqualTo(RabbitBondStage.Family));
+            Assert.That(run.Metrics.GetActivity(rabbit).Births, Is.EqualTo(1));
+
+            foreach (var position in run.Cells.Topology.PlayableCoordinates)
+            {
+                var cell = run.Cells.GetCell(position.x, position.y);
+                if (cell.IsCreature && cell.EntityId != first.EntityId && cell.EntityId != partner.EntityId)
+                    run.Cells.SetCell(position.x, position.y, cell.WithoutEntity());
+            }
+            run.Cells.SetCell(2, 1, run.Cells.GetCell(2, 1).WithReproductionCooldown(0));
+            run.Cells.SetCell(3, 1, run.Cells.GetCell(3, 1).WithReproductionCooldown(0));
+            run.Cells.SetCell(2, 0, outsider);
+            for (var tick = 0; tick < SimulationRunState.RabbitCourtshipDurationTicks + 1; tick++)
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.Metrics.GetActivity(rabbit).Births, Is.EqualTo(1));
+            Assert.That(run.TryGetRabbitBond(outsider.EntityId, out _), Is.False);
+
+            run.Cells.SetCell(3, 1, run.Cells.GetCell(3, 1).WithoutEntity());
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out _), Is.False);
+            Assert.That(runner.AdvanceOneTick(), Is.True);
+            Assert.That(run.TryGetRabbitBond(first.EntityId, out var renewed), Is.True);
+            Assert.That(renewed.Stage, Is.EqualTo(RabbitBondStage.Attraction));
+            Assert.That(renewed.PartnerId, Is.EqualTo(outsider.EntityId));
+        }
+
         [TestCase(0)]
         [TestCase(1)]
         public void RabbitJourneyTracksBothParentsThroughBirthAndCheckpoint(int gestationTicks)
@@ -3590,12 +3902,12 @@ namespace SaltyGame.Tests
             cells.SetCell(1, 0, parent);
             cells.SetCell(2, 0, mate);
             cells.SetCell(4, 0, unrelated);
-            var run = new SimulationRunState(cells, rabbit, seed: 11, durationSeconds: 10f, enableCreatureProgression: true);
-            run.ConfigureContinuousPhases(SimulationRunState.CreatureMatingDurationTicks + gestationTicks + 1);
+            var run = new SimulationRunState(cells, rabbit, seed: 11, durationSeconds: 50f, enableCreatureProgression: true);
+            run.ConfigureContinuousPhases(SimulationRunState.RabbitCourtshipDurationTicks + gestationTicks + 1);
             run.Metrics.CaptureDetailedEvents = false;
             var runner = new SpeciesSimulationRunner(run, rules, stepSeconds: 0.1f);
 
-            for (var elapsed = 0; elapsed <= SimulationRunState.CreatureMatingDurationTicks; elapsed++)
+            for (var elapsed = 0; elapsed <= SimulationRunState.RabbitCourtshipDurationTicks; elapsed++)
                 Assert.That(runner.AdvanceOneTick(), Is.True);
             var pairing = run.GetCreatureRelationships(rabbit, parent.EntityId).Single(entry => entry.OtherId == mate.EntityId);
             Assert.That(pairing.IsMate, Is.True);
@@ -3632,7 +3944,7 @@ namespace SaltyGame.Tests
             restored.Cells.SetCell(2, 0, unrelated);
             var restoredRunner = new SpeciesSimulationRunner(restored, rules, stepSeconds: 0.1f);
             Assert.That(restored.ContinueWithoutUpgrade(), Is.True);
-            for (var tick = 0; tick <= SimulationRunState.CreatureMatingDurationTicks + gestationTicks; tick++)
+            for (var tick = 0; tick <= SimulationRunState.RabbitCourtshipDurationTicks + gestationTicks; tick++)
                 Assert.That(restoredRunner.AdvanceOneTick(), Is.True);
 
             var grandchild = restored.Cells.GetCell(0, 0);
@@ -3925,6 +4237,48 @@ namespace SaltyGame.Tests
         }
 
         [Test]
+        public void CamouflagePreventsNewFoxSightingsOfRabbitsBeyondContactRange()
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var fox = new SpeciesId("fox");
+            var camouflagedRabbit = new SpeciesUpgrade(SpeciesUpgradeCatalog.CamouflageId, 5,
+                SpeciesUpgradeType.CamouflageChance, 1f);
+            var rabbitRules = CreateRules(movementSpeed: 0f, metabolism: 0);
+            var foxRules = new SpeciesRules(
+                movementSpeed: 0f, movementPattern: EmptyPattern,
+                attackPattern: EmptyPattern, attackAmount: 0, blockPattern: EmptyPattern, blockAmount: 0,
+                dietPattern: EmptyPattern, dietTarget: rabbit, reproductionPattern: EmptyPattern,
+                reproductionNeighborCount: 0, metabolism: 0, forageBelowEnergy: 8,
+                awareness: new SpeciesAwarenessRules(visionRange: 4), role: SpeciesRole.Carnivore);
+            var ecosystem = new Dictionary<SpeciesId, SpeciesRules> { [rabbit] = rabbitRules, [fox] = foxRules };
+            var cells = new Grid<SpeciesCell>(5, 1);
+            var prey = new SpeciesCell(rabbit, energy: 8);
+            var searcher = new SpeciesCell(fox, energy: 2);
+            cells.SetCell(0, 0, searcher);
+            cells.SetCell(3, 0, prey);
+
+            Assert.That(SpeciesPerception.TryFindFoodTarget(cells, 0, 0, foxRules, new System.Random(5),
+                out _, ecosystem), Is.True);
+            Assert.Throws<ArgumentException>(() => camouflagedRabbit.CreateSnapshot(fox));
+            ecosystem[rabbit] = camouflagedRabbit.CreateSnapshot(rabbit).Apply(rabbitRules);
+            Assert.That(foxRules.Awareness.CamouflageChance, Is.Zero);
+
+            var metrics = new SpeciesSimulationMetrics();
+            var next = SpeciesSimulation.Step(cells, ecosystem, seed: 5, metrics: metrics);
+            Assert.That(next.GetCell(0, 0).BehaviorState, Is.Not.EqualTo(SpeciesBehaviorState.Hunting));
+            var cue = metrics.ActionCues.Single(item => item.Kind == SimulationActionKind.Camouflage);
+            Assert.That(cue.EntityId, Is.EqualTo(prey.EntityId));
+            Assert.That(cue.AttackerEntityId, Is.EqualTo(searcher.EntityId));
+
+            Assert.That(SpeciesPerception.TryFindFoodTarget(cells, 0, 0, foxRules, new System.Random(5),
+                out _, ecosystem, pursuedPreyId: prey.EntityId), Is.True);
+            cells.SetCell(3, 0, default);
+            cells.SetCell(1, 0, prey);
+            Assert.That(SpeciesPerception.TryFindFoodTarget(cells, 0, 0, foxRules, new System.Random(5),
+                out _, ecosystem), Is.True);
+        }
+
+        [Test]
         public void RabbitFleesApproachingFoxWhileFoxPursuesVisibleRabbit()
         {
             var rabbit = new SpeciesId("rabbit");
@@ -3934,7 +4288,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [rabbit] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: leftRight,
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -3949,7 +4303,7 @@ namespace SaltyGame.Tests
                     metabolism: 0,
                     awareness: new SpeciesAwarenessRules(visionRange: 2, intelligence: 1)),
                 [fox] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: right,
                     attackPattern: leftRight,
                     attackAmount: 0,
@@ -4043,13 +4397,14 @@ namespace SaltyGame.Tests
                 fasterRabbit.FoodReserve,
                 entityId: fasterRabbit.EntityId));
 
-            var escapedTwice = SpeciesSimulation.Step(
+            var escapedWithUpgrade = SpeciesSimulation.Step(
                 fasterThreatened,
                 fasterRules,
                 seed: 11,
                 previousSource: previousFasterThreatened);
 
-            Assert.That(escapedTwice.GetCell(4, 0).SpeciesId, Is.EqualTo(rabbit));
+            Assert.That(escapedWithUpgrade.GetCell(3, 0).EntityId, Is.EqualTo(fasterRabbit.EntityId));
+            Assert.That(escapedWithUpgrade.GetCell(4, 0).IsCreature, Is.False);
         }
 
         [Test]
@@ -4157,7 +4512,7 @@ namespace SaltyGame.Tests
             source.SetCell(4, 0, new SpeciesCell(SpeciesIds.Herbivore, energy: 5));
             var cardinal = SpeciesRuleDefaults.CreateCardinalPattern();
             var herbivoreRules = new SpeciesRules(
-                movementSpeed: 1f,
+                movementSpeed: 2.7f,
                 movementPattern: cardinal,
                 attackPattern: EmptyPattern,
                 attackAmount: 0,
@@ -4222,7 +4577,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesArchetype, SpeciesRules>
             {
                 [SpeciesArchetype.Carnivore] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: right,
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -4262,7 +4617,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [SpeciesIds.Herbivore] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: right,
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -4370,7 +4725,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesArchetype, SpeciesRules>
             {
                 [SpeciesArchetype.Herbivore] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: cardinal,
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -4400,7 +4755,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesArchetype, SpeciesRules>
             {
                 [SpeciesArchetype.Carnivore] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: SpeciesRuleDefaults.CreateMoorePattern(),
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -4445,16 +4800,21 @@ namespace SaltyGame.Tests
             Assert.That(destinations.Count, Is.GreaterThan(1));
         }
 
-        [Test]
-        public void FractionalMovementSpeedUsesASeededChanceForTheNextMove()
+        [TestCase(0f, 1, false)]
+        [TestCase(2.2f, 1, false)]
+        [TestCase(2.7f, 1, true)]
+        [TestCase(10f, 1, true)]
+        [TestCase(10f, 2, false)]
+        public void MovementUsesAtMostOneAdjacentCellPerTick(float movementSpeed, int offset, bool movesOnFirstTick)
         {
             var source = new Grid<SpeciesCell>(3, 1);
-            source.SetCell(0, 0, new SpeciesCell(SpeciesIds.Herbivore, energy: 10));
+            var creature = new SpeciesCell(SpeciesIds.Herbivore, energy: 10);
+            source.SetCell(0, 0, creature);
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [SpeciesIds.Herbivore] = new SpeciesRules(
-                    movementSpeed: 1.5f,
-                    movementPattern: new GridPattern(new[] { Vector2Int.right }),
+                    movementSpeed: movementSpeed,
+                    movementPattern: new GridPattern(new[] { new Vector2Int(offset, 0) }),
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
                     blockPattern: EmptyPattern,
@@ -4466,21 +4826,72 @@ namespace SaltyGame.Tests
                     reproductionChance: 0f,
                     metabolism: 0),
             };
-            var oneMoveRuns = 0;
-            var twoMoveRuns = 0;
-
             for (var seed = 0; seed < 32; seed++)
             {
                 var metrics = new SpeciesSimulationMetrics();
-                SpeciesSimulation.Step(source, rules, seed, metrics: metrics);
-                var moves = metrics.GetActivity(SpeciesIds.Herbivore).MovementSteps;
-                oneMoveRuns += moves == 1 ? 1 : 0;
-                twoMoveRuns += moves == 2 ? 1 : 0;
+                var next = SpeciesSimulation.Step(source, rules, seed, metrics: metrics);
+                var moved = next.GetCell(1, 0).EntityId == creature.EntityId;
+                Assert.That(moved, Is.EqualTo(movesOnFirstTick), $"Seed {seed}");
+                Assert.That(next.GetCell(moved ? 0 : 1, 0).IsCreature, Is.False, $"Seed {seed}");
+                Assert.That(next.GetCell(moved ? 1 : 0, 0).EntityId, Is.EqualTo(creature.EntityId), $"Seed {seed}");
+                Assert.That(next.GetCell(2, 0).IsCreature, Is.False, $"Seed {seed}");
+                Assert.That(metrics.GetActivity(SpeciesIds.Herbivore).MovementSteps,
+                    Is.EqualTo(moved ? 1 : 0), $"Seed {seed}");
             }
+        }
 
-            Assert.That(oneMoveRuns, Is.GreaterThan(0));
-            Assert.That(twoMoveRuns, Is.GreaterThan(0));
-            Assert.That(oneMoveRuns + twoMoveRuns, Is.EqualTo(32));
+        [TestCase(2, true)]
+        [TestCase(3, false)]
+        public void CriticalHungerMakesGrazingTakePrecedenceOverMating(int energy, bool starving)
+        {
+            var right = new GridPattern(new[] { Vector2Int.right });
+            var left = new GridPattern(new[] { Vector2Int.left });
+            var rabbit = SpeciesIds.Herbivore;
+            var rules = new SpeciesRules(
+                0f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0, left, SpeciesIds.Plant, right, 1,
+                reproductionChance: 1f, metabolism: 0, maximumEnergy: 10, starvingEnergyThreshold: 2,
+                awareness: new SpeciesAwarenessRules(visionRange: 1));
+            var ecosystem = new Dictionary<SpeciesId, SpeciesRules>(SpeciesRuleDefaults.Create()) { [rabbit] = rules };
+            var source = new Grid<SpeciesCell>(4, 1);
+            source.SetCell(0, 0, SpeciesCell.Grass(5f));
+            source.SetCell(1, 0, new SpeciesCell(rabbit, energy: energy));
+            source.SetCell(2, 0, new SpeciesCell(rabbit, energy: 8));
+
+            Assert.That(rules.IsStarving(energy), Is.EqualTo(starving));
+            var next = SpeciesSimulation.Step(source, ecosystem, seed: 17);
+
+            var creature = next.GetCell(1, 0);
+            Assert.That(creature.BehaviorState, Is.EqualTo(starving ? SpeciesBehaviorState.Eating : SpeciesBehaviorState.Mating));
+            if (starving)
+            {
+                Assert.That(creature.Energy, Is.GreaterThan(energy));
+                Assert.That(rules.IsStarving(creature.Energy), Is.False);
+                Assert.That(next.GetCell(3, 0).IsCreature, Is.False);
+            }
+        }
+
+        [TestCase(2, true)]
+        [TestCase(3, false)]
+        public void StarvingSpeedModifierOnlyAppliesAtCriticalEnergy(int energy, bool moves)
+        {
+            var right = new GridPattern(new[] { Vector2Int.right });
+            var rabbit = SpeciesIds.Herbivore;
+            var rules = new SpeciesRules(
+                2.2f, right, EmptyPattern, 0, EmptyPattern, 0, EmptyPattern, SpeciesIds.Plant, EmptyPattern, 0,
+                metabolism: 0, maximumEnergy: 10, starvingEnergyThreshold: 1);
+            rules = SpeciesAttributeRegistry.Apply(rules, new SpeciesUpgradeModifier(SpeciesAttributeIds.StarvingEnergyThreshold, 1));
+            var sprint = new SpeciesUpgrade("test.starving-sprint", 0, SpeciesUpgradeType.StarvingMovementSpeedBonus, 0.5f);
+            var upgraded = sprint.Apply(rules);
+            Assert.That(sprint.CreateSnapshot(rabbit).Modifiers[0].AttributeId, Is.EqualTo(SpeciesAttributeIds.StarvingMovementSpeedBonus));
+            Assert.That(upgraded.StarvingEnergyThreshold, Is.EqualTo(2));
+            var ecosystem = new Dictionary<SpeciesId, SpeciesRules> { [rabbit] = upgraded };
+            var source = new Grid<SpeciesCell>(3, 1);
+            source.SetCell(0, 0, new SpeciesCell(rabbit, energy: energy));
+
+            var next = SpeciesSimulation.Step(source, ecosystem, seed: 17);
+
+            Assert.That(next.GetCell(1, 0).IsCreature, Is.EqualTo(moves));
+            Assert.That(next.GetCell(2, 0).IsCreature, Is.False);
         }
 
         [Test]
@@ -4632,6 +5043,35 @@ namespace SaltyGame.Tests
             Assert.That(rules[rabbit].HasMatingEnergy(12), Is.False);
             Assert.That(rules[rabbit].HasMatingEnergy(24), Is.True);
             Assert.That(metrics.GetActivity(rabbit).FoodActionSuccesses, Is.GreaterThan(0));
+        }
+
+        [TestCase(2, SimulationActionKind.AteWhileStarving)]
+        [TestCase(4, SimulationActionKind.Ate)]
+        public void PlantFeedingCueUsesEnergyFromBeforeTheBite(int energy, SimulationActionKind expectedCue)
+        {
+            var rabbit = new SpeciesId("rabbit");
+            var source = new Grid<SpeciesCell>(2, 1);
+            source.SetCell(0, 0, new SpeciesCell(rabbit, energy: energy));
+            source.SetCell(1, 0, new SpeciesCell(SpeciesIds.Plant, foodReserve: 6));
+            var adjacent = new GridPattern(new[] { Vector2Int.right });
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [SpeciesIds.Plant] = new SpeciesRules(movementSpeed: 0, movementPattern: EmptyPattern,
+                    attackPattern: EmptyPattern, attackAmount: 0, blockPattern: EmptyPattern, blockAmount: 0,
+                    dietPattern: EmptyPattern, dietTarget: null, reproductionPattern: EmptyPattern,
+                    reproductionNeighborCount: 0, energyValue: 1, metabolism: 0, role: SpeciesRole.Plant),
+                [rabbit] = new SpeciesRules(movementSpeed: 0, movementPattern: EmptyPattern,
+                    attackPattern: adjacent, attackAmount: 1, blockPattern: EmptyPattern, blockAmount: 0,
+                    dietPattern: adjacent, dietTarget: SpeciesArchetype.Plant,
+                    reproductionPattern: EmptyPattern, reproductionNeighborCount: 0,
+                    metabolism: 0, maximumEnergy: 10, forageBelowEnergy: 5, starvingEnergyThreshold: 2),
+            };
+            var metrics = new SpeciesSimulationMetrics();
+
+            var next = SpeciesSimulation.Step(source, rules, seed: 42, metrics: metrics);
+
+            Assert.That(next.GetCell(0, 0).Energy, Is.GreaterThan(2));
+            Assert.That(metrics.ActionCues.Single().Kind, Is.EqualTo(expectedCue));
         }
 
         [Test]
@@ -4955,7 +5395,7 @@ namespace SaltyGame.Tests
                 .WithScentMarker(new SpeciesScentMarker(rabbit, 77, 1, true)));
             var right = new GridPattern(new[] { Vector2Int.right });
             var mobileRules = new Dictionary<SpeciesId, SpeciesRules> {
-                [fox] = new SpeciesRules(1f, right, EmptyPattern, 0, EmptyPattern, 0,
+                [fox] = new SpeciesRules(2.7f, right, EmptyPattern, 0, EmptyPattern, 0,
                     EmptyPattern, (SpeciesId?)null, EmptyPattern, 0,
                     metabolism: 0, role: SpeciesRole.Carnivore) };
             moving = SpeciesSimulation.Step(moving, mobileRules, 42);
@@ -4967,7 +5407,7 @@ namespace SaltyGame.Tests
             rabbitMoving.SetCell(0, 0, new SpeciesCell(rabbit, energy: 1));
             var rabbitId = rabbitMoving.GetCell(0, 0).EntityId;
             var rabbitRules = new Dictionary<SpeciesId, SpeciesRules> {
-                [rabbit] = new SpeciesRules(1f, right, EmptyPattern, 0, EmptyPattern, 0,
+                [rabbit] = new SpeciesRules(2.7f, right, EmptyPattern, 0, EmptyPattern, 0,
                     EmptyPattern, (SpeciesId?)null, EmptyPattern, 0, metabolism: 0) };
             rabbitMoving = SpeciesSimulation.Step(rabbitMoving, rabbitRules, 42);
             Assert.That(rabbitMoving.GetCell(0, 0).ScentMarker.OwnerEntityId, Is.EqualTo(rabbitId));
@@ -4991,7 +5431,7 @@ namespace SaltyGame.Tests
             var rabbit = new SpeciesId("rabbit");
             var fox = new SpeciesId("fox");
             var right = new GridPattern(new[] { Vector2Int.right });
-            var foxRules = new SpeciesRules(1f, right, right, 0, EmptyPattern, 0,
+            var foxRules = new SpeciesRules(2.7f, right, right, 0, EmptyPattern, 0,
                 right, rabbit, EmptyPattern, 0, metabolism: 0,
                 awareness: new SpeciesAwarenessRules(visionRange: 1),
                 role: SpeciesRole.Carnivore, forageBelowEnergy: 100);
@@ -6221,7 +6661,7 @@ namespace SaltyGame.Tests
         {
             var rules = SpeciesRuleDefaults.Create();
             var source = new Grid<SpeciesCell>(3, 1);
-            source.SetCell(1, 0, new SpeciesCell(SpeciesIds.Herbivore, health: 10, energy: 6));
+            source.SetCell(1, 0, new SpeciesCell(SpeciesIds.Herbivore, health: 10, energy: 6, age: 10));
             source.SetCell(2, 0, new SpeciesCell(SpeciesIds.Carnivore, energy: 6));
 
             var next = SpeciesSimulation.Step(
@@ -6243,7 +6683,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [rabbit] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: right,
                     attackPattern: EmptyPattern,
                     attackAmount: 0,
@@ -6415,7 +6855,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [fox] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: horizontal,
                     attackPattern: horizontal,
                     attackAmount: 2,
@@ -6473,7 +6913,7 @@ namespace SaltyGame.Tests
             var rules = new Dictionary<SpeciesId, SpeciesRules>
             {
                 [SpeciesIds.Herbivore] = new SpeciesRules(
-                    movementSpeed: 1f,
+                    movementSpeed: 2.7f,
                     movementPattern: movement,
                     attackPattern: movement,
                     attackAmount: 0,
@@ -6964,7 +7404,7 @@ namespace SaltyGame.Tests
         {
             var right = new GridPattern(new[] { Vector2Int.right });
             var rules = new Dictionary<SpeciesId, SpeciesRules> {
-                [SpeciesIds.Herbivore] = new SpeciesRules(1f, right, EmptyPattern, 0,
+                [SpeciesIds.Herbivore] = new SpeciesRules(2.7f, right, EmptyPattern, 0,
                     EmptyPattern, 0, EmptyPattern, null, EmptyPattern, 0,
                     reproductionChance: 0f, metabolism: 0) };
             var cell = new SpeciesCell(SpeciesIds.Herbivore, energy: 20);

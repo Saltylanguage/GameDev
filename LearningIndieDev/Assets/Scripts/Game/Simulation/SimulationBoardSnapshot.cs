@@ -28,7 +28,8 @@ namespace SaltyGame
             int[] desertVertices,
             int[] waterVertices,
             int[] burrowCellIndices,
-            IReadOnlyDictionary<SpeciesId, SpeciesRole> speciesRoles)
+            IReadOnlyDictionary<SpeciesId, SpeciesRole> speciesRoles,
+            IReadOnlyList<SimulationActionCue> camouflageCues)
         {
             Width = width;
             Height = height;
@@ -43,6 +44,7 @@ namespace SaltyGame
             this.waterVertices = waterVertices;
             this.burrowCellIndices = new HashSet<int>(burrowCellIndices);
             this.speciesRoles = speciesRoles;
+            CamouflageCues = camouflageCues;
         }
 
         public static SimulationBoardSnapshot Create(
@@ -96,6 +98,11 @@ namespace SaltyGame
                 }
             }
 
+            var camouflageCues = new List<SimulationActionCue>();
+            foreach (var cue in run.Metrics.ActionCues)
+                if (cue.Kind == SimulationActionKind.Camouflage && cue.Species == playerSpecies)
+                    camouflageCues.Add(cue);
+
             return new SimulationBoardSnapshot(
                 run.Cells.Width,
                 run.Cells.Height,
@@ -109,7 +116,8 @@ namespace SaltyGame
                 desertVertices,
                 waterVertices,
                 run.CopyRabbitBurrowCellIndices(),
-                speciesRoles);
+                speciesRoles,
+                camouflageCues.AsReadOnly());
         }
 
         public int Width { get; }
@@ -120,6 +128,7 @@ namespace SaltyGame
         public SimulationRunStatus Status { get; }
         public SpeciesId PlayerSpecies { get; }
         public bool UsesCreatureCues { get; }
+        public IReadOnlyList<SimulationActionCue> CamouflageCues { get; }
         public IReadOnlyList<SimulationCellSnapshot> Cells => cells;
         public IReadOnlyDictionary<SpeciesId, SpeciesRole> SpeciesRoles => speciesRoles;
 

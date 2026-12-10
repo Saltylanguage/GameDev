@@ -93,7 +93,9 @@ namespace SaltyGame
             float crowdingEnergyReduction = 0f,
             int gestationTicks = 0,
             int maximumHealth = 1,
-            int maximumPopulation = 0)
+            int maximumPopulation = 0,
+            int starvingEnergyThreshold = 0,
+            float starvingMovementSpeedBonus = 0f)
         {
             if (movementSpeed < 0f)
             {
@@ -225,6 +227,11 @@ namespace SaltyGame
                 throw new ArgumentOutOfRangeException(nameof(forageBelowEnergy), forageBelowEnergy, "Forage energy threshold cannot be negative.");
             }
 
+            if (starvingEnergyThreshold < 0)
+                throw new ArgumentOutOfRangeException(nameof(starvingEnergyThreshold));
+            if (float.IsNaN(starvingMovementSpeedBonus) || float.IsInfinity(starvingMovementSpeedBonus))
+                throw new ArgumentOutOfRangeException(nameof(starvingMovementSpeedBonus));
+
             if (maximumEnergy < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(maximumEnergy), maximumEnergy, "Maximum energy cannot be negative.");
@@ -298,6 +305,8 @@ namespace SaltyGame
             MaxReproductionGroupSize = maxReproductionGroupSize;
             StartingEnergy = startingEnergy;
             ForageBelowEnergy = forageBelowEnergy;
+            StarvingEnergyThreshold = starvingEnergyThreshold;
+            StarvingMovementSpeedBonus = starvingMovementSpeedBonus;
             WiltChance = wiltChance;
             CrowdingMetabolismMultiplier = crowdingMetabolismMultiplier;
             StartingFoodReserve = startingFoodReserve;
@@ -345,6 +354,9 @@ namespace SaltyGame
             ? EnergyFromMaximumFraction(ForageThresholdFraction)
             : ForageBelowEnergy;
 
+        public bool IsStarving(int energy) => DietTargetId.HasValue && StarvingEnergyThreshold > 0
+            && energy <= StarvingEnergyThreshold && (MaximumEnergy <= 0 || energy < MaximumEnergy);
+
         public int MatingEnergyCost => MatingEnergyCostFraction > 0f && MaximumEnergy > 0
             ? EnergyFromMaximumFraction(MatingEnergyCostFraction)
             : ReproductionFoodRequired;
@@ -390,6 +402,8 @@ namespace SaltyGame
         public int MaxReproductionGroupSize { get; }
         public int StartingEnergy { get; }
         public int ForageBelowEnergy { get; }
+        public int StarvingEnergyThreshold { get; }
+        public float StarvingMovementSpeedBonus { get; }
         public bool ForagesUntilFull { get; }
         public int EnergyLossIntervalTicks { get; }
         public float ForageThresholdFraction { get; }

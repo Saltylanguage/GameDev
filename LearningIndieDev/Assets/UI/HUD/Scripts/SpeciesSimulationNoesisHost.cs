@@ -206,7 +206,8 @@ namespace SaltyGame
             }
             else if (args.PropertyName == nameof(VM_SimulationBoard.HasSelection))
             {
-                simulationBoard?.SetSelectedCell(boardViewModel.SelectedX, boardViewModel.SelectedY, boardViewModel.IsTrackingCreature);
+                simulationBoard?.SetSelectedCell(boardViewModel.SelectedX, boardViewModel.SelectedY,
+                    boardViewModel.IsTrackingCreature, boardViewModel.RelatedCreatureId);
             }
         }
 
@@ -235,7 +236,8 @@ namespace SaltyGame
             }
 
             simulationBoard.SetSnapshot(boardViewModel.Snapshot);
-            simulationBoard.SetSelectedCell(boardViewModel.SelectedX, boardViewModel.SelectedY, boardViewModel.IsTrackingCreature);
+            simulationBoard.SetSelectedCell(boardViewModel.SelectedX, boardViewModel.SelectedY,
+                boardViewModel.IsTrackingCreature, boardViewModel.RelatedCreatureId);
             simulationBoard.SetForestEdgeFlourishes(viewModel.ForestEdgeFlourishes);
             ApplyBoardZoom();
             simulationBoard.SetFoxHuntCue(

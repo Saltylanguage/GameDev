@@ -13,6 +13,10 @@ namespace SaltyGame
         Attacking,
         Threatened,
         Dead,
+        SeekingWater,
+        Drinking,
+        Resting,
+        SeekingCover,
     }
 
     public enum SpeciesDeathCause
@@ -24,9 +28,14 @@ namespace SaltyGame
         Wilt,
         PopulationLimit,
         ResourceConsumed,
+        Dehydration,
     }
 
-    public enum SimulationActionKind { Ate, Hit, StoppedAttack, ReproductiveDrive, AvoidedAttack }
+    public enum SimulationActionKind
+    {
+        Ate, Hit, StoppedAttack, ReproductiveDrive, AvoidedAttack, Camouflage,
+        PursuitStarted, EscapeInstinct, ToughHide, AteWhileStarving,
+    }
 
     public readonly struct SimulationActionCue
     {
@@ -1129,6 +1138,11 @@ namespace SaltyGame
             {
                 queue = new Queue<SimulationActionCue>(limitPerKind);
                 actionCues.Add(kind, queue);
+            }
+            if (kind == SimulationActionKind.Camouflage)
+            {
+                foreach (var cue in queue)
+                    if (cue.EntityId == creature.EntityId && currentTick - cue.Tick < 5) return;
             }
             if (queue.Count == limitPerKind) queue.Dequeue();
             queue.Enqueue(new SimulationActionCue(kind, x, y, currentTick, creature, attacker));

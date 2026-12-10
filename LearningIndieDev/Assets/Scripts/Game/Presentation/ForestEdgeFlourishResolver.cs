@@ -15,16 +15,12 @@ namespace SaltyGame
 
         public static int Resolve(SimulationCellSnapshot cell, int x, int y)
         {
-            if (!cell.IsPassable || cell.TerrainId != TerrainIds.Grass
-                || cell.TerrainVariantMask != TerrainTileResolver.FullMask)
+            if (!cell.IsPassable || cell.TerrainId != TerrainIds.Grass)
             {
                 return -1;
             }
 
-            // Coordinate hashing keeps decorations still without consuming simulation randomness.
-            var hash = unchecked((uint)x * 73856093u ^ (uint)y * 19349663u);
-            hash = unchecked((hash ^ (hash >> 13)) * 1274126177u);
-            return hash % 30u == 0 ? (int)((hash / 30u) % (uint)Names.Length) : -1;
+            return HabitatCover.ResolveFlourishIndex(x, y, cell.TerrainVariantMask);
         }
     }
 }

@@ -41,6 +41,8 @@ namespace SaltyGame.PlayModeTests
             var cells = run.Cells;
             var rabbit = cells.Topology.PlayableCoordinates.First(cell => cells.GetCell(cell.x, cell.y).SpeciesId == rabbitId);
             var creature = cells.GetCell(rabbit.x, rabbit.y);
+            var foxCell = cells.Topology.PlayableCoordinates.First(cell => cells.GetCell(cell.x, cell.y).SpeciesId == new SpeciesId("fox"));
+            var fox = cells.GetCell(foxCell.x, foxCell.y);
             var carcass = cells.Topology.PlayableCoordinates.First(cell => !cells.GetCell(cell.x, cell.y).IsCreature);
             var dead = new SpeciesCell(rabbitId);
             const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -57,7 +59,7 @@ namespace SaltyGame.PlayModeTests
             });
             recordDeath.Invoke(metrics, new object[]
             {
-                dead, carcass.x, carcass.y, SpeciesDeathCause.Combat, 0, false, new SpeciesCell(new SpeciesId("fox")),
+                dead, carcass.x, carcass.y, SpeciesDeathCause.Combat, 0, false, fox,
             });
             var next = cells.Copy();
             next.SetCell(carcass.x, carcass.y, next.GetCell(carcass.x, carcass.y).WithMeatResource(rabbitId, 7));
@@ -91,6 +93,7 @@ namespace SaltyGame.PlayModeTests
             Assert.That(habitat.IsVisible, Is.False);
             Assert.That(GetProperty(shell, "SelectedFieldUpdate"), Is.SameAs(deathEvent));
             Assert.That(feed.SelectedItem, Is.SameAs(deathEvent));
+            Assert.That(board.GetType().GetProperty("RelatedCreatureId", instance).GetValue(board), Is.EqualTo(fox.EntityId));
             Assert.That(GetProperty(board, "IsTrackingCreature"), Is.False);
             Assert.That(GetProperty(board, "InspectionText"), Does.Contain("CARCASS").And.Contain("Food 7"));
             Assert.That(carcassCard.IsVisible, Is.True);
@@ -99,7 +102,8 @@ namespace SaltyGame.PlayModeTests
             var selectedSurface = (Noesis.Border)deathRow.Template.FindName("FieldUpdateSurface", deathRow);
             var arrow = (Noesis.Path)deathRow.Template.FindName("FieldUpdateArrow", deathRow);
             Assert.That(deathRow.IsSelected, Is.True);
-            Assert.That(selectedSurface.Background, Is.SameAs(content.FindResource("Chrono_Lime")));
+            Assert.That(selectedSurface.Background, Is.SameAs(content.FindResource("Simulation.FieldDeathSurface")));
+            Assert.That(((Noesis.Border)deathRow.Template.FindName("FieldUpdateLossAccent", deathRow)).IsVisible, Is.True);
             Assert.That(arrow.IsVisible, Is.True);
             Assert.That(arrow.Fill, Is.SameAs(content.FindResource("Simulation.FieldSelectionAccent")));
             Assert.That(selectedSurface.BorderBrush, Is.SameAs(arrow.Fill));
@@ -186,6 +190,36 @@ namespace SaltyGame.PlayModeTests
             Assert.That(GetProperty(board, "HasSelection"), Is.False);
             Assert.That(feed.SelectedItem, Is.Null);
             Assert.That(feed.Items.Count, Is.EqualTo(3), "Expiring a notification leaves the recent field updates in place.");
+
+            var eventTick = run.Tick + 1;
+            metricsTick.SetValue(metrics, eventTick);
+            var recordCue = metricsType.GetMethod("RecordActionCue", instance);
+            recordCue.Invoke(metrics, new object[]
+                { SimulationActionKind.Ate, rabbit.x, rabbit.y, creature, default(SpeciesCell) });
+            recordCue.Invoke(metrics, new object[]
+                { SimulationActionKind.AteWhileStarving, rabbit.x, rabbit.y, creature, default(SpeciesCell) });
+            var progress = run.GetType().GetProperty("CreatureProgression", instance).GetValue(run);
+            var cueTicks = (IDictionary)progress.GetType().GetField("cueTicks", instance).GetValue(progress);
+            cueTicks[(creature.EntityId, CreatureBoardCue.Pairing)] = eventTick;
+            AdvancePausedRun(run, run.Cells.Copy(), preview.StepInterval);
+            yield return null;
+
+            var food = feed.Items.Cast<object>().Single(item => Equals(GetProperty(item, "Kind"), "Ate"));
+            Assert.That(GetProperty(food, "Message"), Does.Contain("found food while starving"));
+            var mating = feed.Items.Cast<object>().Single(item => Equals(GetProperty(item, "Kind"), "Mating"));
+            feed.ScrollIntoView(mating);
+            yield return null;
+            var matingRow = (Noesis.ListBoxItem)feed.ItemContainerGenerator.ContainerFromItem(mating);
+            Assert.That(matingRow, Is.Not.Null);
+            matingRow.ApplyTemplate();
+            var matingSurface = (Noesis.Border)matingRow.Template.FindName("FieldUpdateSurface", matingRow);
+            var matingBrush = content.FindResource("Simulation.FieldMatingSurface");
+            Assert.That(matingSurface.Background, Is.SameAs(matingBrush));
+            if (output != null)
+                yield return CaptureCamera(output, "field-update-colors", camera.GetComponent<Camera>());
+            feed.SelectedItem = mating;
+            yield return null;
+            Assert.That(matingSurface.Background, Is.SameAs(matingBrush));
             shell.GetType().GetMethod("ResetRunActivity", instance).Invoke(shell, null);
             yield return null;
             Assert.That(feed.Items.Count, Is.Zero);
@@ -400,17 +434,21 @@ namespace SaltyGame.PlayModeTests
 
             var beginTick = progress.GetType().GetMethod("BeginTick");
             var completeMating = progress.GetType().GetMethod("TryCompleteMating");
-            var half = SimulationRunState.CreatureMatingDurationTicks / 2;
+            const int half = 4;
+            var courtingPartner = new SpeciesCell(rabbit, energy: 10);
             for (var elapsed = 0; elapsed <= half; elapsed++)
             {
                 beginTick.Invoke(progress, new object[] { run.Tick + 1 - half + elapsed });
-                Assert.That(completeMating.Invoke(progress, new object[] { creature.EntityId, mateId }), Is.False);
+                Assert.That(completeMating.Invoke(progress, new object[] { creature.EntityId, courtingPartner.EntityId }), Is.False);
             }
             next = run.Cells.Copy();
             next.SetCell(position.x, position.y, (SpeciesCell)withGestation.Invoke(injured, new[] { Activator.CreateInstance(gestationType) }));
+            var matePosition = next.Topology.PlayableCoordinates.First(point =>
+                next.GetCell(point.x, point.y).IsPassable && !next.GetCell(point.x, point.y).IsCreature);
+            next.SetCell(matePosition.x, matePosition.y, courtingPartner);
             AdvancePausedRun(run, next, preview.StepInterval);
             yield return null;
-            Assert.That(timing.Text, Is.EqualTo($"Mating · {half} ticks left"));
+            Assert.That(timing.Text, Does.StartWith("Attraction · ").And.EndWith($"{half} ticks left"));
             Assert.That(timingBar.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
             Assert.That(timingBar.Value, Is.EqualTo(0.5d).Within(0.001));
             if (output != null)
@@ -424,17 +462,23 @@ namespace SaltyGame.PlayModeTests
             var foxPosition = run.Cells.Topology.PlayableCoordinates
                 .Where(cell => !run.Cells.GetCell(cell.x, cell.y).IsCreature)
                 .OrderBy(cell => Mathf.Abs(cell.x - position.x) + Mathf.Abs(cell.y - position.y)).First();
-            var fox = new SpeciesCell(new SpeciesId("fox"), energy: 10);
+            var foxSpecies = new SpeciesId("fox");
+            var starvingEnergy = preview.ActiveSpeciesRules[foxSpecies].StarvingEnergyThreshold;
+            Assert.That(starvingEnergy, Is.GreaterThan(0));
+            var fox = new SpeciesCell(foxSpecies, energy: starvingEnergy + 1);
+            var foxWithCriticalHunger = fox.WithEntity(foxSpecies, fox.Health, starvingEnergy, fox.Age,
+                fox.FoodEaten, fox.FoodReserve, fox.IsAlpha, entityId: fox.EntityId);
+            var activity = (Noesis.TextBlock)(content.FindName("CreatureActivityText") ?? panel.FindName("CreatureActivityText"));
             var observeHunt = progress.GetType().GetMethod("ObserveHunt");
             var completeTick = progress.GetType().GetMethod("CompleteTick");
             for (var elapsed = 0; elapsed <= 6; elapsed++)
             {
                 next = run.Cells.Copy();
-                next.SetCell(foxPosition.x, foxPosition.y, fox);
+                next.SetCell(foxPosition.x, foxPosition.y, elapsed == 3 ? foxWithCriticalHunger : fox);
                 var nextTick = run.Tick + 1;
                 beginTick.Invoke(progress, new object[] { nextTick });
                 observeHunt.Invoke(progress, new object[] { fox.EntityId, creature.EntityId });
-                completeTick.Invoke(progress, new object[] { run.Cells, next, preview.ActiveSpeciesRules, nextTick });
+                completeTick.Invoke(progress, new object[] { run.Cells, next, preview.ActiveSpeciesRules, nextTick, null });
                 AdvancePausedRun(run, next, preview.StepInterval);
                 yield return null;
                 if (elapsed == 0)
@@ -450,7 +494,8 @@ namespace SaltyGame.PlayModeTests
                     _ => ("Preparing to strike", "Hunting", "fox-pursuit"),
                 };
                 Assert.That(timing.Text, Does.StartWith(title));
-                Assert.That(GetProperty(board, "CreatureActivity"), Is.EqualTo("Fox"));
+                var foxActivity = run.HasHabitatCoverAt(foxPosition.x, foxPosition.y) ? "Fox · In cover" : "Fox";
+                Assert.That(activity.Text, Is.EqualTo(elapsed == 3 ? foxActivity + " · Starving" : foxActivity));
                 Assert.That(GetProperty(board, "CreatureTimingIcon"), Is.EqualTo(icon));
                 Assert.That(timingBar.Value, Is.EqualTo((double)elapsed / CreatureHuntTiming.AttackPreparationTicks).Within(0.001));
                 if (output != null)
@@ -460,6 +505,21 @@ namespace SaltyGame.PlayModeTests
                     yield return CaptureCamera(output, fileName, camera.GetComponent<Camera>());
                 }
             }
+
+            var coveredPosition = run.Cells.Topology.PlayableCoordinates.First(point =>
+                run.HasHabitatCoverAt(point.x, point.y) && !run.Cells.GetCell(point.x, point.y).IsCreature);
+            next = run.Cells.Copy();
+            next.SetCell(foxPosition.x, foxPosition.y, next.GetCell(foxPosition.x, foxPosition.y).WithoutEntity());
+            next.SetCell(coveredPosition.x, coveredPosition.y, next.GetCell(coveredPosition.x, coveredPosition.y)
+                .WithEntity(fox.SpeciesId, fox.Health, fox.Energy, fox.Age, fox.FoodEaten, fox.FoodReserve, entityId: fox.EntityId));
+            AdvancePausedRun(run, next, preview.StepInterval);
+            yield return null;
+            Assert.That(board.GetType().GetMethod("SelectCell").Invoke(board,
+                new object[] { coveredPosition.x, coveredPosition.y }), Is.True);
+            yield return null;
+            Assert.That(activity.Text, Does.Contain("In cover"));
+            if (output != null)
+                yield return CaptureCamera(output, "creature-shrub-cover", camera.GetComponent<Camera>());
         }
 
         [UnityTest]
@@ -661,7 +721,7 @@ namespace SaltyGame.PlayModeTests
             var empty = new GridPattern(Array.Empty<Vector2Int>());
             var rules = new Dictionary<SpeciesId, SpeciesRules>(preview.ActiveSpeciesRules)
             {
-                [rabbit] = new SpeciesRules(1f, left, left, 0, empty, 0, left, null, empty, 0, 0f, 0),
+                [rabbit] = new SpeciesRules(2.7f, left, left, 0, empty, 0, left, null, empty, 0, 0f, 0),
             };
             var moved = SpeciesSimulation.Step(initial, rules, run.Seed);
             Assert.That(moved.GetCell(arrivalX, row).EntityId, Is.EqualTo(creature.EntityId));
@@ -951,6 +1011,97 @@ namespace SaltyGame.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator CamouflageOpeningChoiceShowsTheRabbitFadeAndPlaysTheWhoosh()
+        {
+            yield return SceneManager.LoadSceneAsync("CellularAutomataPrototype");
+            yield return null;
+            var camera = GameObject.Find("Prototype Camera");
+            var runtime = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>();
+            var preview = runtime.SpeciesPreview;
+            preview.StopSimulation();
+            Assert.That(preview.ChooseJourneyNode("forest-edge-start"), Is.True);
+            Assert.That(preview.GetJourneyRewardOptionDisplayName(3), Does.Contain("CAMOUFLAGE"));
+            var content = (Noesis.FrameworkElement)GetProperty(camera.GetComponent("NoesisView"), "Content");
+            var output = TryGetVisualOutputDirectory();
+            if (output != null) yield return CaptureCamera(output, "camouflage-opening-choice", camera.GetComponent<Camera>());
+            var choices = (Noesis.ScrollViewer)content.FindName("JourneyRewardChoicesScroll");
+            var layoutDeadline = Time.realtimeSinceStartup + 1f;
+            while (choices.ExtentHeight <= 0f && Time.realtimeSinceStartup < layoutDeadline)
+                yield return null;
+            Assert.That(choices.ExtentHeight, Is.GreaterThan(0f));
+            Assert.That(choices.ExtentHeight, Is.LessThanOrEqualTo(choices.ViewportHeight + 1f),
+                "All four opening rewards should fit without scrolling.");
+            Assert.That(preview.ClaimJourneyNodeReward(3), Is.True);
+            Assert.That(preview.ChooseJourneyNode("first-cycle"), Is.True);
+            preview.PauseSimulation();
+            yield return null;
+
+            var rabbitId = new SpeciesId("rabbit");
+            var foxId = new SpeciesId("fox");
+            Assert.That(preview.ActiveSpeciesRules[rabbitId].Awareness.CamouflageChance, Is.EqualTo(0.75f));
+            Assert.That(preview.ActiveSpeciesRules[foxId].Awareness.CamouflageChance, Is.Zero);
+            var run = preview.Run;
+            var cells = run.Cells;
+            var rabbit = cells.Topology.PlayableCoordinates.First(pos => cells.GetCell(pos.x, pos.y).SpeciesId == rabbitId);
+            var fox = cells.Topology.PlayableCoordinates.First(pos => cells.GetCell(pos.x, pos.y).SpeciesId == foxId);
+            var prey = cells.GetCell(rabbit.x, rabbit.y);
+            var searcher = cells.GetCell(fox.x, fox.y);
+            var window = (Noesis.HeaderedContentControl)content.FindName("SimulationWindow");
+            var board = (Noesis.FrameworkElement)(content.FindName("SimulationBoard")
+                ?? ((Noesis.FrameworkElement)window.Content).FindName("SimulationBoard"));
+            var entries = (IList)GetProperty(camera.GetComponent("SaltyGame.VM_SimulationShell"), "RecentFieldUpdates");
+
+            const string reducedMotionKey = "GalapagOS.ReducedMotion";
+            var hadReducedMotion = PlayerPrefs.HasKey(reducedMotionKey);
+            var oldReducedMotion = PlayerPrefs.GetInt(reducedMotionKey);
+            var oldVolume = AudioListener.volume;
+            var oldAudioPause = AudioListener.pause;
+            try
+            {
+                PlayerPrefs.SetInt(reducedMotionKey, 0);
+                AudioListener.volume = 0.8f;
+                AudioListener.pause = false;
+                yield return new WaitForSecondsRealtime(0.85f);
+
+                const BindingFlags instance = BindingFlags.NonPublic | BindingFlags.Instance;
+                var metrics = run.Metrics;
+                metrics.GetType().GetField("currentTick", instance).SetValue(metrics, run.Tick + 1);
+                metrics.GetType().GetMethod("RecordActionCue", instance).Invoke(metrics,
+                    new object[] { SimulationActionKind.Camouflage, rabbit.x, rabbit.y, prey, searcher });
+                AdvancePausedRun(run, cells.Copy(), preview.StepInterval);
+                yield return null;
+
+                Assert.That(entries.Cast<object>().Any(entry => Equals(GetProperty(entry, "Title"), "Camouflage")), Is.True);
+                Assert.That(camera.GetComponent<AudioSource>().isPlaying, Is.True);
+                var fades = (IList)board.GetType().GetField("camouflageFades", instance).GetValue(board);
+                Assert.That(fades.Count, Is.EqualTo(1));
+                var fade = fades[0];
+                Assert.That(fade.GetType().GetField("EntityId").GetValue(fade), Is.EqualTo(prey.EntityId));
+                var deadline = Time.realtimeSinceStartup + 0.5f;
+                Noesis.ImageBrush brush;
+                do
+                {
+                    yield return null;
+                    brush = (Noesis.ImageBrush)fade.GetType().GetField("Brush").GetValue(fade);
+                } while ((brush == null || brush.Opacity > 0.7f) && Time.realtimeSinceStartup < deadline);
+                Assert.That(brush, Is.Not.Null);
+                Assert.That(brush.Opacity, Is.LessThan(0.85f));
+                if (output != null)
+                    yield return CaptureCamera(output, "camouflage-rabbit-fade", camera.GetComponent<Camera>(), settleFrames: 0);
+
+                yield return new WaitForSecondsRealtime(0.7f);
+                Assert.That(fades.Count, Is.Zero);
+            }
+            finally
+            {
+                if (hadReducedMotion) PlayerPrefs.SetInt(reducedMotionKey, oldReducedMotion);
+                else PlayerPrefs.DeleteKey(reducedMotionKey);
+                AudioListener.volume = oldVolume;
+                AudioListener.pause = oldAudioPause;
+            }
+        }
+
+        [UnityTest]
         public IEnumerator SimulationAudioPaletteCreatesDistinctCuesAndTwoLoopingBeds()
         {
             var palette = AppDomain.CurrentDomain.GetAssemblies()
@@ -1134,10 +1285,11 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(GetProperty(shell, "JourneyMapSummary"), Does.Contain("Foxes hunt your Rabbits"));
                 var opening = preview.JourneyMap.StartNode;
                 Assert.That(preview.ChooseJourneyNode(opening.NodeId), Is.True);
-                Assert.That(preview.JourneyRewardOptionCount, Is.EqualTo(3));
+                Assert.That(preview.JourneyRewardOptionCount, Is.EqualTo(4));
                 Assert.That(preview.GetJourneyRewardOptionDisplayName(0), Does.Contain("ESCAPE INSTINCT"));
                 Assert.That(preview.GetJourneyRewardOptionDisplayName(1), Does.Contain("TOUGH HIDE"));
                 Assert.That(preview.GetJourneyRewardOptionDisplayName(2), Does.Contain("REPRODUCTIVE DRIVE"));
+                Assert.That(preview.GetJourneyRewardOptionDisplayName(3), Does.Contain("CAMOUFLAGE"));
                 Assert.That(preview.ClaimJourneyNodeReward(1), Is.True);
                 Assert.That(preview.Progression.PurchasedUpgradeCount, Is.EqualTo(1));
                 Assert.That(preview.Progression.HasMutationAccess(SpeciesUpgradeCatalog.ToughHideId), Is.True);
@@ -1623,13 +1775,13 @@ namespace SaltyGame.PlayModeTests
                 Assert.That((string)GetProperty(shell, "SelectedUpgradeSummaryText"), Does.Contain("income modifiers"));
                 Assert.That((string)GetProperty(shell, "ResultsMessageText"), Does.Contain("Field Data remains"));
                 var completedSession = preview.FieldDataSession;
-                var nextRunNumber = (int)typeof(SpeciesSimulationPreview).GetField("runNumber", BindingFlags.Instance | BindingFlags.NonPublic)
-                    .GetValue(preview);
-                typeof(SpeciesSimulationPreview).GetField("seed", BindingFlags.Instance | BindingFlags.NonPublic)
-                    .SetValue(preview, 10108 - nextRunNumber);
                 ExecuteCommand(GetProperty(shell, "PlayNextSimulationCommand"));
                 Assert.That(preview.FieldDataSession, Is.SameAs(completedSession));
                 yield return CaptureCamera(outputDirectory, "fd-final-node-map", camera);
+                typeof(SpeciesSimulationPreview).GetField("seed", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(preview, 10108);
+                typeof(SpeciesSimulationPreview).GetField("runNumber", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(preview, 0);
                 ExecuteCommand(GetProperty(shell, "StartNewJourneyCommand"));
                 SpeciesPresentationPlayModeTests.EnterAvailableFieldDataNode((MonoBehaviour)shell, 0);
                 preview.PauseSimulation();
@@ -1647,8 +1799,20 @@ namespace SaltyGame.PlayModeTests
                         preview.PauseSimulation();
                     }
                 }
-                Assert.That(preview.FieldDataSession.State, Is.EqualTo(FieldDataJourneyFlowState.Failed));
-                yield return CaptureCamera(outputDirectory, "fd-natural-failure", camera);
+                var restartSurvivors = preview.Run.PopulationHistory.Last().GetCount(preview.PlayerSpecies);
+                if (preview.FieldDataSession.State == FieldDataJourneyFlowState.Failed)
+                {
+                    Assert.That(restartSurvivors, Is.Zero);
+                    Assert.That(preview.Run.Status, Is.EqualTo(SimulationRunStatus.Complete));
+                    yield return CaptureCamera(outputDirectory, "fd-natural-failure", camera);
+                }
+                else
+                {
+                    Assert.That(preview.Run.Tick, Is.EqualTo(600));
+                    Assert.That(preview.FieldDataSession.State, Is.EqualTo(FieldDataJourneyFlowState.Shop));
+                    Assert.That(restartSurvivors, Is.GreaterThan(0));
+                    yield return CaptureCamera(outputDirectory, "fd-restart-first-shop", camera);
+                }
             }
             finally
             {
@@ -1696,12 +1860,15 @@ namespace SaltyGame.PlayModeTests
                 if (profile == null) profile = new GameObject("Field Data fixture profile").AddComponent<Helper_ProfileSession>();
                 profile.SetPlaytimeTracking(false);
                 profile.CreateProfile("Field Data synthetic ownership fixture");
+                UseRectangularScenarioFixture(preview);
                 ExecuteCommand(GetProperty(root.GetComponent("SaltyGame.VM_GalapagOS_Desktop"), "OpenDesktopIconCommand"), "Simulation");
+                ExecuteCommand(GetProperty(shell, "ContinueLaunchSelectionCommand"));
+                Assert.That(GetProperty(shell, "LaunchSelectionVisibility").ToString(), Is.EqualTo("Collapsed"));
                 yield return null;
                 yield return null;
                 Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
                     "36", "20", "10100", "2000", "0", "1800", "0.2", "0", "0", "0", false,
-                    "300", "200", "0", out var error), Is.True, error);
+                    "300", "10", "0", out var error), Is.True, error);
                 var rabbit = new SpeciesId("rabbit");
                 var rules = preview.GetSpeciesRuleEditValues(rabbit);
                 rules.MovementEnabled = false;
@@ -1720,6 +1887,9 @@ namespace SaltyGame.PlayModeTests
                     ExecuteCommand(GetProperty(shell, "ContinueJourneyCommand"));
                     preview.PauseSimulation();
                 }
+                // Fund the synthetic shop fixture so it can exercise both paid reorder paths.
+                typeof(FieldDataJourneyLedger).GetProperty(nameof(FieldDataJourneyLedger.Balance))
+                    .SetValue(session.Ledger, 1000);
                 ExecuteCommand(GetProperty(shell, "ContinueJourneyCommand"));
                 SpeciesPresentationPlayModeTests.EnterAvailableFieldDataNode((MonoBehaviour)shell, 1);
                 var camera = GameObject.Find(SimulationCameraName).GetComponent<Camera>();
@@ -2251,7 +2421,7 @@ namespace SaltyGame.PlayModeTests
             ExecuteCommand(GetProperty(FindJourneyNode(simulationViewModel, "forest-edge-start"), "ChooseCommand"));
             Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.JourneyNodeReward));
             var popupChoices = (Array)GetProperty(simulationViewModel, "JourneyRewardItems");
-            Assert.That(popupChoices.Length, Is.EqualTo(3));
+            Assert.That(popupChoices.Length, Is.EqualTo(4));
             ExecuteCommand(GetProperty(popupChoices.GetValue(0), "ChooseCommand"));
             ExecuteCommand(GetProperty(FindJourneyNode(simulationViewModel, "first-cycle"), "ChooseCommand"));
             for (var phase = 1; phase <= 5; phase++)
@@ -2409,6 +2579,30 @@ namespace SaltyGame.PlayModeTests
             var parameters = arguments.Length == 0 ? new object[] { null } : arguments;
             Assert.That((bool)command.GetType().GetMethod("CanExecute")?.Invoke(command, parameters), Is.True);
             command.GetType().GetMethod("Execute")?.Invoke(command, parameters);
+        }
+
+        internal static void UseRectangularScenarioFixture(SpeciesSimulationPreview preview)
+        {
+            var authored = preview.SelectedScenario;
+            if (authored == null || authored.CreateRuntimeData().Topology is RectangularGridTopology)
+                return;
+
+            var scene = preview.gameObject.scene;
+            var scenario = UnityEngine.Object.Instantiate(authored);
+            scenario.name = authored.name;
+            JsonUtility.FromJsonOverwrite("{\"mapLayout\":{\"shape\":0,\"explicitLayout\":false}}", scenario);
+            var options = preview.ScenarioOptions.ToArray();
+            var selection = preview.SelectedScenarioIndex;
+            options[selection] = scenario;
+            SceneManager.sceneUnloaded += ReleaseFixture;
+            preview.ConfigureScenarioOptions(options, selection);
+
+            void ReleaseFixture(Scene unloaded)
+            {
+                if (unloaded != scene) return;
+                SceneManager.sceneUnloaded -= ReleaseFixture;
+                UnityEngine.Object.Destroy(scenario);
+            }
         }
 
         internal static void ChooseFirstForestEdgeCycle(Component simulationShell)

@@ -107,6 +107,8 @@ namespace SaltyGame
             internal int maximumPopulation;
             [SerializeField, Min(0)] internal int startingEnergy;
             [SerializeField, Min(0)] internal int forageBelowEnergy;
+            [SerializeField, Min(0)] internal int starvingEnergyThreshold;
+            [SerializeField] internal float starvingMovementSpeedBonus;
             [SerializeField, Range(0f, 1f)] internal float forageThresholdFraction;
             [SerializeField, Range(0f, 1f)] internal float matingEnergyThresholdFraction;
             [SerializeField, Range(0f, 1f)] internal float matingEnergyCostFraction;
@@ -126,6 +128,7 @@ namespace SaltyGame
             [SerializeField, Min(0)] internal int visionRange;
             [SerializeField, Min(0)] internal int intelligence;
             [SerializeField, Min(0)] internal int predatorDetectionRangeBonus;
+            [SerializeField, Range(0f, 1f)] internal float camouflageChance;
             [SerializeField, Min(0)] internal int maximumEnergy;
             [SerializeField, Min(1)] internal int maximumHealth = 1;
             [SerializeField, Min(1)] internal int litterMinimum = 1;
@@ -163,7 +166,7 @@ namespace SaltyGame
                     seedDropChance,
                     energyValue,
                     metabolism,
-                    new SpeciesAwarenessRules(visionRange, intelligence, predatorDetectionRangeBonus),
+                    new SpeciesAwarenessRules(visionRange, intelligence, predatorDetectionRangeBonus, camouflageChance),
                     role,
                     forageBelowEnergy,
                     maximumEnergy,
@@ -179,7 +182,9 @@ namespace SaltyGame
                     crowdingEnergyReduction: crowdingEnergyReduction,
                     gestationTicks: role == SpeciesRole.Plant ? 0 : gestationTicks,
                     maximumHealth: maximumHealth,
-                    maximumPopulation: maximumPopulation);
+                    maximumPopulation: maximumPopulation,
+                    starvingEnergyThreshold: starvingEnergyThreshold,
+                    starvingMovementSpeedBonus: starvingMovementSpeedBonus);
             }
 
             internal static SpeciesDefinition From(SpeciesId species, float probability, SpeciesRules rules)
@@ -203,6 +208,8 @@ namespace SaltyGame
                     maxReproductionGroupSize = rules.MaxReproductionGroupSize,
                     startingEnergy = rules.StartingEnergy,
                     forageBelowEnergy = rules.ForageBelowEnergy,
+                    starvingEnergyThreshold = rules.StarvingEnergyThreshold,
+                    starvingMovementSpeedBonus = rules.StarvingMovementSpeedBonus,
                     forageThresholdFraction = rules.ForageThresholdFraction,
                     matingEnergyThresholdFraction = rules.MatingEnergyThresholdFraction,
                     matingEnergyCostFraction = rules.MatingEnergyCostFraction,
@@ -219,6 +226,7 @@ namespace SaltyGame
                     visionRange = rules.Awareness.VisionRange,
                     intelligence = rules.Awareness.Intelligence,
                     predatorDetectionRangeBonus = rules.Awareness.PredatorDetectionRangeBonus,
+                    camouflageChance = rules.Awareness.CamouflageChance,
                     maximumEnergy = rules.MaximumEnergy,
                     maximumHealth = rules.MaximumHealth,
                     maximumPopulation = rules.MaximumPopulation,

@@ -422,19 +422,15 @@ namespace SaltyGame.EditorTests
                 // reject the full five-Plant batch instead of overwriting existing plants.
                 var grid = session.Run.Cells;
                 var availablePositions = new List<FieldDataPopulationPosition>();
-                for (var y = 0; y < grid.Height; y++)
+                foreach (var position in grid.Topology.PlayableCoordinates)
                 {
-                    for (var x = 0; x < grid.Width; x++)
-                    {
-                        var cell = grid.GetCell(x, y);
-                        if (!cell.IsPassable)
-                            continue;
+                    var cell = grid.GetCell(position.x, position.y);
+                    if (!cell.IsPassable)
+                        continue;
 
-                        if (!cell.IsPlantResource)
-                            grid.SetCell(x, y, cell.WithPlantResource(
-                                TerrainDefaults.Grass, Plant, 20f));
-                        availablePositions.Add(new FieldDataPopulationPosition(x, y));
-                    }
+                    if (!cell.IsPlantResource)
+                        grid.SetCell(position.x, position.y, cell.WithPlantResource(TerrainDefaults.Grass, Plant, 20f));
+                    availablePositions.Add(new FieldDataPopulationPosition(position.x, position.y));
                 }
 
                 Assert.That(availablePositions.Count, Is.GreaterThan(5));
@@ -466,20 +462,22 @@ namespace SaltyGame.EditorTests
                 ReachFirstFundedRoundDecision(manager, session);
                 var shared = FindCreatures(session.Run.Cells, Rabbit)[0];
                 var grid = session.Run.Cells;
-                for (var y = 0; y < grid.Height; y++)
-                    for (var x = 0; x < grid.Width; x++)
-                        if (grid.GetCell(x, y).IsPlantResource)
-                            grid.SetCell(x, y, grid.GetCell(x, y).WithoutPlantResource());
+                foreach (var position in grid.Topology.PlayableCoordinates)
+                {
+                    var cell = grid.GetCell(position.x, position.y);
+                    if (cell.IsPlantResource)
+                        grid.SetCell(position.x, position.y, cell.WithoutPlantResource());
+                }
                 grid.SetCell(shared.x, shared.y,
                     grid.GetCell(shared.x, shared.y).WithPlantResource(TerrainDefaults.Grass, plant, 20f));
                 var addedPlants = 1;
-                for (var y = 0; y < grid.Height && addedPlants < 5; y++)
-                    for (var x = 0; x < grid.Width && addedPlants < 5; x++)
-                    {
-                        if ((x == shared.x && y == shared.y) || !grid.GetCell(x, y).IsPassable) continue;
-                        grid.SetCell(x, y, grid.GetCell(x, y).WithPlantResource(TerrainDefaults.Grass, plant, 20f));
-                        addedPlants++;
-                    }
+                foreach (var position in grid.Topology.PlayableCoordinates)
+                {
+                    var cell = grid.GetCell(position.x, position.y);
+                    if ((position.x == shared.x && position.y == shared.y) || !cell.IsPassable) continue;
+                    grid.SetCell(position.x, position.y, cell.WithPlantResource(TerrainDefaults.Grass, plant, 20f));
+                    if (++addedPlants == 5) break;
+                }
                 Assert.That(addedPlants, Is.EqualTo(5));
                 var sharedCell = session.Run.Cells.GetCell(shared.x, shared.y);
                 var sharedEntity = sharedCell.EntityId;
@@ -494,18 +492,9 @@ namespace SaltyGame.EditorTests
 
                 // Put a plant resource beneath every remaining Rabbit so a random Rabbit removal
                 // always exercises the layer-preserving path.
-                for (var y = 0; y < session.Run.Cells.Height; y++)
-                {
-                    for (var x = 0; x < session.Run.Cells.Width; x++)
-                    {
-                        var cell = session.Run.Cells.GetCell(x, y);
-                        if (cell.IsCreature && cell.SpeciesId == Rabbit)
-                        {
-                            session.Run.Cells.SetCell(x, y,
-                                cell.WithPlantResource(TerrainDefaults.Grass, plant, 20f));
-                        }
-                    }
-                }
+                grid = session.Run.Cells;
+                foreach (var resident in FindCreatures(grid, Rabbit))
+                    grid.SetCell(resident.x, resident.y, resident.cell.WithPlantResource(TerrainDefaults.Grass, plant, 20f));
 
                 Assert.That(session.TryBuyPopulationControl("remove-one-rabbit",
                     FieldDataPopulationInterventionKind.RemoveRabbit, out var rabbitRemoval, out error), Is.True, error);
@@ -628,7 +617,7 @@ namespace SaltyGame.EditorTests
                     scenario.StartingProbabilities, scenario.SpeciesRules,
                     scenario.RunDurationSeconds, scenario.StepInterval,
                     maxPopulationOverride, scenario.MinPopulation, scenario.TerrainDefinitions,
-                    scenario.AlphaOffspringRules, scenario.StartingPopulations, scenario.WrapEdges);
+                    scenario.AlphaOffspringRules, scenario.StartingPopulations, scenario.WrapEdges, scenario.Topology);
             var run = new SimulationRunState(
                 SpeciesInitialGridFactory.Create(scenario, 10100), rabbit, 10100, scenario.RunDurationSeconds, targetTicks, activeGenome);
             run.ConfigureContinuousPhases(100);
@@ -696,16 +685,11 @@ namespace SaltyGame.EditorTests
 
         static (int x, int y, SpeciesCell cell) FindCreature(Grid<SpeciesCell> grid, SpeciesId species)
         {
-            for (var y = 0; y < grid.Height; y++)
+            foreach (var position in grid.Topology.PlayableCoordinates)
             {
-                for (var x = 0; x < grid.Width; x++)
-                {
-                    var cell = grid.GetCell(x, y);
-                    if (cell.IsCreature && cell.SpeciesId == species)
-                    {
-                        return (x, y, cell);
-                    }
-                }
+                var cell = grid.GetCell(position.x, position.y);
+                if (cell.IsCreature && cell.SpeciesId == species)
+                    return (position.x, position.y, cell);
             }
 
             Assert.Fail("Expected a creature of " + species + " on the board.");
@@ -715,16 +699,11 @@ namespace SaltyGame.EditorTests
         static List<(int x, int y, SpeciesCell cell)> FindCreatures(Grid<SpeciesCell> grid, SpeciesId species)
         {
             var results = new List<(int, int, SpeciesCell)>();
-            for (var y = 0; y < grid.Height; y++)
+            foreach (var position in grid.Topology.PlayableCoordinates)
             {
-                for (var x = 0; x < grid.Width; x++)
-                {
-                    var cell = grid.GetCell(x, y);
-                    if (cell.IsCreature && cell.SpeciesId == species)
-                    {
-                        results.Add((x, y, cell));
-                    }
-                }
+                var cell = grid.GetCell(position.x, position.y);
+                if (cell.IsCreature && cell.SpeciesId == species)
+                    results.Add((position.x, position.y, cell));
             }
 
             return results;

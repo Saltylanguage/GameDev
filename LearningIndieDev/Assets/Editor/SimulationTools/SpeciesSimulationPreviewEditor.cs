@@ -67,7 +67,7 @@ namespace SaltyGame.EditorTools
                     TryResetD5VisualReview(preview, visualReviewSeed, out runtimeMessage);
                 }
             }
-            EditorGUILayout.HelpBox("S4-style developer fixture: Forest Edge, Rabbit, 36x20, 400/15/10, 0.1-second steps, six 100-tick phases. Coupled responses off. Does not save a preset or change scenario assets.", MessageType.Info);
+            EditorGUILayout.HelpBox("S4-style developer fixture: Forest Edge's authored layout with bounded edges, Rabbit, 400/15/10, 0.1-second steps, six 100-tick phases. Coupled responses off. Does not save a preset or change scenario assets.", MessageType.Info);
             using (new EditorGUI.DisabledScope(!preview.SettingsEditable))
             {
                 fixtureSeed = EditorGUILayout.IntField("Fixture Seed", fixtureSeed);
@@ -173,7 +173,8 @@ namespace SaltyGame.EditorTools
             return preview.TrySelectScenario(scenarioIndex, out message)
                 && preview.TrySetPlayerSpecies("rabbit", out message)
                 && preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
-                    "36", "20", seed.ToString(CultureInfo.InvariantCulture), "720", "0", "600", "0.1",
+                    preview.GridWidth.ToString(CultureInfo.InvariantCulture), preview.GridHeight.ToString(CultureInfo.InvariantCulture),
+                    seed.ToString(CultureInfo.InvariantCulture), "720", "0", "600", "0.1",
                     "0", "0", "0", false, "400", "15", "10", out message)
                 && preview.TryApplyExperimentalFeatures(true, false, "0", out message)
                 && preview.TryApplyContinuousPhases(true, "100", out message)

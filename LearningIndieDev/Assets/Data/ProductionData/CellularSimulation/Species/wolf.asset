@@ -60,6 +60,7 @@ MonoBehaviour:
   maxReproductionGroupSize: 3
   startingEnergy: 36
   forageBelowEnergy: 36
+  starvingEnergyThreshold: 8
   wiltChance: 0
   crowdingMetabolismMultiplier: 2
   startingFoodReserve: 0

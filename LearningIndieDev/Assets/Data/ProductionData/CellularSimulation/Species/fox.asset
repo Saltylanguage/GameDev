@@ -60,6 +60,7 @@ MonoBehaviour:
   maxReproductionGroupSize: 3
   startingEnergy: 48
   forageBelowEnergy: 72
+  starvingEnergyThreshold: 12
   forageThresholdFraction: 0.75
   matingEnergyThresholdFraction: 0.25
   matingEnergyCostFraction: 0.15

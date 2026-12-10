@@ -48,6 +48,29 @@ namespace SaltyGame
             return copy;
         }
 
+        internal bool AreShelteringTogether(long first, long second)
+        {
+            foreach (var burrow in burrows)
+            {
+                var sawFirst = false;
+                var sawSecond = false;
+                foreach (var rabbit in burrow.Occupants)
+                {
+                    sawFirst |= rabbit.EntityId == first;
+                    sawSecond |= rabbit.EntityId == second;
+                }
+                if (sawFirst && sawSecond) return true;
+            }
+            return false;
+        }
+
+        internal void AddHiddenOccupantIds(HashSet<long> occupants)
+        {
+            foreach (var burrow in burrows)
+                foreach (var rabbit in burrow.Occupants)
+                    occupants.Add(rabbit.EntityId);
+        }
+
         internal void AddHiddenOccupantsTo(List<SpeciesCell> occupants)
         {
             foreach (var burrow in burrows) occupants.AddRange(burrow.Occupants);
@@ -111,7 +134,7 @@ namespace SaltyGame
                 foreach (var cell in burrow.Occupants)
                 {
                     var memory = cell.ScentMemory;
-                    key.Append(FormattableString.Invariant($"hidden:{Label(cell.EntityId)},{cell.Health},{cell.Energy},{FloatBits(cell.EnergyRemainder)},{cell.CrowdingEnergyRemainder},{cell.Age},{cell.FoodEaten},{FloatBits(cell.FoodReserve)},{cell.IsAlpha},{cell.BehaviorState},{cell.BehaviorStateTicks},{cell.AttackCooldownTicksRemaining},{cell.ReproductionCooldownTicksRemaining},{cell.ForagePhase}|"));
+                    key.Append(FormattableString.Invariant($"hidden:{Label(cell.EntityId)},{cell.Health},{cell.Energy},{FloatBits(cell.EnergyRemainder)},{cell.CrowdingEnergyRemainder},{cell.Age},{cell.LastMovementAge},{cell.FoodEaten},{FloatBits(cell.FoodReserve)},{cell.IsAlpha},{cell.BehaviorState},{cell.BehaviorStateTicks},{cell.AttackCooldownTicksRemaining},{cell.ReproductionCooldownTicksRemaining},{cell.ForagePhase}|"));
                     key.Append(FormattableString.Invariant($"gestation:{cell.GestationTicksRemaining},{cell.GestationTotalTicks},{cell.PendingLitterSize},{Label(cell.Gestation.MateEntityId)},{cell.Gestation.OffspringEnergyPool}|"));
                     key.Append(FormattableString.Invariant($"tracking:{Label(cell.TrackingTargetEntityId)},{cell.TrackingTargetX},{cell.TrackingTargetY},{cell.TrackingTicksRemaining},{Label(memory.TargetEntityId)},{memory.X},{memory.Y},{memory.TicksRemaining},{memory.SniffedDropping}|"));
                 }

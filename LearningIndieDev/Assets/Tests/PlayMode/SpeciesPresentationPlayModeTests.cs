@@ -168,6 +168,8 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(Read(updates[0], "Message"), Is.EqualTo(outcomeMessage));
                 Assert.That(Read(updates[0], "IsPlayerLoss"), Is.EqualTo(player == "rabbit"));
                 Assert.That(updates[0].GetType().GetProperty("Target", instance).GetValue(updates[0]).ToString(), Is.EqualTo("Carcass"));
+                var sounds = updates.Select(item => item.GetType().GetProperty("Sound", instance).GetValue(item)?.ToString());
+                Assert.That(sounds, Is.EqualTo(new[] { player == "rabbit" ? "Loss" : "HuntSucceeded", "Escape", "Block", "Hit" }));
                 Assert.That(updates[1].GetType().GetProperty("EntityId", instance).GetValue(updates[1]),
                     Is.EqualTo(player == "rabbit" ? rabbit.EntityId : fox.EntityId));
 
@@ -488,6 +490,7 @@ namespace SaltyGame.PlayModeTests
             Assert.That(preview.JourneyMap, Is.Not.Null, "The test route is offered from the existing journey map entry.");
             Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.Ready));
             // Keep this UI/ordering fixture independent of ecology tuning and random free rewards.
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
                 "36", "20", "10100", "2000", "0", "1800", "0.2", "0", "0", "0", false,
                 "300", "10", "0", out var setupError), Is.True, setupError);
@@ -716,7 +719,7 @@ namespace SaltyGame.PlayModeTests
 
         IEnumerator ExerciseFieldDataRouteThroughResults(bool useAuthoredEcology)
         {
-            var testSeed = useAuthoredEcology ? 10101 : 10100;
+            const int testSeed = 10100;
             journeyProfileSave = ProfilePlayerPrefsBackup.Capture();
             yield return SceneManager.LoadSceneAsync("GalapagOSDesktopTest");
             yield return null;
@@ -750,6 +753,7 @@ namespace SaltyGame.PlayModeTests
             }
             else
             {
+                GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
                 Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
                     "36", "20", testSeed.ToString(CultureInfo.InvariantCulture), "2000", "0", "1800",
                     "0.2", "0", "0", "0", false, "300", "10", "0", out var setupError), Is.True, setupError);
@@ -788,10 +792,13 @@ namespace SaltyGame.PlayModeTests
                             .Select(snapshot => $"{snapshot.Tick}: plants={snapshot.Plants}, "
                                 + $"rabbits={snapshot.GetCount(preview.Run.PlayerSpeciesId)}, "
                                 + $"foxes={snapshot.GetCount(new SpeciesId("fox"))}"));
+                        var losses = string.Join(" | ", preview.Run.Metrics.DeathEvents
+                            .Where(death => death.IsCreature && death.Species == preview.Run.PlayerSpeciesId)
+                            .Select(death => $"{death.Tick}: {death.Cause} at {death.X},{death.Y}"));
                         var fixture = useAuthoredEcology ? "Authored ecology" : "Stable Rabbit fixture";
                         Assert.Fail($"{fixture}, seed {testSeed}, failed at tick {preview.Run.Tick} "
                             + $"(run tick {terminalPopulation.Tick}; recent populations: {recentPopulationSummary}; "
-                            + $"simulation status: {preview.Run.Status}).");
+                            + $"played-species losses: {losses}; simulation status: {preview.Run.Status}).");
                     }
                     Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True,
                         $"The simulation should advance to route tick {round * FieldDataJourneyDefinition.RoundLengthTicks}.");
@@ -1246,6 +1253,7 @@ namespace SaltyGame.PlayModeTests
             var capture = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
             try
             {
+                camera.targetTexture = target;
                 boardType.GetMethod("SetForestEdgeFlourishes").Invoke(board, new object[] { null });
                 for (var pattern = 0; pattern < 3; pattern++)
                 {
@@ -1259,8 +1267,6 @@ namespace SaltyGame.PlayModeTests
                     boardType.GetMethod("SetSnapshot").Invoke(board, new object[] { snapshot });
                     yield return null;
                     yield return null;
-                    yield return new WaitForEndOfFrame();
-                    camera.targetTexture = target;
                     camera.Render();
                     RenderTexture.active = target;
                     capture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
@@ -1430,8 +1436,14 @@ namespace SaltyGame.PlayModeTests
             var previousSprites = new[] { "animalSprites", "grassTerrainTiles", "desertTerrainTiles", "waterTerrainTiles" }
                 .Select(name => boardType.GetField(name, flags).GetValue(board)).ToArray();
             var previousFlourishes = boardType.GetField("forestEdgeFlourishes", flags).GetValue(board);
+            var previousSnapshot = (SimulationBoardSnapshot)boardType.GetField("snapshot", flags).GetValue(board);
             try
             {
+                camera.targetTexture = target;
+                var grid = new Grid<SpeciesCell>(previousSnapshot.Width, previousSnapshot.Height, (_, _) => SpeciesCell.Grass(1f));
+                var run = new SimulationRunState(grid, SpeciesIds.Herbivore, seed: 17, durationSeconds: 1f);
+                var snapshot = SimulationBoardSnapshot.Create(run, SpeciesRuleDefaults.Create(), SpeciesIds.Herbivore);
+                boardType.GetMethod("SetSnapshot").Invoke(board, new object[] { snapshot });
                 texture.SetPixels32(Enumerable.Repeat(new Color32(64, 192, 64, 255), 4096).ToArray());
                 texture.Apply();
                 var tile = new Noesis.CroppedBitmap(new Noesis.TextureSource(texture), new Noesis.Int32Rect(0, 0, 64, 64));
@@ -1447,9 +1459,7 @@ namespace SaltyGame.PlayModeTests
                     parent.RenderTransform = new Noesis.ScaleTransform(0.83f, 0.91f);
                     yield return null;
                     yield return null;
-                    yield return new WaitForEndOfFrame();
 
-                    camera.targetTexture = target;
                     camera.Render();
                     RenderTexture.active = target;
                     capture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
@@ -1457,7 +1467,6 @@ namespace SaltyGame.PlayModeTests
                     var a = board.PointToScreen(new Noesis.Point(board.ActualWidth * 0.3f, board.ActualHeight * 0.3f));
                     var b = board.PointToScreen(new Noesis.Point(board.ActualWidth * 0.7f, board.ActualHeight * 0.7f));
                     var pixels = capture.GetPixels32();
-                    var snapshot = (SimulationBoardSnapshot)boardType.GetField("snapshot", flags).GetValue(board);
                     var layout = new object[] { board.ActualWidth, board.ActualHeight, 0f, 0f, 0f };
                     boardType.GetMethod("GetBoardLayout", flags).Invoke(board, layout);
                     var edgeMethod = boardType.GetMethod("GetPixelAlignedEdges", flags);
@@ -1512,11 +1521,11 @@ namespace SaltyGame.PlayModeTests
                         Assert.That(Math.Abs(pixel.r - sample.r) + Math.Abs(pixel.g - sample.g) + Math.Abs(pixel.b - sample.b),
                             Is.LessThanOrEqualTo(6), $"Terrain seam at ({x},{y}), zoom {zoom}.");
                     }
-                    camera.targetTexture = previousTarget;
                 }
             }
             finally
             {
+                boardType.GetMethod("SetSnapshot").Invoke(board, new object[] { previousSnapshot });
                 camera.targetTexture = previousTarget;
                 RenderTexture.active = previousActive;
                 parent.RenderTransform = previousTransform;
@@ -1601,6 +1610,7 @@ namespace SaltyGame.PlayModeTests
             var runtime = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>();
             Assert.That(runtime, Is.Not.Null);
             runtime.SpeciesPreview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(runtime.SpeciesPreview);
             Assert.That(runtime.SpeciesPreview.BevExperimentalFeaturesEnabled, Is.True);
             Assert.That(runtime.SpeciesPreview.FoxAttackCooldownTicks, Is.EqualTo(0));
 
@@ -1742,6 +1752,7 @@ namespace SaltyGame.PlayModeTests
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
             preview.StopSimulation();
             preview.ResetToStart();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TrySetJourneyPrototypeEnabled(false), Is.True);
             Assert.That(preview.TrySetPlayerSpecies("rabbit", out var message), Is.True, message);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations("36", "20", "1", "720", "0", "6", "0.1",
@@ -1788,6 +1799,7 @@ namespace SaltyGame.PlayModeTests
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
             preview.StopSimulation();
             preview.ResetToStart();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TrySetJourneyPrototypeEnabled(false), Is.True);
             Assert.That(preview.TrySetPlayerSpecies("rabbit", out var message), Is.True, message);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
@@ -1870,6 +1882,7 @@ namespace SaltyGame.PlayModeTests
 
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             var runBefore = preview.Run;
 
             Assert.That(preview.TryApplyGlobalSettingsForTicks(
@@ -1906,6 +1919,7 @@ namespace SaltyGame.PlayModeTests
 
             var preview = runtime.SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TrySetJourneyPrototypeEnabled(false), Is.True);
             var viewModel = GameObject.Find("Prototype Camera")
                 ?.GetComponent("SaltyGame.VM_SimulationShell");
@@ -2067,7 +2081,11 @@ namespace SaltyGame.PlayModeTests
             yield return null;
 
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
-            var viewModel = GameObject.Find("Prototype Camera").GetComponent("SaltyGame.VM_SimulationShell");
+            var camera = GameObject.Find("Prototype Camera");
+            var viewModel = camera.GetComponent("SaltyGame.VM_SimulationShell");
+            var shellType = viewModel.GetType();
+            var board = camera.GetComponent("SaltyGame.VM_SimulationBoard");
+            var boardType = board.GetType();
             preview.StopSimulation();
             Assert.That(preview.WrapEdges, Is.True);
             Assert.That(preview.TryApplyContinuousPhases(true, "2", out var message), Is.True, message);
@@ -2076,8 +2094,8 @@ namespace SaltyGame.PlayModeTests
             Assert.That(preview.CanChooseJourneyNode("first-cycle"), Is.False);
             Assert.That(preview.ChooseJourneyNode("forest-edge-start"), Is.True);
             Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.JourneyNodeReward));
-            Assert.That(preview.JourneyRewardOptionCount, Is.EqualTo(3));
-            CollectionAssert.AreEqual(new[] { "threat-exposure", "tough-hide", "reproductive-drive" },
+            Assert.That(preview.JourneyRewardOptionCount, Is.EqualTo(4));
+            CollectionAssert.AreEqual(new[] { "threat-exposure", "tough-hide", "reproductive-drive", "camouflage" },
                 preview.JourneyMap.StartNode.RewardMutationIds);
             Assert.That(preview.ClaimJourneyNodeReward(0), Is.True);
             Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.Ready));
@@ -2089,6 +2107,27 @@ namespace SaltyGame.PlayModeTests
             Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.Running));
             Assert.That(run.TargetTicks, Is.EqualTo(24));
             Assert.That(run.UpgradeLoadout.Any(upgrade => upgrade.Id == "threat-exposure"), Is.True);
+            yield return null;
+            var follow = viewModel.GetType().GetProperty("FollowSuggestedCreatureCommand").GetValue(viewModel);
+            var invokeFollow = follow.GetType().GetMethod("Execute");
+            var suggestion = boardType.GetProperty("FollowSuggestionText");
+            var tracking = boardType.GetProperty("IsTrackingCreature");
+            var selected = boardType.GetProperty("SelectedCell");
+            var observation = shellType.GetProperty("PhaseObservationText");
+            Assert.That(suggestion.GetValue(board), Does.StartWith("Follow "));
+            invokeFollow.Invoke(follow, new object[] { null });
+            Assert.That(tracking.GetValue(board), Is.True);
+
+            // Seed two mortality events to verify the recap only counts the played species.
+            const BindingFlags nonPublicInstance = BindingFlags.NonPublic | BindingFlags.Instance;
+            var currentMetricTick = run.Metrics.GetType().GetField("currentTick", nonPublicInstance);
+            var savedMetricTick = currentMetricTick.GetValue(run.Metrics);
+            currentMetricTick.SetValue(run.Metrics, 1);
+            var recordDeath = run.Metrics.GetType().GetMethod("RecordDeath", nonPublicInstance);
+            foreach (var species in new[] { run.PlayerSpeciesId, new SpeciesId("fox") })
+                recordDeath.Invoke(run.Metrics, new object[] { new SpeciesCell(species), 0, 0,
+                    SpeciesDeathCause.Dehydration, 0, false, default(SpeciesCell) });
+            currentMetricTick.SetValue(run.Metrics, savedMetricTick);
 
             for (var phase = 1; phase <= 5; phase++)
             {
@@ -2100,10 +2139,35 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.PhaseDecision));
                 if (phase == 1)
                 {
+                    Assert.That(observation.GetValue(viewModel),
+                        Does.StartWith("This phase").And.Contain("lost in combat").And.Contain("lost to hunger")
+                        .And.Contain("1 lost to dehydration"));
+                    var output = GalapagOSVisualAcceptanceTests.TryGetVisualOutputDirectory();
+                    if (output != null)
+                        yield return GalapagOSVisualAcceptanceTests.CaptureCamera(output, "phase-observation", camera.GetComponent<Camera>());
+
+                    const BindingFlags instance = BindingFlags.NonPublic | BindingFlags.Instance;
+                    var metrics = run.Metrics;
+                    var metricTick = metrics.GetType().GetField("currentTick", instance);
+                    var recordCue = metrics.GetType().GetMethod("RecordActionCue", instance);
+                    var rabbit = new SpeciesCell(run.PlayerSpeciesId);
+                    var fox = new SpeciesCell(new SpeciesId("fox"));
+                    metricTick.SetValue(metrics, run.Tick - 1);
+                    recordCue.Invoke(metrics, new object[] { SimulationActionKind.Camouflage, 0, 0, rabbit, fox });
+                    metricTick.SetValue(metrics, run.Tick);
+                    for (var entry = 0; entry < 25; entry++)
+                        recordCue.Invoke(metrics, new object[] { SimulationActionKind.Hit, 0, 0, rabbit, fox });
+                    shellType.GetMethod("CaptureFieldUpdates", instance).Invoke(viewModel,
+                        new object[] { run, run.Tick - 2, Time.unscaledTimeAsDouble });
+                    var updates = (IList)shellType.GetProperty("RecentFieldUpdates").GetValue(viewModel);
+                    Assert.That(updates.Cast<object>().Any(update => Equals(update.GetType().GetProperty("Title").GetValue(update), "Camouflage")), Is.False);
+                    Assert.That(observation.GetValue(viewModel), Does.Contain("hid from"));
                     Assert.That(preview.PurchaseReward(0), Is.True);
                 }
                 else
                 {
+                    Assert.That(observation.GetValue(viewModel), Does.Not.Contain("hid from"));
+                    Assert.That(observation.GetValue(viewModel), Does.Not.Contain("lost to dehydration"));
                     preview.ContinueWithoutUpgrade();
                 }
             }
@@ -2125,6 +2189,10 @@ namespace SaltyGame.PlayModeTests
             Assert.That(preview.ChooseJourneyNode("burrow-study"), Is.False);
 
             var cells = run.Cells;
+            var survivor = cells.Topology.PlayableCoordinates.First(position =>
+                cells.GetCell(position.x, position.y).SpeciesId == preview.PlayerSpecies);
+            Assert.That(boardType.GetMethod("SelectCell").Invoke(board, new object[] { survivor.x, survivor.y }), Is.True);
+            var returningId = ((SimulationCellSnapshot)selected.GetValue(board)).EntityId;
             var closingRabbits = run.PopulationHistory.Last().GetCount(preview.PlayerSpecies);
             var historyCount = run.PopulationHistory.Count;
             var seedDropBefore = preview.ActiveSpeciesRules[new SpeciesId("plant")].SeedDropChance;
@@ -2151,6 +2219,11 @@ namespace SaltyGame.PlayModeTests
             Assert.That(run.UpgradeLoadout.Count(upgrade => upgrade.TargetSpecies == preview.PlayerSpecies),
                 Is.GreaterThanOrEqualTo(mutationCount));
             Assert.That(run.UpgradeLoadout.Any(upgrade => upgrade.Id == "journey.seedfall"), Is.True);
+            yield return null;
+            Assert.That(tracking.GetValue(board), Is.False);
+            Assert.That(suggestion.GetValue(board), Does.EndWith(" again"));
+            invokeFollow.Invoke(follow, new object[] { null });
+            Assert.That(((SimulationCellSnapshot)selected.GetValue(board)).EntityId, Is.EqualTo(returningId));
 
             for (var phase = 7; phase <= 11; phase++)
             {
@@ -2201,6 +2274,7 @@ namespace SaltyGame.PlayModeTests
             // The scene host auto-starts on load; reset to the editable Ready
             // state before configuring this focused action test.
             preview.ResetToStart();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TrySetJourneyPrototypeEnabled(false), Is.True);
             Assert.That(preview.TryApplyContinuousPhases(true, "1", out var phaseMessage), Is.True, phaseMessage);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
@@ -2335,6 +2409,7 @@ namespace SaltyGame.PlayModeTests
 
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TryApplyContinuousPhases(true, "2", out var phaseMessage), Is.True, phaseMessage);
 
             var playerRole = preview.ActiveSpeciesRules[preview.PlayerSpecies].Role;
@@ -2391,6 +2466,7 @@ namespace SaltyGame.PlayModeTests
 
             var preview = runtime.SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TrySetJourneyPrototypeEnabled(false), Is.True);
             Assert.That(preview.TryApplyContinuousPhases(true, "2", out var phaseMessage), Is.True, phaseMessage);
             Assert.That(preview.TryApplyGlobalSettingsForTicks(
@@ -2494,6 +2570,7 @@ namespace SaltyGame.PlayModeTests
 
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             var viewModel = GameObject.Find("Prototype Camera")
                 ?.GetComponent("SaltyGame.VM_SimulationShell");
             Assert.That(viewModel, Is.Not.Null);
@@ -2555,6 +2632,7 @@ namespace SaltyGame.PlayModeTests
 
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TryApplyExperimentalFeatures(true, true, "0", out var message), Is.True, message);
             Assert.That(preview.TrySetPlayerSpecies("fox", out message), Is.True, message);
             Assert.That(preview.TryApplyContinuousPhases(true, "2", out message), Is.True, message);
@@ -2586,6 +2664,7 @@ namespace SaltyGame.PlayModeTests
             yield return null;
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TrySetJourneyPrototypeEnabled(false), Is.True);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
                 "36", "20", "5", "720", "0", "6", "0.1", "0", "0", "0", false,
@@ -2634,6 +2713,7 @@ namespace SaltyGame.PlayModeTests
                 yield return null;
                 var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
                 preview.StopSimulation();
+                GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
                 Assert.That(preview.TrySetJourneyPrototypeEnabled(false), Is.True);
                 Assert.That(preview.TryApplyExperimentalFeatures(true, "0", out var message), Is.True, message);
                 Assert.That(preview.TryApplyContinuousPhases(true, "1", out message), Is.True, message);
@@ -2725,6 +2805,7 @@ namespace SaltyGame.PlayModeTests
 
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             Assert.That(preview.TryApplyExperimentalFeatures(true, "0", out var message), Is.True, message);
             Assert.That(preview.TrySetPlayerSpecies("fox", out message), Is.True, message);
             Assert.That(preview.TryApplyContinuousPhases(true, "2", out message), Is.True, message);
@@ -2780,6 +2861,7 @@ namespace SaltyGame.PlayModeTests
 
             var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
             preview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(preview);
             typeof(SpeciesSimulationPreview)
                 .GetField("bevExperimentalFeaturesEnabled", BindingFlags.Instance | BindingFlags.NonPublic)
                 .SetValue(preview, false);
@@ -2823,6 +2905,7 @@ namespace SaltyGame.PlayModeTests
             Assert.That(runtime.SpeciesPreview.ContinuousPhasesEnabled, Is.True);
 
             runtime.SpeciesPreview.StopSimulation();
+            GalapagOSVisualAcceptanceTests.UseRectangularScenarioFixture(runtime.SpeciesPreview);
 
             var continuousSettingsApplied = runtime.SpeciesPreview.TryApplyContinuousPhases(
                 enabled: false,

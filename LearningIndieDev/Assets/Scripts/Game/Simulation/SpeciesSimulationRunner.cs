@@ -651,6 +651,7 @@ namespace SaltyGame
             var activeRules = simulationData?.SpeciesRules ?? rules;
             var lineage = Run.GetPlayedSpeciesLineage();
             lineage?.BeginTick(Run.Tick + 1);
+            Run.CreatureProgression?.SetLineage(lineage);
             Run.CreatureProgression?.BeginTick(Run.Tick + 1);
             var source = Run.PrepareRabbitBurrows(activeRules, lineage);
             var next = SpeciesSimulation.StepWithLineage(
@@ -671,7 +672,8 @@ namespace SaltyGame
                 Run.HiddenRabbitCount,
                 Run.CreatureProgression);
             previousCells = source;
-            Run.CreatureProgression?.CompleteTick(source, next, activeRules, Run.Tick + 1);
+            Run.CreatureProgression?.CompleteTick(source, next, activeRules, Run.Tick + 1, Run.Metrics);
+            Run.ObserveRabbitInteractions(next);
             Run.Advance(next, stepSeconds);
             if (stopOnPlayerExtinction && Run.SupportsContinuation
                 && Run.Status != SimulationRunStatus.Complete

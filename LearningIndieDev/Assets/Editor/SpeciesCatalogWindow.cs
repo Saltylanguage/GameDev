@@ -649,6 +649,8 @@ namespace SaltyGame.EditorTools
             DrawSectionLabel("FEEDING & ENERGY");
             DrawProperty(Find(serializedObject, "foragesUntilFull"), "Forages Until Full");
             DrawProperty(Find(serializedObject, "forageThresholdFraction"), "Forage Threshold Fraction");
+            DrawProperty(Find(serializedObject, "starvingEnergyThreshold"), "Starving Energy Threshold");
+            DrawProperty(Find(serializedObject, "starvingMovementSpeedBonus"), "Starving Move Speed Bonus");
             DrawProperty(Find(serializedObject, "matingEnergyThresholdFraction"), "Mating Threshold Fraction");
             DrawProperty(Find(serializedObject, "matingEnergyCostFraction"), "Mating Cost Fraction");
 

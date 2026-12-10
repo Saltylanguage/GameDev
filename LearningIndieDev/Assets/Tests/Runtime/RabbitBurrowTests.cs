@@ -135,7 +135,7 @@ namespace SaltyGame.Tests
             run.Cells.SetCell(4, 3, new SpeciesCell(Rabbit, energy: 48));
             var runner = new SpeciesSimulationRunner(run, rules, 0.1f);
             Assert.That(runner.AdvanceOneTick(), Is.True);
-            for (var elapsed = 0; elapsed < SimulationRunState.CreatureMatingDurationTicks; elapsed++)
+            for (var elapsed = 0; elapsed < SimulationRunState.RabbitCourtshipDurationTicks; elapsed++)
             {
                 Assert.That(run.ContinueWithoutUpgrade(), Is.True);
                 Assert.That(runner.AdvanceOneTick(), Is.True);

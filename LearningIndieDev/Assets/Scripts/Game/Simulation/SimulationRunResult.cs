@@ -169,7 +169,9 @@ namespace SaltyGame
             float durationSeconds,
             int targetTicks = 0,
             GenomeSimulationSnapshot activeGenomeSnapshot = null,
-            bool enableCreatureProgression = false)
+            bool enableCreatureProgression = false,
+            bool enableSurvivalNeeds = false,
+            bool enableRabbitSocialInteractions = false)
         {
             if (cells == null)
             {
@@ -189,7 +191,8 @@ namespace SaltyGame
             initialCells = cells.Copy();
             Cells = cells;
             PlayerSpeciesId = playerSpecies;
-            if (enableCreatureProgression) CreatureProgression = new CreatureProgression(playerSpecies);
+            if (enableCreatureProgression || enableSurvivalNeeds || enableRabbitSocialInteractions)
+                CreatureProgression = new CreatureProgression(playerSpecies, enableSurvivalNeeds, enableRabbitSocialInteractions);
             Seed = seed;
             DurationSeconds = durationSeconds;
             TargetTicks = targetTicks;
@@ -262,6 +265,26 @@ namespace SaltyGame
         }
 
         public const int CreatureMatingDurationTicks = SaltyGame.CreatureProgression.MatingDurationTicks;
+        public const int RabbitCourtshipDurationTicks = SaltyGame.CreatureProgression.RabbitCourtshipDurationTicks;
+
+        public bool TryGetRabbitBond(long creatureId, out RabbitBondStatus bond)
+        {
+            bond = default;
+            return CreatureProgression != null && CreatureProgression.TryGetRabbitBond(creatureId, out bond);
+        }
+
+        public bool TryGetCreatureNeeds(long creatureId, out CreatureNeedsStatus status)
+        {
+            status = CreatureProgression?.Needs?.Get(creatureId) ?? default;
+            return CreatureProgression?.Needs != null && creatureId > 0;
+        }
+
+        public bool HasHabitatCoverAt(int x, int y)
+        {
+            if (CreatureProgression?.Needs is not { } needs) return false;
+            needs.PrepareMap(Cells);
+            return needs.IsCovered(x, y);
+        }
 
         public bool TryGetCreatureMating(long creatureId, out int elapsedTicks)
         {
@@ -276,10 +299,13 @@ namespace SaltyGame
             CreatureProgression?.CueEventsAfter(tick)
             ?? Array.Empty<(long EntityId, CreatureBoardCue Cue, int Tick)>();
 
-        internal PlayedSpeciesLineage GetPlayedSpeciesLineage() => SupportsContinuation
+        internal PlayedSpeciesLineage GetPlayedSpeciesLineage() => SupportsContinuation || CreatureProgression?.UsesRabbitSocialInteractions == true
             ? (playedSpeciesLineage ??= new PlayedSpeciesLineage(PlayerSpeciesId)) : null;
 
         public int HiddenRabbitCount => rabbitBurrows?.HiddenCount ?? 0;
+
+        internal void ObserveRabbitInteractions(Grid<SpeciesCell> next) =>
+            CreatureProgression?.ObserveRabbitInteractions(next, rabbitBurrows);
 
         public int[] CopyRabbitBurrowCellIndices(bool occupiedOnly = false) =>
             rabbitBurrows?.CopyCellIndices(Cells.Width, occupiedOnly) ?? Array.Empty<int>();
@@ -343,6 +369,7 @@ namespace SaltyGame
             if (Status != SimulationRunStatus.AwaitingDecision)
                 throw new InvalidOperationException("Population interventions need a decision boundary.");
             Cells = next;
+            CreatureProgression?.ReleaseMissingRabbitPartners(Cells, rabbitBurrows);
             populationHistory[populationHistory.Count - 1] = CapturePopulation();
             populationInterventions.Add(action);
             if (action.Amount > 0)
@@ -456,6 +483,7 @@ namespace SaltyGame
             }
 
             Cells = nextCells.Copy();
+            CreatureProgression?.ReleaseMissingRabbitPartners(Cells, rabbitBurrows);
             populationHistory[populationHistory.Count - 1] = CapturePopulation();
             // Player controls are external population changes, never natural births or deaths.
             var changes = populationDelta > 0 ? boundaryPopulationAdded : boundaryPopulationRemoved;
@@ -477,7 +505,9 @@ namespace SaltyGame
             PlaceSurvivingCreatures(nextCells);
             Cells = nextCells;
             rabbitBurrows = null;
+            CreatureProgression?.Needs?.InvalidateMap();
             CreatureProgression?.ClearBoardEvents();
+            CreatureProgression?.ReleaseMissingRabbitPartners(Cells, rabbitBurrows);
             var species = new HashSet<SpeciesId>(before.Counts.Keys);
             species.UnionWith(after.Counts.Keys);
             var orderedSpecies = new List<SpeciesId>(species);
@@ -684,7 +714,9 @@ namespace SaltyGame
             Cells = initialCells.Copy();
             playedSpeciesLineage = null;
             rabbitBurrows = null;
-            if (CreatureProgression != null) CreatureProgression = new CreatureProgression(PlayerSpeciesId);
+            if (CreatureProgression != null)
+                CreatureProgression = new CreatureProgression(PlayerSpeciesId, CreatureProgression.Needs != null,
+                    CreatureProgression.UsesRabbitSocialInteractions);
             ElapsedSeconds = 0f;
             Tick = 0;
             PhaseIndex = 1;
@@ -769,6 +801,7 @@ namespace SaltyGame
             }
 
             Cells = nextCells;
+            CreatureProgression?.ReleaseMissingRabbitPartners(Cells, rabbitBurrows);
             ElapsedSeconds = SupportsContinuation
                 ? ElapsedSeconds + stepSeconds
                 : Math.Min(DurationSeconds, ElapsedSeconds + stepSeconds);
@@ -879,6 +912,7 @@ namespace SaltyGame
             run.playedSpeciesLineage = checkpoint.CopyPlayedSpeciesLineage();
             run.rabbitBurrows = checkpoint.CopyRabbitBurrows();
             run.CreatureProgression = checkpoint.CopyCreatureProgression();
+            run.CreatureProgression?.SetLineage(run.playedSpeciesLineage);
             run.ElapsedSeconds = checkpoint.ElapsedSeconds;
             run.Tick = checkpoint.Tick;
             run.PhaseIndex = checkpoint.PhaseIndex;

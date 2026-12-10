@@ -79,6 +79,9 @@ namespace SaltyGame
         PopulationPoolCapacity,
         PreContactAvoidanceChance,
         PredatorDetectionRangeBonus,
+        CamouflageChance,
+        StarvingEnergyThreshold,
+        StarvingMovementSpeedBonus,
     }
 
     public static class SpeciesAttributeIds
@@ -96,6 +99,8 @@ namespace SaltyGame
         public const string MaxReproductionGroupSize = "reproduction.group-size";
         public const string StartingEnergy = "energy.starting";
         public const string ForageBelowEnergy = "energy.forage-threshold";
+        public const string StarvingEnergyThreshold = "energy.starving-threshold";
+        public const string StarvingMovementSpeedBonus = "movement.starving-speed-bonus";
         public const string WiltChance = "resource.wilt-chance";
         public const string CrowdingMetabolismMultiplier = "crowding.metabolism-multiplier";
         public const string StartingFoodReserve = "resource.starting-food-reserve";
@@ -115,6 +120,7 @@ namespace SaltyGame
         public const string FleeMovementSpeedBonus = "flee.movement-speed-bonus";
         public const string TrackingPersistenceSteps = "awareness.tracking-persistence-steps";
         public const string PredatorDetectionRangeBonus = "awareness.predator-detection-range-bonus";
+        public const string CamouflageChance = "awareness.camouflage-chance";
         public const string PreContactAvoidanceChance = "avoidance.pre-contact-chance";
     }
 
@@ -188,6 +194,8 @@ namespace SaltyGame
             var maxReproductionGroupSize = rules.MaxReproductionGroupSize;
             var startingEnergy = rules.StartingEnergy;
             var forageBelowEnergy = rules.ForageBelowEnergy;
+            var starvingEnergyThreshold = rules.StarvingEnergyThreshold;
+            var starvingMovementSpeedBonus = rules.StarvingMovementSpeedBonus;
             var wiltChance = rules.WiltChance;
             var crowdingMetabolismMultiplier = rules.CrowdingMetabolismMultiplier;
             var startingFoodReserve = rules.StartingFoodReserve;
@@ -197,6 +205,7 @@ namespace SaltyGame
             var visionRange = rules.Awareness.VisionRange;
             var intelligence = rules.Awareness.Intelligence;
             var predatorDetectionRangeBonus = rules.Awareness.PredatorDetectionRangeBonus;
+            var camouflageChance = rules.Awareness.CamouflageChance;
             var maximumEnergy = rules.MaximumEnergy;
             var maximumHealth = rules.MaximumHealth;
             var litterMinimum = rules.LitterMinimum;
@@ -245,6 +254,12 @@ namespace SaltyGame
                 case SpeciesAttributeTarget.ForageBelowEnergy:
                     forageBelowEnergy += (int)value;
                     break;
+                case SpeciesAttributeTarget.StarvingEnergyThreshold:
+                    starvingEnergyThreshold = (int)Math.Max(0d, Math.Min(int.MaxValue, starvingEnergyThreshold + (double)value));
+                    break;
+                case SpeciesAttributeTarget.StarvingMovementSpeedBonus:
+                    starvingMovementSpeedBonus += value;
+                    break;
                 case SpeciesAttributeTarget.WiltChance:
                     wiltChance += value;
                     break;
@@ -268,6 +283,9 @@ namespace SaltyGame
                     break;
                 case SpeciesAttributeTarget.PredatorDetectionRangeBonus:
                     predatorDetectionRangeBonus += (int)value;
+                    break;
+                case SpeciesAttributeTarget.CamouflageChance:
+                    camouflageChance += value;
                     break;
                 case SpeciesAttributeTarget.Intelligence:
                     intelligence += (int)value;
@@ -330,7 +348,7 @@ namespace SaltyGame
                 seedDropChance,
                 energyValue,
                 metabolism,
-                new SpeciesAwarenessRules(visionRange, intelligence, predatorDetectionRangeBonus),
+                new SpeciesAwarenessRules(visionRange, intelligence, predatorDetectionRangeBonus, camouflageChance),
                 rules.Role,
                 forageBelowEnergy,
                 maximumEnergy,
@@ -352,7 +370,9 @@ namespace SaltyGame
                 crowdingEnergyReduction,
                 gestationTicks,
                 maximumHealth,
-                rules.MaximumPopulation);
+                rules.MaximumPopulation,
+                starvingEnergyThreshold,
+                starvingMovementSpeedBonus);
         }
 
         static IReadOnlyDictionary<string, SpeciesAttributeDefinition> CreateDefinitions()
@@ -372,6 +392,8 @@ namespace SaltyGame
                 Definition(SpeciesAttributeIds.MaxReproductionGroupSize, "Reproduction Group Size", SpeciesAttributeValueKind.Integer, SpeciesAttributeTarget.MaxReproductionGroupSize),
                 Definition(SpeciesAttributeIds.StartingEnergy, "Starting Energy", SpeciesAttributeValueKind.Integer, SpeciesAttributeTarget.StartingEnergy),
                 Definition(SpeciesAttributeIds.ForageBelowEnergy, "Forage Energy Threshold", SpeciesAttributeValueKind.Integer, SpeciesAttributeTarget.ForageBelowEnergy),
+                Definition(SpeciesAttributeIds.StarvingEnergyThreshold, "Starving Energy Threshold", SpeciesAttributeValueKind.Integer, SpeciesAttributeTarget.StarvingEnergyThreshold),
+                Definition(SpeciesAttributeIds.StarvingMovementSpeedBonus, "Starving Move Speed Bonus", SpeciesAttributeValueKind.Float, SpeciesAttributeTarget.StarvingMovementSpeedBonus),
                 Definition(SpeciesAttributeIds.WiltChance, "Wilt Chance", SpeciesAttributeValueKind.Float, SpeciesAttributeTarget.WiltChance),
                 Definition(SpeciesAttributeIds.CrowdingMetabolismMultiplier, "Crowding Metabolism Multiplier", SpeciesAttributeValueKind.Integer, SpeciesAttributeTarget.CrowdingMetabolismMultiplier),
                 Definition(SpeciesAttributeIds.StartingFoodReserve, "Starting Food Reserve", SpeciesAttributeValueKind.Float, SpeciesAttributeTarget.StartingFoodReserve),
@@ -392,6 +414,7 @@ namespace SaltyGame
                 Definition(SpeciesAttributeIds.TrackingPersistenceSteps, "Tracking Persistence Steps", SpeciesAttributeValueKind.Integer, SpeciesAttributeTarget.TrackingPersistenceSteps),
                 Definition(SpeciesAttributeIds.PreContactAvoidanceChance, "Pre-contact Avoidance Chance", SpeciesAttributeValueKind.Float, SpeciesAttributeTarget.PreContactAvoidanceChance),
                 Definition(SpeciesAttributeIds.PredatorDetectionRangeBonus, "Predator Detection Range Bonus", SpeciesAttributeValueKind.Integer, SpeciesAttributeTarget.PredatorDetectionRangeBonus),
+                Definition(SpeciesAttributeIds.CamouflageChance, "Camouflage Chance", SpeciesAttributeValueKind.Float, SpeciesAttributeTarget.CamouflageChance),
             };
 
             var result = new Dictionary<string, SpeciesAttributeDefinition>(StringComparer.Ordinal);

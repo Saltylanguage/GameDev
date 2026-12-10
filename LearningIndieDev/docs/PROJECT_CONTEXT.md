@@ -701,11 +701,11 @@ settle them in foundational grid code.
   chosen one-cell move through its normal claim and crowding rules. This
   preserves deterministic source/next-grid stepping without embedding
   pathfinding in `Grid<T>`.
-- Movement speed is an expected number of move attempts per tick: its whole
-  portion is guaranteed and its fractional portion is a seeded chance for one
-  additional attempt. The effective speed for a move is divided by the
-  destination terrain's movement cost. Movement speed is included in the v4
-  ruleset fingerprint; terrain movement cost was already fingerprinted.
+- Each creature can move at most one adjacent cell per tick, including across
+  a connected map edge. One tick per cell is the fastest cadence. Slower
+  creatures wait whole ticks between steps, and entering higher-cost terrain
+  takes longer. The provisional threshold for a one-tick step on ordinary
+  ground is 2.7 speed, which a base Rabbit reaches with one rank of Long Stride.
 - Occupied entities gain one age at the beginning of each tick, so newborns
   finish their birth tick at age zero. Resource terrain applies its authored
   regrowth every tick, including while a creature occupies the same cell.
@@ -714,9 +714,41 @@ settle them in foundational grid code.
   resource sets its energy to zero without erasing the terrain or an occupant;
   later regrowth can restore the resource layer.
 - Creature hunger is represented by `Energy`. Each species has an authored
-  `ForageBelowEnergy` threshold; creatures only attack or seek their diet target
-  at or below that value. The threshold survives runtime edits and upgrades and
-  is included in the v4 ruleset fingerprint.
+  `ForageBelowEnergy` threshold for ordinary foraging and hunting. The threshold
+  survives runtime edits and upgrades and is included in the ruleset fingerprint.
+- Starving is a status derived from a creature's current energy and effective
+  species rules. The five playable species have provisional thresholds. A
+  starving animal seeks its normal diet before discretionary activities and
+  defers mating. Threat responses still take precedence. Upgrade modifiers can
+  change the threshold or add a movement-speed modifier that applies while
+  Starving. The creature card shows the status alongside activity.
+- In player Rabbit simulations, mating progresses through Attraction, Courting,
+  Bonding, and Bonded. The provisional minimum waits are 8, 36, 72, and 32
+  ticks. The Rabbits must be together and eligible to move to the next stage.
+  Attraction can change partners and resets after an interrupted encounter.
+  Courting reserves both partners for each other. After the first successful
+  mating, they share Family status and stop seeking mates while both are
+  alive. Committed pairs carry between nodes, and a surviving Rabbit can
+  start a new courtship when its partner dies.
+- The live simulation now uses Rabbit social interactions alongside those
+  stages. Attraction requires a second calm encounter after a break. Bonding
+  requires a shared meal, nearby rest, or shelter in the same burrow. Shared
+  experiences build affection. Mutual affection shortens waits. Newborns
+  mature after 64 ticks, and parents, offspring, and siblings cannot court
+  each other. The initial social waits are 8, 24, 38, and 22 ticks.
+- In live runs, creatures become thirsty where the map offers a shoreline.
+  They walk to reachable dry ground next to water and drink there. Long
+  dehydration harms them. Fatigue builds during activity and recovers during
+  Resting and Sleeping. Threats and urgent needs can interrupt recovery.
+  Dehydrated prey can seek water when a visible predator is distant and
+  outside attack range. Phase recaps report the played species' dehydration
+  losses when they occur.
+- Shrubs provide cover on their tile and adjacent dry land. Creatures can
+  seek nearby cover before resting, and ordinary thirst can favor a sheltered
+  shore within two extra steps. Dehydrated creatures use the nearest
+  reachable shore. Cover improves rest recovery and restricts first visual
+  detection of prey to two cells. An existing pursuit, scent trail, or
+  close encounter still works in cover.
 - A creature's `FoodReserve` is finite carried material for seed dispersal, not
   its hunger state. A successful seed drop consumes one reserve. Creature
   reproduction similarly conserves ordinary energy: the configured reproduction

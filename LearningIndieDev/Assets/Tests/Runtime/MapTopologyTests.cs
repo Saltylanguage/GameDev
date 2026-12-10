@@ -206,7 +206,7 @@ namespace SaltyGame.Tests
             var target = new Vector2Int(8, 3);
             var left = new GridPattern(new[] { Vector2Int.left });
             var empty = new GridPattern(Array.Empty<Vector2Int>());
-            var herbivore = new SpeciesRules(1f, left, left, 0, empty, 0, left, null, empty, 0, 0f, 0);
+            var herbivore = new SpeciesRules(2.7f, left, left, 0, empty, 0, left, null, empty, 0, 0f, 0);
             var grid = new Grid<SpeciesCell>(9, 7, topology: topology);
             grid.SetCell(origin.x, origin.y, new SpeciesCell(SpeciesIds.Herbivore, energy: 10));
             var moved = SpeciesSimulation.Step(grid, new Dictionary<SpeciesId, SpeciesRules> { [SpeciesIds.Herbivore] = herbivore }, 42);

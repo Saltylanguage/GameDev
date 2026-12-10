@@ -5,7 +5,7 @@ using System.Text;
 namespace SaltyGame
 {
     public enum CreatureKinship { None, Parent, Offspring, Sibling, ParentsSibling, SiblingsOffspring }
-    public enum CreatureAffectionEvent { None, Paired, ShelterDenied }
+    public enum CreatureAffectionEvent { None, Paired, ShelterDenied, SharedMeal, RestedTogether, ShelteredTogether }
 
     public readonly struct CreatureRelationship
     {
@@ -63,6 +63,20 @@ namespace SaltyGame
         public void RecordShelterDenied(long seekerId, long ownerId) =>
             ChangeAffection(seekerId, ownerId, CreatureAffectionEvent.ShelterDenied);
 
+        internal bool IsCloseRelative(long first, long second) =>
+            GetKinship(first, second) is CreatureKinship.Parent or CreatureKinship.Offspring or CreatureKinship.Sibling;
+
+        internal int GetMutualAffection(long first, long second) => Math.Min(GetAffection(first, second), GetAffection(second, first));
+
+        int GetAffection(long first, long second) => bonds.TryGetValue(first, out var known)
+            && known.TryGetValue(second, out var bond) ? bond.Affection : 0;
+
+        internal void RecordSharedExperience(long first, long second, CreatureAffectionEvent experience)
+        {
+            ChangeAffection(first, second, experience);
+            ChangeAffection(second, first, experience);
+        }
+
         void ChangeAffection(long observerId, long otherId, CreatureAffectionEvent reason)
         {
             if (observerId <= 0 || otherId <= 0 || observerId == otherId) return;
@@ -78,7 +92,8 @@ namespace SaltyGame
 
             var paired = reason == CreatureAffectionEvent.Paired;
             known[otherId] = new CreatureRelationship(otherId, CreatureKinship.None, paired || previous.IsMate,
-                Math.Max(-3, Math.Min(3, previous.Affection + (paired ? 1 : -1))), reason, currentTick);
+                Math.Max(-3, Math.Min(3, previous.Affection + (reason == CreatureAffectionEvent.ShelterDenied ? -1 : 1))),
+                reason, currentTick);
         }
 
         public IReadOnlyList<CreatureRelationship> GetRelationships(long creatureId)

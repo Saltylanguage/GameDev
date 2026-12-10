@@ -162,16 +162,16 @@ See the [fix and early-loss diagnosis](Research/2026-10-21-Hare-early-loss-diagn
 
 ## Starting population overrides
 
-### S4 Editor manual testing (updated 2026-10-02)
+### S4-style Editor manual testing (updated 2026-12-07)
 
 Select the `SpeciesSimulationPreview` component while in Play Mode. Its Inspector
 now has **Reset to Start**, **Apply S4 Fixture**, **Start**, **Pause**,
 **Advance One Simulation Tick**, and **Resume** controls. Reset an auto-started
-preview before applying the fixture. The fixture uses the production Forest
-Edge scenario already assigned to that preview, Rabbit, 36x20, 400/20/10,
-0.1-second steps, six 100-tick phases, no active Genome and coupled responses
-OFF. It changes in-memory setup, not the scenario asset or saved default preset.
-Verify the actual tick-zero counts and fingerprints shown in the Inspector.
+preview before applying the fixture. The fixture uses the authored Forest Edge
+layout with bounded edges, Rabbit, 400 Plants, 15 Rabbits, 10 Foxes, 0.1-second
+steps, and six 100-tick phases with coupled responses off. Settings apply to
+the current preview session. Verify the tick-zero counts and fingerprints in
+the Inspector. Historical 36×20 comparisons used a different layout.
 
 Single-tick advancement stays paused until a phase decision or completion.
 Choose a Mutation or Skip in the Game view at a decision; stepping never
