@@ -23,22 +23,25 @@ or promote a general balance predictor.
 
 ## Research paper draft
 
-- [Toward an Auditable AI-Assisted Ecology Laboratory](AI_ASSISTED_ECOLOGY_LAB_RESEARCH_PAPER.md) - working paper grounded in the current implementation and bounded EX-001 through EX-010 evidence.
+- [Predictive AI: An Auditable Change-Impact Research Program](AI_ASSISTED_ECOLOGY_LAB_RESEARCH_PAPER.md) is the September working paper. The research plan carries the December checkpoint and experiment readiness.
 
-## Current status — 2026-09-07
+## Current status — 2026-12-07
 
 | Program phase | Status | Meaning |
 | --- | --- | --- |
-| P0–P2 | Complete within their recorded bounds | Program framing and instrument trust are accepted; the EX-002 causal package has a complete bounded matrix and documented interpretation for its declared fixture and schema. |
-| P3 | Closed as bounded | EX-007, EX-009, and EX-010 have human decisions; EX-008 is supporting evidence; EX-003 is deferred without a result. No generalized predictive or balance claim was promoted. |
-| P4–P6 | Not started | The next research experiment is not selected. Any translation, collaboration, or promotion work needs a new human-approved contract and capacity decision. |
+| P0–P2 | Complete within their recorded scope | The protocol, reproducibility checks, and EX-002 diagnosis are in place for the tested fixtures. |
+| P3 | Closed as bounded | EX-007, EX-009, and EX-010 have human decisions. EX-008 supplied supporting evidence, EX-003 remains deferred, and EX-011 was accepted separately for the tested Open Range/Deer combination. |
+| P4 | Awaiting selection | EX-004 is the proposed first pilot. EX-005 has a candidate first-node comparison with a telemetry check. EX-006 needs a defined biome recovery test. |
+| P5–P6 | Yet to start | Validate the workflow across contributors and scenarios, then decide what earns use in the game or production tools. |
 
-The current disposition is recorded in the
-[P3 gate decision](P3_GATE_DECISION_2026-09-06.md) and summarized in the
-[P3 cohesive report](Experiments/P3-Predictive-AI-Cohesive-Report.md). The
-[2026-09-03 gate review](P3_GATE_REVIEW_2026-09-03.md) and
-[DeepResearch treatment](../DeepResearch_Treatement/README.md) are historical
-audits, not current status pages.
+The current plan records the December Forest Edge baseline, what can be tested
+next, and each remaining gate. The September documents preserve the bounded P3
+decision and its evidence.
+[Current status and experiment readiness](AI_ASSISTED_ECOLOGY_LAB_RESEARCH_PLAN.md#current-program-status-and-next-research-selection) · [P3 gate decision](P3_GATE_DECISION_2026-09-06.md) · [P3 cohesive report](Experiments/P3-Predictive-AI-Cohesive-Report.md)
+
+The [September 3 gate review](P3_GATE_REVIEW_2026-09-03.md) and
+[DeepResearch treatment](../DeepResearch_Treatement/README.md) preserve the
+earlier audits.
 
 ## Supporting records
 
@@ -65,6 +68,7 @@ or balance claim is implied.
 - [EX-008 - Reversed Upgrade-Order Follow-up](Experiments/EX-008-Reversed-Order-Followup/README.md)
 - [EX-009 - Same-Held-Out-Seed Upgrade-Order Comparison](Experiments/EX-009-Same-Heldout-Order-Comparison/README.md)
 - [EX-010 - Sequential Upgrade Continuation](Experiments/EX-010-Sequential-Upgrade-Continuation/README.md)
+- [EX-011 - Cross-Biome, Cross-Species Transfer](Experiments/EX-011-Cross-Biome-Species-Transfer/README.md)
 
 Reusable templates: [experiment report](Templates/EXPERIMENT_REPORT_TEMPLATE.md)
 and [AI analysis](Templates/AI_ANALYSIS_TEMPLATE.md).
