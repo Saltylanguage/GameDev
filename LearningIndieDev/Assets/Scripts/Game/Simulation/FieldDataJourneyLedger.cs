@@ -8,6 +8,7 @@ namespace SaltyGame
     {
         PopulationPayout,
         NodeClear,
+        TrinketReward,
     }
 
     /// <summary>Immutable record of one successful Field Data award transaction.</summary>
@@ -219,6 +220,35 @@ namespace SaltyGame
                 nodeIdentity, FieldDataAwardKind.NodeClear, globalRound, tick,
                 populationAward.PopulationCounts, null, definition.NodeClearFieldData, Balance, nextBalance);
             awards.Add(nodeIdentity, nodeClearAward);
+            Balance = nextBalance;
+            return true;
+        }
+
+        internal bool TrySettleTrinketReward(int globalRound, JourneyTrinket trinket, out string error)
+        {
+            error = null;
+            if (IsClosed || !awards.TryGetValue(
+                    AwardIdentity(globalRound, FieldDataAwardKind.PopulationPayout), out var populationAward))
+            {
+                error = "A Trinket reward needs an open journey with a settled round.";
+                return false;
+            }
+
+            var identity = AwardIdentity(globalRound, FieldDataAwardKind.TrinketReward) + "/" + trinket.Id;
+            if (awards.ContainsKey(identity))
+            {
+                return true;
+            }
+
+            var nextBalance = CheckedBalance(Balance, trinket.RewardFieldData, out error);
+            if (nextBalance < 0)
+            {
+                return false;
+            }
+
+            awards.Add(identity, new FieldDataAwardReceipt(
+                identity, FieldDataAwardKind.TrinketReward, globalRound, populationAward.Tick,
+                populationAward.PopulationCounts, null, trinket.RewardFieldData, Balance, nextBalance));
             Balance = nextBalance;
             return true;
         }

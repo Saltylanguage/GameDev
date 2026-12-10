@@ -406,7 +406,7 @@ namespace SaltyGame
                     if (addition
                         ? cell.IsPassable && (plant
                             ? !cell.IsPlantResource
-                            : !cell.IsOccupied && !cell.IsPlantResource)
+                            : !cell.IsOccupied)
                         : matchesTarget)
                     {
                         candidates.Add(x + y * currentCells.Width);

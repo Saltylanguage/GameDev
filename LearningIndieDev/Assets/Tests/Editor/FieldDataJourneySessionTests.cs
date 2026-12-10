@@ -11,6 +11,59 @@ namespace SaltyGame.EditorTests
         const string DefinitionPath = "Assets/Data/TestData/FieldDataStarterDefinition.asset";
         const string ScenarioPath = "Assets/Data/ProductionData/CellularSimulation/Scenarios/ForestEdge.asset";
 
+        [TestCase(true, true, true, true, 10, TestName = "PanicPiggyBankPaysOnceWhenSkippingAfterPopulationLoss")]
+        [TestCase(false, true, true, true, 0, TestName = "PanicPiggyBankDoesNotPayWhenUnequipped")]
+        [TestCase(true, false, true, true, 0, TestName = "PanicPiggyBankDoesNotPayAfterAStableRound")]
+        [TestCase(true, true, false, true, 0, TestName = "PanicPiggyBankDoesNotPayWhenTakingTheMutation")]
+        [TestCase(true, true, true, false, 0, TestName = "PanicPiggyBankDoesNotPayWhenThereIsNoMutationToGiveUp")]
+        public void PanicPiggyBankOnlyRewardsTradingAwayARealMutation(
+            bool equipped, bool populationDeclines, bool skip, bool hasOffer, int expectedReward)
+        {
+            var (definition, manager, progression) = CreateSessionParts(rabbitCount: 3, plantCount: 0);
+            var asset = AssetDatabase.LoadAssetAtPath<TrinketDefinitionAsset>("Assets/Data/TestData/PanicPiggyBank.asset");
+            Assert.That(asset, Is.Not.Null);
+            Assert.That(asset.TryResolve(out var trinket, out var error), Is.True, error);
+            using var session = new FieldDataJourneySession(definition, manager, progression, equipped ? trinket : null);
+            var rabbit = session.Run.PlayerSpeciesId;
+            var pool = hasOffer
+                ? new[] { SpeciesUpgradeCatalog.Create(SpeciesUpgradeCatalog.ToughHideId).CreateSnapshot(rabbit) }
+                : Array.Empty<SpeciesUpgradeSnapshot>();
+            Assert.That(session.SetOrdinaryRewardPool(pool), Is.True);
+            Assert.That(session.Begin(), Is.True);
+            manager.Advance(0.11f);
+            if (populationDeclines)
+            {
+                var cells = session.Run.Cells;
+                var lostRabbit = cells.Topology.PlayableCoordinates.First(p => cells.GetCell(p.x, p.y).SpeciesId == rabbit);
+                cells.SetCell(lostRabbit.x, lostRabbit.y, SpeciesCell.Empty);
+            }
+            manager.Advance(10.1f);
+
+            var choices = session.GetCurrentRoundRewardChoices();
+            var phase = session.Run.PhaseResults.Last();
+            Assert.That(phase.OpeningPopulation.GetCount(rabbit), Is.EqualTo(3));
+            Assert.That(phase.ClosingPopulation.GetCount(rabbit), Is.EqualTo(populationDeclines ? 2 : 3));
+            var choiceId = skip ? "skip" : choices.Choices.Single().Id;
+            var availableReward = equipped && populationDeclines && hasOffer ? trinket.RewardFieldData : 0;
+            Assert.That(session.GetCurrentTrinketSkipReward(), Is.EqualTo(availableReward));
+            var balance = session.AvailableFieldData;
+            Assert.That(session.ResolveRewardChoice(choices.SourceId, choiceId, out error), Is.True, error);
+            Assert.That(session.ResolveRewardChoice(choices.SourceId, choiceId, out error), Is.True, error);
+            Assert.That(session.GetCurrentTrinketSkipReward(), Is.Zero);
+            Assert.That(session.AvailableFieldData, Is.EqualTo(balance + expectedReward));
+            Assert.That(progression.AppliedRunUpgrades.Count, Is.EqualTo(skip ? 0 : 1));
+            var rewards = session.Ledger.Awards.Where(award => award.Kind == FieldDataAwardKind.TrinketReward).ToArray();
+            if (expectedReward > 0)
+            {
+                Assert.That(rewards.Single().Identity, Does.EndWith("/panic-piggy-bank"));
+                Assert.That(rewards.Single().Amount, Is.EqualTo(expectedReward));
+            }
+            else
+            {
+                Assert.That(rewards, Is.Empty);
+            }
+        }
+
         [Test]
         public void BurrowingRewardEnablesDiggingOnTheNextJourneyStep()
         {

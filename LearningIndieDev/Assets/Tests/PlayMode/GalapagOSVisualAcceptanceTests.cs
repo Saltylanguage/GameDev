@@ -1549,6 +1549,78 @@ namespace SaltyGame.PlayModeTests
             finally { backup.Restore(); }
         }
 
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator PanicPiggyBankFieldDataSkipShowsAndPaysTheAuthoredTrinket()
+        {
+            Screen.SetResolution(GetVisualDimension("CELLSIM_VISUAL_WIDTH", 1920),
+                GetVisualDimension("CELLSIM_VISUAL_HEIGHT", 1080), false);
+            yield return SceneManager.LoadSceneAsync(SceneName);
+            yield return null;
+            var root = GameObject.Find(DesktopCameraName);
+            var preview = root.GetComponent<SpeciesSimulationPreview>();
+            var shell = root.GetComponent("SaltyGame.VM_SimulationShell");
+            var desktop = root.GetComponent("SaltyGame.VM_GalapagOS_Desktop");
+            var asset = UnityEditor.AssetDatabase.LoadAssetAtPath<TrinketDefinitionAsset>("Assets/Data/TestData/PanicPiggyBank.asset");
+            Assert.That(asset, Is.Not.Null);
+            var inspector = new UnityEditor.SerializedObject(preview);
+            inspector.FindProperty("fieldDataTestTrinket").objectReferenceValue = asset;
+            inspector.ApplyModifiedPropertiesWithoutUndo();
+
+            ExecuteCommand(GetProperty(desktop, "OpenDesktopIconCommand"), "Simulation");
+            ExecuteCommand(GetProperty(shell, "ContinueLaunchSelectionCommand"));
+            Assert.That(GetProperty(shell, "FieldDataTestRouteVisibility").ToString(), Is.EqualTo("Visible"));
+            Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
+                "36", "20", "10100", "2000", "0", "2400", "0.1", "0", "0", "0", false,
+                "300", "3", "0", out var error), Is.True, error);
+            ExecuteCommand(GetProperty(shell, "StartFieldDataTestJourneyCommand"));
+            var rabbit = preview.PlayerSpecies;
+            var rules = preview.GetSpeciesRuleEditValues(rabbit);
+            rules.MovementEnabled = false;
+            rules.ReproductionEnabled = false;
+            rules.Metabolism = "0";
+            Assert.That(preview.TryApplySpeciesRuleEditValues(rabbit, rules, out error), Is.True, error);
+            ExecuteCommand(GetProperty(shell, "StartFieldDataTestJourneyCommand"));
+            Assert.That(preview.FieldDataSession.Trinket.Id, Is.EqualTo("panic-piggy-bank"));
+            preview.PauseSimulation();
+            Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True);
+            var cells = preview.Run.Cells;
+            var lostRabbit = cells.Topology.PlayableCoordinates.First(p => cells.GetCell(p.x, p.y).SpeciesId == rabbit);
+            cells.SetCell(lostRabbit.x, lostRabbit.y, SpeciesCell.Empty);
+            for (var tick = 1; tick < FieldDataJourneyDefinition.RoundLengthTicks; tick++)
+            {
+                Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True);
+            }
+            yield return null;
+
+            var camera = GameObject.Find(SimulationCameraName).GetComponent<Camera>();
+            var view = camera.GetComponent<NoesisView>().Content;
+            var window = view.FindName("SimulationWindow") as Noesis.HeaderedContentControl;
+            var panel = window?.Content as Noesis.FrameworkElement;
+            var skip = (view.FindName("FieldDataSkipRewardButton")
+                ?? panel?.FindName("FieldDataSkipRewardButton")) as Noesis.Button;
+            Assert.That(skip, Is.Not.Null);
+            Assert.That(skip.Content, Is.EqualTo("SKIP · +10 FD"));
+            Assert.That(GetProperty(shell, "FieldDataBreakdownText").ToString(), Does.Contain("Panic Piggy Bank"));
+            var output = TryGetVisualOutputDirectory();
+            if (output != null)
+            {
+                yield return CaptureCamera(output, "panic-piggy-bank-offer", camera);
+            }
+
+            var balance = preview.FieldDataSession.AvailableFieldData;
+            ExecuteCommand(GetProperty(shell, "ContinueWithoutUpgradeCommand"));
+            yield return null;
+            Assert.That(preview.FieldDataSession.AvailableFieldData, Is.EqualTo(balance + 10));
+            Assert.That(GetProperty(shell, "FieldDataBreakdownText").ToString(), Does.Contain("Panic Piggy Bank: +10 FD awarded"));
+            if (output != null)
+            {
+                yield return BringFieldDataElementIntoView(camera, "FieldDataIncomePanel");
+                yield return CaptureCamera(output, "panic-piggy-bank-payout", camera);
+            }
+        }
+#endif
+
         [UnityTest]
         public IEnumerator FieldDataRoundCapturesMutationAndUnspentRabbitAllowance()
         {
@@ -2046,8 +2118,9 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(((UnityEngine.Object)GetProperty(preview, "SelectedScenario")).name, Is.EqualTo("ForestEdge"));
 
                 preview.SaveCurrentSettingsAsDefault();
-                var expectedWidth = preview.GridWidth;
-                var expectedHeight = preview.GridHeight;
+                var authoredScenario = preview.SelectedScenario.CreateRuntimeData();
+                var expectedWidth = authoredScenario.Width;
+                var expectedHeight = authoredScenario.Height;
                 var authoredSettings = PlayerPrefs.GetString(CurrentDefaultSettingsKey);
                 var legacySettings = authoredSettings
                     .Replace($"\"width\":{(int)GetProperty(preview, "GridWidth")}", "\"width\":64")

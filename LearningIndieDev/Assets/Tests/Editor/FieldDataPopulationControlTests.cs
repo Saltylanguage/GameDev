@@ -411,6 +411,58 @@ namespace SaltyGame.EditorTests
         }
 
         [Test]
+        public void RepeatedRabbitPurchasesCanSharePassablePlantTerrain()
+        {
+            var (_, manager, _, session) = CreateSessionParts(
+                rabbitCount: 12, plantCount: 4, foxCount: 2, includeFox: true);
+            using (session)
+            {
+                ReachFirstFundedRoundDecision(manager, session);
+                var board = session.Run.Cells;
+                var leftOneBareCell = false;
+                for (var y = 0; y < board.Height; y++)
+                {
+                    for (var x = 0; x < board.Width; x++)
+                    {
+                        if (!board.IsPlayableCell(x, y)) continue;
+                        var cell = board.GetCell(x, y);
+                        if (!cell.IsPassable || cell.IsOccupied) continue;
+                        if (!leftOneBareCell && !cell.IsPlantResource)
+                        {
+                            leftOneBareCell = true;
+                            continue;
+                        }
+
+                        board.SetCell(x, y, cell.WithPlantResource(TerrainDefaults.Grass, Plant, 20f));
+                    }
+                }
+
+                Assert.That(leftOneBareCell, Is.True);
+                var before = session.AvailableFieldData;
+                Assert.That(before, Is.GreaterThanOrEqualTo(20));
+                Assert.That(session.TryBuyPopulationControl("first-rabbit-on-crowded-map",
+                    FieldDataPopulationInterventionKind.AddRabbit, out var first, out var error), Is.True, error);
+                Assert.That(session.TryBuyPopulationControl("second-rabbit-on-crowded-map",
+                    FieldDataPopulationInterventionKind.AddRabbit, out var second, out error), Is.True, error);
+
+                var positions = new[] { first.AffectedPositions.Single(), second.AffectedPositions.Single() };
+                Assert.That(positions[0], Is.Not.EqualTo(positions[1]));
+                Assert.That(positions.Any(position => board.GetCell(position.X, position.Y).IsPlantResource), Is.True);
+                foreach (var position in positions)
+                {
+                    var previous = board.GetCell(position.X, position.Y);
+                    var current = session.Run.Cells.GetCell(position.X, position.Y);
+                    Assert.That(current.IsCreature && current.SpeciesId == Rabbit, Is.True);
+                    Assert.That(current.IsPlantResource, Is.EqualTo(previous.IsPlantResource));
+                    Assert.That(current.TerrainEnergy, Is.EqualTo(previous.TerrainEnergy));
+                }
+
+                Assert.That(session.AvailableFieldData, Is.EqualTo(before - 20));
+                Assert.That(session.PurchasedRabbitsThisSimulation, Is.EqualTo(2));
+            }
+        }
+
+        [Test]
         public void PlantAdditionDoesNotOverwriteExistingPlantResourcesToFillBatch()
         {
             var (_, manager, _, session) = CreateSessionParts(rabbitCount: 20, plantCount: 4);
