@@ -79,12 +79,16 @@ namespace SaltyGame
         public Visibility NotificationsPanelVisibility => notificationsPanelOpen ? Visibility.Visible : Visibility.Collapsed;
         public Visibility GameSpeedPanelVisibility => gameSpeedPanelOpen ? Visibility.Visible : Visibility.Collapsed;
         public string PlannerScenarioId => plannerScenarioId;
-        public string PlannerScenarioName => plannerScenarioId == "FiveSpeciesSandbox" ? "FIVE SPECIES SANDBOX" : "FOREST EDGE";
+        public bool PlannerExtraStartingFox { get; private set; }
+        public string PlannerScenarioChoiceId => PlannerExtraStartingFox ? "ForestEdgeExtraFox" : plannerScenarioId;
+        public string PlannerScenarioName => plannerScenarioId == "FiveSpeciesSandbox" ? "FIVE SPECIES SANDBOX"
+            : PlannerExtraStartingFox ? "FOREST EDGE · ONE EXTRA FOX" : "FOREST EDGE";
         public string PlannerPlayerSpeciesId => plannerPlayerSpeciesId;
         public string PlannerPlayerSpeciesName => SpeciesDisplayName(plannerPlayerSpeciesId);
         public string PlannerScenarioSummary => plannerScenarioId == "FiveSpeciesSandbox"
             ? "A shared test ecology with Rabbit, Fox, Owl, Deer, and Wolf."
-            : "The current Rabbit expedition route, with Rabbit and Fox available.";
+            : PlannerExtraStartingFox ? "One more Fox joins the opening board."
+            : "The standard Forest Edge opening.";
         public string PlannerSelectedScenarioText => "Selected: " + PlannerScenarioName + " · " + PlannerScenarioSummary;
         public string PlannerSpeciesAvailableText => "Available in " + PlannerScenarioName;
         public string PlannerPlayerSpeciesSummary => plannerPlayerSpeciesId == "rabbit"
@@ -99,6 +103,7 @@ namespace SaltyGame
         public Visibility PlannerContinueVisibility => plannerStep < 2 ? Visibility.Visible : Visibility.Collapsed;
         public Visibility PlannerLaunchVisibility => plannerStep == 2 ? Visibility.Visible : Visibility.Collapsed;
         public Visibility PlannerOwlVisibility => plannerScenarioId == "FiveSpeciesSandbox" ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility PlannerFoxVisibility => PlannerExtraStartingFox ? Visibility.Collapsed : Visibility.Visible;
         public Visibility PlannerDeerVisibility => PlannerOwlVisibility;
         public Visibility PlannerWolfVisibility => PlannerOwlVisibility;
         public string PlannerStepLabel => plannerStep == 0 ? "1 / 3 · SCENARIO" : plannerStep == 1 ? "2 / 3 · PLAYER SPECIES" : "3 / 3 · TEST OPTIONS";
@@ -245,10 +250,13 @@ namespace SaltyGame
 
         void SelectPlannerScenario(object parameter)
         {
-            var scenarioId = parameter?.ToString();
+            var selection = parameter?.ToString();
+            var extraFox = selection == "ForestEdgeExtraFox";
+            var scenarioId = extraFox ? "ForestEdge" : selection;
             if (scenarioId != "ForestEdge" && scenarioId != "FiveSpeciesSandbox") return;
             plannerScenarioId = scenarioId;
-            if (scenarioId == "ForestEdge" && plannerPlayerSpeciesId != "rabbit" && plannerPlayerSpeciesId != "fox")
+            PlannerExtraStartingFox = extraFox;
+            if (extraFox || (scenarioId == "ForestEdge" && plannerPlayerSpeciesId != "rabbit" && plannerPlayerSpeciesId != "fox"))
                 plannerPlayerSpeciesId = "rabbit";
             NotifyPlannerSelectionChanged();
         }
@@ -257,6 +265,7 @@ namespace SaltyGame
         {
             var speciesId = parameter?.ToString();
             if (speciesId != "rabbit" && speciesId != "fox" && speciesId != "owl" && speciesId != "deer" && speciesId != "wolf") return;
+            if (PlannerExtraStartingFox && speciesId != "rabbit") return;
             if (plannerScenarioId == "ForestEdge" && speciesId != "rabbit" && speciesId != "fox") return;
             plannerPlayerSpeciesId = speciesId;
             NotifyPlannerSelectionChanged();
@@ -274,6 +283,8 @@ namespace SaltyGame
         void NotifyPlannerSelectionChanged()
         {
             OnPropertyChanged(nameof(PlannerScenarioId));
+            OnPropertyChanged(nameof(PlannerExtraStartingFox));
+            OnPropertyChanged(nameof(PlannerScenarioChoiceId));
             OnPropertyChanged(nameof(PlannerScenarioName));
             OnPropertyChanged(nameof(PlannerScenarioSummary));
             OnPropertyChanged(nameof(PlannerSelectedScenarioText));
@@ -284,6 +295,7 @@ namespace SaltyGame
             OnPropertyChanged(nameof(PlannerSelectedSpeciesText));
             OnPropertyChanged(nameof(PlannerOptionsTitleText));
             OnPropertyChanged(nameof(PlannerOwlVisibility));
+            OnPropertyChanged(nameof(PlannerFoxVisibility));
             OnPropertyChanged(nameof(PlannerDeerVisibility));
             OnPropertyChanged(nameof(PlannerWolfVisibility));
         }
@@ -572,6 +584,7 @@ namespace SaltyGame
             var isFieldGuide = title == "Field Notes" || title == "Field Guide / Journal";
             var isSettings = title == "Settings";
             var isSpeciesCollection = title == "My Collection";
+            var isExpeditionPlanner = title == "Expedition Planner / Launchpad";
             Title = title;
             Description = description;
             Width = isGeneLab
@@ -582,7 +595,7 @@ namespace SaltyGame
                         ? Mathf.Clamp(Screen.width - 120f, 1120f, 1480f)
                         : isSettings
                             ? Mathf.Clamp(Screen.width - 220f, 1000f, 1280f)
-                : 620f;
+                : isExpeditionPlanner ? 840f : 620f;
             Height = isGeneLab
                 ? 820f
                 : isFieldGuide
@@ -591,7 +604,7 @@ namespace SaltyGame
                         ? Mathf.Clamp(Screen.height - 148f, 620f, 840f)
                         : isSettings
                             ? Mathf.Clamp(Screen.height - 180f, 560f, 760f)
-                : 300f;
+                : isExpeditionPlanner ? 460f : 300f;
             Left = isGeneLab
                 ? 235f
                 : isFieldGuide || isSettings || isSpeciesCollection

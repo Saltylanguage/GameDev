@@ -10,10 +10,13 @@ using UnityEngine.U2D;
 
 namespace SaltyGame
 {
-    internal enum SimulationFieldTarget { Details, Creature, Carcass, Burrow }
+    internal enum SimulationFieldTarget { Details, Creature, Carcass, Burrow, Shrub }
 
     public sealed class SimulationFieldUpdate : INotifyPropertyChanged
     {
+        internal const string SecondWindKind = "SecondWind";
+        internal const string LitterTrinketKind = "LitterTrinket";
+        internal const string TerrainUpgradeKind = "TerrainUpgrade";
         int arrowOffset;
 
         internal SimulationFieldUpdate(string kind, string title, string message, int tick,
@@ -41,6 +44,7 @@ namespace SaltyGame
         public string Message { get; }
         public string TimeLabel { get; }
         public bool IsPlayerLoss { get; }
+        internal bool IsUpgradePayoff => Kind is SecondWindKind or LitterTrinketKind or TerrainUpgradeKind;
         public bool TargetsRabbit => Target == SimulationFieldTarget.Creature && Species.Value == "rabbit";
         public Thickness SelectionArrowMargin => new Thickness(0, arrowOffset, 5, -arrowOffset);
         public string LocationLabel => X >= 0 && Y >= 0 ? $"Event site · {X + 1}, {Y + 1}" : string.Empty;
@@ -49,6 +53,7 @@ namespace SaltyGame
             SimulationFieldTarget.Carcass => "The carcass is no longer here.",
             SimulationFieldTarget.Creature => "The animal is out of view.",
             SimulationFieldTarget.Burrow => "The burrow is no longer occupied.",
+            SimulationFieldTarget.Shrub => "The planted shrub is on an earlier board.",
             _ => string.Empty,
         };
         internal int Tick { get; }
@@ -254,6 +259,20 @@ namespace SaltyGame
         public DelegateCommand ChooseCommand { get; }
     }
 
+    public sealed class PhaseRewardCard
+    {
+        internal PhaseRewardCard(string title, string effect, string action)
+        {
+            Title = title;
+            Effect = effect;
+            Action = action;
+        }
+
+        public string Title { get; }
+        public string Effect { get; }
+        public string Action { get; }
+    }
+
     public sealed class VM_SimulationShell : MonoBehaviour, INotifyPropertyChanged
     {
         internal const float JourneyOverlayWidth = 3840f;
@@ -328,13 +347,16 @@ namespace SaltyGame
         string experimentalUpgradeCountText;
         string currencyText;
         string phaseCurrencyText;
+        string currencyLabel;
         string rabbitPurchaseText;
         string phaseRewardText;
         string phaseDecisionTitleText;
         string fieldDataBreakdownText;
+        string skipRewardButtonText = "SKIP";
         string fieldDataStatusText;
         string phaseObservationText;
         SimulationFieldUpdate latestMutationFieldUpdate;
+        TerrainUpgradePlacement shownTerrainUpgrade;
         bool canContinueJourney;
         string[] fieldDataShopOfferTexts = new string[5];
         bool[] canBuyFieldDataShopOffers = new bool[5];
@@ -395,6 +417,10 @@ namespace SaltyGame
         string rewardOption1Text;
         string rewardOption2Text;
         string rewardOption3Text;
+        PhaseRewardCard rewardOption1Card;
+        PhaseRewardCard rewardOption2Card;
+        PhaseRewardCard rewardOption3Card;
+        Visibility noPhaseMutationsVisibility;
         string rewardOption1Id;
         string rewardOption2Id;
         string rewardOption3Id;
@@ -588,12 +614,14 @@ namespace SaltyGame
         public string StatLineGuide => statLineGuide;
         public string ExperimentalUpgradeCountText => experimentalUpgradeCountText;
         public string CurrencyText => currencyText;
+        public string CurrencyLabel => currencyLabel;
         public string PhaseCurrencyText => phaseCurrencyText;
         public string RabbitPurchaseText => rabbitPurchaseText;
         public string PhaseRewardText => phaseRewardText;
         public Visibility PhaseRewardVisibility => string.IsNullOrWhiteSpace(phaseRewardText) ? Visibility.Collapsed : Visibility.Visible;
         public string PhaseDecisionTitleText => phaseDecisionTitleText;
         public string FieldDataBreakdownText => fieldDataBreakdownText;
+        public string SkipRewardButtonText => skipRewardButtonText;
         public string FieldDataStatusText => fieldDataStatusText;
         public string PhaseObservationText => phaseObservationText;
         public Visibility PhaseObservationVisibility => string.IsNullOrEmpty(phaseObservationText) ? Visibility.Collapsed : Visibility.Visible;
@@ -917,12 +945,12 @@ namespace SaltyGame
         public string RewardOption1Text => rewardOption1Text;
         public string RewardOption2Text => rewardOption2Text;
         public string RewardOption3Text => rewardOption3Text;
-        public string RewardOption1Description => GetFieldDataRewardDescription(0);
-        public string RewardOption2Description => GetFieldDataRewardDescription(1);
-        public string RewardOption3Description => GetFieldDataRewardDescription(2);
+        public PhaseRewardCard RewardOption1Card => rewardOption1Card;
+        public PhaseRewardCard RewardOption2Card => rewardOption2Card;
+        public PhaseRewardCard RewardOption3Card => rewardOption3Card;
+        public Visibility NoPhaseMutationsVisibility => noPhaseMutationsVisibility;
         public string FieldDataMutationCardCaption => preview?.FieldDataSession?.Progression.UsesGeneLabResearch == true
             ? "EQUIPPED IN GENE LAB\nTHIS JOURNEY ONLY" : "THIS JOURNEY ONLY";
-        public Visibility RewardDescriptionsVisibility => preview?.FieldDataSession == null ? Visibility.Collapsed : Visibility.Visible;
         public string RewardOption1Id => rewardOption1Id;
         public string RewardOption2Id => rewardOption2Id;
         public string RewardOption3Id => rewardOption3Id;
@@ -1904,6 +1932,7 @@ namespace SaltyGame
             fieldMapStartTick = 0;
             lastDangerUpdateAt = double.NegativeInfinity;
             latestMutationFieldUpdate = null;
+            shownTerrainUpgrade = null;
             RecentFieldUpdates.Clear();
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NoFieldUpdatesVisibility)));
         }
@@ -2016,8 +2045,10 @@ namespace SaltyGame
                     AddCreature(icon, title, detail, transition.Species, transition.EntityId, transition.Tick, transition.X, transition.Y);
             }
 
+            var refunds = run.SecondWindRefunds;
             foreach (var cue in run.GetCreatureCueEventsAfter(previousTick))
             {
+                if (cue.Cue == CreatureBoardCue.Escape && HasSecondWindRefund(cue.EntityId, cue.Tick)) continue;
                 var (icon, title, detail) = cue.Cue switch
                 {
                     CreatureBoardCue.Pairing when run.TryGetRabbitBond(cue.EntityId, out var bond)
@@ -2034,6 +2065,28 @@ namespace SaltyGame
                 if (icon != null)
                     AddCreature(icon, title, detail, playerSpecies, cue.EntityId, cue.Tick,
                         sound: cue.Cue == CreatureBoardCue.Escape ? SimulationSound.Escape : null);
+            }
+
+            for (var index = refunds.Count - 1; index >= 0 && refunds[index].Tick > previousTick; index--)
+            {
+                var refund = refunds[index];
+                var sheltered = refund.EscapeKind == SecondWindEscapeKind.Burrow;
+                var escape = sheltered ? "escaping into a burrow" : "escaping a Fox on open ground";
+                updates.Add(new SimulationFieldUpdate(SimulationFieldUpdate.SecondWindKind, "Second Wind",
+                    $"{Name(playerSpecies, refund.RabbitId)} recovered +{refund.EnergyGained} energy after {escape}.",
+                    refund.Tick, sheltered ? SimulationFieldTarget.Burrow : SimulationFieldTarget.Creature,
+                    playerSpecies, refund.RabbitId, refund.Location.x, refund.Location.y,
+                    sound: sheltered ? null : SimulationSound.Escape));
+            }
+
+            var payouts = run.LitterTrinketPayouts;
+            for (var index = payouts.Count - 1; index >= 0 && payouts[index].Birth.Tick > previousTick; index--)
+            {
+                var payout = payouts[index];
+                var birth = payout.Birth;
+                updates.Add(new SimulationFieldUpdate(SimulationFieldUpdate.LitterTrinketKind, payout.Trinket.DisplayName,
+                    $"+{payout.FieldData} FD for {Name(playerSpecies, birth.ParentEntityId)}'s litter.",
+                    birth.Tick, SimulationFieldTarget.Creature, playerSpecies, birth.ParentEntityId, birth.ParentX, birth.ParentY));
             }
 
             if (playerSpecies.Value == "rabbit")
@@ -2061,7 +2114,9 @@ namespace SaltyGame
             {
                 var tick = left.Tick.CompareTo(right.Tick);
                 if (tick != 0) return tick;
-                return left.IsPlayerLoss.CompareTo(right.IsPlayerLoss);
+                var loss = left.IsPlayerLoss.CompareTo(right.IsPlayerLoss);
+                if (loss != 0) return loss;
+                return left.IsUpgradePayoff.CompareTo(right.IsUpgradePayoff);
             });
             SimulationSound? immediateSound = null;
             var priority = 0;
@@ -2081,6 +2136,15 @@ namespace SaltyGame
 
             string Name(SpeciesId species, long id) =>
                 species.IsValid ? boardInspector?.DescribeCreature(species, id) ?? FormatSpeciesName(species) : "An animal";
+
+            bool HasSecondWindRefund(long rabbitId, int tick)
+            {
+                for (var index = refunds.Count - 1; index >= 0 && refunds[index].Tick >= tick; index--)
+                    if (refunds[index].Tick == tick && refunds[index].RabbitId == rabbitId
+                        && refunds[index].EscapeKind == SecondWindEscapeKind.OpenGround)
+                        return true;
+                return false;
+            }
 
             bool IsPursuit(SpeciesBehaviorTransition transition) =>
                 (run.TryGetCreatureHunt(transition.EntityId, out var hunt) && hunt.HunterId == transition.EntityId)
@@ -2141,7 +2205,14 @@ namespace SaltyGame
             if (RecentFieldUpdates.Count > FieldUpdateLimit)
             {
                 var last = RecentFieldUpdates.Count - 1;
-                RecentFieldUpdates.RemoveAt(ReferenceEquals(RecentFieldUpdates[last], SelectedFieldUpdate) ? last - 1 : last);
+                var discard = last;
+                // Keep upgrade receipts available as more routine events arrive.
+                while (discard >= 0 && (ReferenceEquals(RecentFieldUpdates[discard], SelectedFieldUpdate)
+                    || RecentFieldUpdates[discard].IsUpgradePayoff))
+                    discard--;
+                if (discard < 0)
+                    discard = ReferenceEquals(RecentFieldUpdates[last], SelectedFieldUpdate) ? last - 1 : last;
+                RecentFieldUpdates.RemoveAt(discard);
             }
             if (wasEmpty) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(NoFieldUpdatesVisibility)));
         }
@@ -2240,6 +2311,7 @@ namespace SaltyGame
                         ? SimulationSound.Failure : SimulationSound.Success);
             }
             var run = preview.Run;
+            CaptureTerrainUpgrade(run?.PlantedShrubs);
             var runStatus = run == null ? SimulationRunStatus.Ready : run.Status;
             var fieldDataSession = preview.FieldDataSession;
             var fieldDataChoices = GetCurrentFieldDataRewardChoices(fieldDataSession);
@@ -2333,13 +2405,12 @@ namespace SaltyGame
                         preview.GetUpgradeLevel(SpeciesUpgradeCatalog.ThreatExposureId))
                     : string.Empty,
                 nameof(ExperimentalUpgradeCountText));
-            Set(ref currencyText, preview.Progression == null
-                ? "Currency: 0"
-                : $"Currency: {preview.Progression.Currency}", nameof(CurrencyText));
+            var usesFieldData = fieldDataSession != null || preview.JourneyActive;
+            var balance = fieldDataSession?.AvailableFieldData ?? preview.Progression?.Currency ?? 0;
+            Set(ref currencyLabel, usesFieldData ? "FIELD DATA" : "RESEARCH DATA", nameof(CurrencyLabel));
+            Set(ref currencyText, usesFieldData ? $"{balance} FD" : $"Currency: {balance}", nameof(CurrencyText));
             Set(ref phaseCurrencyText,
-                fieldDataSession != null
-                    ? $"{fieldDataSession.AvailableFieldData} FD"
-                    : $"{preview.Progression?.Currency ?? 0} FIELD DATA",
+                $"{balance} FD",
                 nameof(PhaseCurrencyText));
             Set(ref rabbitPurchaseText,
                 run != null && run.PopulationPoolSpace == 0
@@ -2369,7 +2440,11 @@ namespace SaltyGame
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PhaseRewardVisibility)));
             }
             RefreshPhaseObservation(run);
-            Set(ref fieldDataBreakdownText, BuildFieldDataBreakdown(fieldDataSession), nameof(FieldDataBreakdownText));
+            var trinketSkipReward = fieldDataSession?.GetCurrentTrinketSkipReward() ?? 0;
+            Set(ref skipRewardButtonText, trinketSkipReward > 0 ? $"SKIP · +{trinketSkipReward} FD" : "SKIP",
+                nameof(SkipRewardButtonText));
+            Set(ref fieldDataBreakdownText, BuildFieldDataBreakdown(fieldDataSession, trinketSkipReward),
+                nameof(FieldDataBreakdownText));
             RefreshFieldDataShop(fieldDataSession);
             SyncJourneyPresentation(state);
             var isContinuousRun = preview.ContinuousPhasesEnabled
@@ -2458,11 +2533,7 @@ namespace SaltyGame
             Set(ref rewardOption3Text, fieldDataSession != null
                 ? fieldDataChoices != null && fieldDataChoices.Choices.Count > 2 ? fieldDataChoices.Choices[2].DisplayName : string.Empty
                 : preview.GetRewardOptionDisplayName(2), nameof(RewardOption3Text));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RewardOption1Description)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RewardOption2Description)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RewardOption3Description)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FieldDataMutationCardCaption)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RewardDescriptionsVisibility)));
             Set(ref rewardOption1Id, GetRewardOptionIconId(0, fieldDataChoices), nameof(RewardOption1Id));
             Set(ref rewardOption2Id, GetRewardOptionIconId(1, fieldDataChoices), nameof(RewardOption2Id));
             Set(ref rewardOption3Id, GetRewardOptionIconId(2, fieldDataChoices), nameof(RewardOption3Id));
@@ -2491,6 +2562,11 @@ namespace SaltyGame
             Set(ref canPurchaseRewardOption3, fieldDataChoices != null
                 ? !fieldDataChoices.Resolved && fieldDataChoices.Choices.Count > 2
                 : preview.CanPurchaseReward(2), nameof(CanPurchaseRewardOption3));
+            Set(ref rewardOption1Card, GetPhaseRewardCard(0, fieldDataChoices, canPurchaseRewardOption1), nameof(RewardOption1Card));
+            Set(ref rewardOption2Card, GetPhaseRewardCard(1, fieldDataChoices, canPurchaseRewardOption2), nameof(RewardOption2Card));
+            Set(ref rewardOption3Card, GetPhaseRewardCard(2, fieldDataChoices, canPurchaseRewardOption3), nameof(RewardOption3Card));
+            Set(ref noPhaseMutationsVisibility, state == SpeciesPreviewState.PhaseDecision && preview.RewardOptionCount == 0
+                ? Visibility.Visible : Visibility.Collapsed, nameof(NoPhaseMutationsVisibility));
             Set(ref canBuyRabbit, preview.CanBuyRabbit, nameof(CanBuyRabbit));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanAddRabbits)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AddRabbitsText)));
@@ -2528,7 +2604,8 @@ namespace SaltyGame
                     ? Visibility.Visible : Visibility.Collapsed,
                 nameof(JourneyMapPreviewButtonVisibility));
             Set(ref fieldDataTestRouteVisibility,
-                DeveloperMode && journeyMapPreviewOpen && state == SpeciesPreviewState.Ready && preview.HasFieldDataTestJourney
+                (DeveloperMode || preview.HasEditorFieldDataTestTrinket)
+                    && journeyMapPreviewOpen && state == SpeciesPreviewState.Ready && preview.HasFieldDataTestJourney
                     ? Visibility.Visible : Visibility.Collapsed,
                 nameof(FieldDataTestRouteVisibility));
             Set(ref journeyMapHudButtonVisibility,
@@ -2643,11 +2720,24 @@ namespace SaltyGame
             }
         }
 
-        string GetFieldDataRewardDescription(int index)
+        PhaseRewardCard GetPhaseRewardCard(int index, FieldDataRewardChoiceSet fieldDataChoices, bool canChoose)
         {
-            var choices = GetCurrentFieldDataRewardChoices(preview?.FieldDataSession);
-            return choices != null && index < choices.Choices.Count
-                ? choices.Choices[index].OrdinaryUpgrade?.Description ?? string.Empty : string.Empty;
+            if (fieldDataChoices != null)
+            {
+                if (index >= fieldDataChoices.Choices.Count) return null;
+                var choice = fieldDataChoices.Choices[index];
+                var effect = choice.OrdinaryUpgrade?.Description;
+                if (choice.IncomeOffer is FieldDataIncomeOffer income)
+                    effect = income.Operation == FieldDataIncomeOperation.AddPerRabbit
+                        ? FormattableString.Invariant($"Adds {income.Value:0.##} FD per surviving Rabbit.")
+                        : FormattableString.Invariant($"Multiplies the population payout by {income.Value:0.##}.");
+                return new PhaseRewardCard(choice.DisplayName, effect, canChoose ? "CHOOSE" : "UNAVAILABLE");
+            }
+
+            var (title, description, availability) = preview.GetPhaseMutationPresentation(index);
+            if (string.IsNullOrEmpty(title)) return null;
+            var action = canChoose ? "CHOOSE" : availability == "AVAILABLE" ? "UNAVAILABLE" : availability;
+            return new PhaseRewardCard(title, description, action);
         }
 
         static FieldDataRewardChoiceSet GetCurrentFieldDataRewardChoices(FieldDataJourneySession session)
@@ -2681,7 +2771,7 @@ namespace SaltyGame
             Set(ref fieldDataStatusText, message ?? string.Empty, nameof(FieldDataStatusText));
         }
 
-        static string BuildFieldDataBreakdown(FieldDataJourneySession session)
+        static string BuildFieldDataBreakdown(FieldDataJourneySession session, int trinketSkipReward)
         {
             if (session == null) return string.Empty;
             var builder = new StringBuilder();
@@ -2689,11 +2779,24 @@ namespace SaltyGame
             builder.Append("ROUND ").Append(round).Append(" · AVAILABLE ").Append(session.AvailableFieldData).Append(" FD\n");
             FieldDataAwardReceipt payout = null;
             FieldDataAwardReceipt node = null;
+            FieldDataAwardReceipt trinketAward = null;
             foreach (var award in session.Ledger.Awards)
             {
                 if (award.GlobalRound != round) continue;
                 if (award.Kind == FieldDataAwardKind.PopulationPayout) payout = award;
                 else if (award.Kind == FieldDataAwardKind.NodeClear) node = award;
+                else if (award.Kind == FieldDataAwardKind.TrinketReward) trinketAward = award;
+            }
+            if (session.Trinket?.Effect == JourneyTrinketEffect.FieldDataOnDecliningRoundSkip)
+            {
+                builder.Append("Trinket · ").Append(session.Trinket.DisplayName).Append(": ");
+                if (trinketAward != null)
+                    builder.Append('+').Append(trinketAward.Amount).Append(" FD awarded");
+                else if (trinketSkipReward > 0)
+                    builder.Append("Skip this Mutation for +").Append(trinketSkipReward).Append(" FD");
+                else
+                    builder.Append("Skip a Mutation after population drops to earn ").Append(session.Trinket.RewardFieldData).Append(" FD");
+                builder.Append('\n');
             }
             if (payout != null)
             {
@@ -2732,7 +2835,8 @@ namespace SaltyGame
             var visit = isShop ? session.GetCurrentShopVisit() : null;
             Set(ref fieldDataShopVisibility, isShop ? Visibility.Visible : Visibility.Collapsed, nameof(FieldDataShopVisibility));
             var rewardChoices = session == null ? null : GetCurrentFieldDataRewardChoices(session);
-            Set(ref rewardChoicePanelVisibility, session == null || (rewardChoices?.Resolved == false && rewardChoices.Choices.Count > 0)
+            Set(ref rewardChoicePanelVisibility, (session == null && preview.RewardOptionCount > 0)
+                || (rewardChoices?.Resolved == false && rewardChoices.Choices.Count > 0)
                 ? Visibility.Visible : Visibility.Collapsed, nameof(FieldDataRewardChoicesVisibility));
             var offerCount = visit?.Offers.Count ?? 0;
             Set(ref fieldDataShopSummaryText, visit == null ? string.Empty
@@ -3301,10 +3405,11 @@ namespace SaltyGame
 
         void SyncScenarioPresentation(SimulationRunState run)
         {
+            var pressure = run?.ExtraStartingFox == true ? " · One extra Fox" : string.Empty;
             Set(ref scenarioText,
                 preview.SelectedScenario == null
                     ? "Scenario: Legacy Defaults"
-                    : $"Scenario: {preview.SelectedScenario.name}",
+                    : $"Scenario: {preview.SelectedScenario.name}{pressure}",
                 nameof(ScenarioText));
             Set(ref playerSpeciesText,
                 $"Player species: {FormatSpeciesName(preview.PlayerSpecies)}",
@@ -3351,7 +3456,9 @@ namespace SaltyGame
                 state == SpeciesPreviewState.Ready
                     ? "FOREST EDGE / RABBIT is the current route. Foxes hunt your Rabbits: keep them alive through six rounds, choosing a Mutation at each round break. If Rabbits reach zero, the journey ends and unspent Field Data is lost. Select a trailhead to begin."
                     : state == SpeciesPreviewState.JourneyDecision
-                        ? preview.ChosenJourneyNode != null
+                    ? preview.HasPendingJourneyTrinketOffer
+                        ? "Refresh complete. Select the Rest Stop to reopen the Trinket offer."
+                        : preview.ChosenJourneyNode != null
                             ? preview.PhaseRewardMessage + " Choose a connected simulation to continue."
                             : "The first cycle is recorded. Choose a condition, refresh or event before the next simulation."
                         : state == SpeciesPreviewState.Results
@@ -3360,25 +3467,51 @@ namespace SaltyGame
                 nameof(JourneyMapSummary));
 
             var pending = preview.JourneyPendingNode;
-            Set(ref journeyRewardTitle, preview.JourneyRewardTitle, nameof(JourneyRewardTitle));
-            Set(ref journeyRewardDescription, preview.JourneyRewardDescription + "\n" + preview.FoodPressureText, nameof(JourneyRewardDescription));
-            var rewardItems = new List<JourneyRewardChoiceItem>();
-            for (var optionIndex = 0; optionIndex < preview.JourneyRewardOptionCount; optionIndex++)
+            var trinketOffer = preview.OpenJourneyTrinketOffer;
+            if (trinketOffer != null)
             {
-                var capturedIndex = optionIndex;
-                rewardItems.Add(new JourneyRewardChoiceItem(
-                    preview.GetJourneyRewardOptionDisplayName(capturedIndex),
-                    () =>
+                var balance = preview.Progression.Currency;
+                Set(ref journeyRewardTitle, "Choose a Trinket", nameof(JourneyRewardTitle));
+                Set(ref journeyRewardDescription, $"Available Field Data: {balance} FD. One Trinket slot for this Journey.",
+                    nameof(JourneyRewardDescription));
+                var choices = new List<JourneyRewardChoiceItem>(trinketOffer.TrinketOffers.Count + 1);
+                foreach (var item in trinketOffer.TrinketOffers)
+                {
+                    var price = trinketOffer.GetTrinketPrice(item);
+                    var shortfall = price - balance;
+                    var title = shortfall > 0
+                        ? $"{item.DisplayName} · {price} FD · NEED {shortfall} MORE FD"
+                        : $"{item.DisplayName} · BUY & EQUIP · {price} FD";
+                    var effect = item.Effect switch
                     {
-                        if (preview.ClaimJourneyNodeReward(capturedIndex))
-                        {
-                            SimulationSoundPalette.Play(gameObject, SimulationSound.Upgrade);
-                            journeyMapPreviewOpen = true;
-                            Refresh(true);
-                        }
-                    }, preview.CanClaimJourneyNodeReward(capturedIndex)));
+                        JourneyTrinketEffect.EnergyOnEscape => $"Each Rabbit can recover up to {item.EnergyRefund} energy once per round by escaping an active Fox pursuit.",
+                        JourneyTrinketEffect.FieldDataOnFirstLitter => $"Earn +{item.RewardFieldData} FD for the first successful Rabbit litter each round.",
+                        _ => string.Empty,
+                    };
+                    choices.Add(new JourneyRewardChoiceItem(
+                        $"{title}\n{effect}",
+                        () => RefreshAfterJourneyReward(preview.ResolveJourneyTrinketOffer(trinketOffer, item)), shortfall <= 0));
+                }
+                choices.Add(new JourneyRewardChoiceItem("PASS\nKeep your Field Data and leave the slot empty.",
+                    () => RefreshAfterJourneyReward(preview.ResolveJourneyTrinketOffer(trinketOffer, null))));
+                Set(ref journeyRewardItems, choices.ToArray(), nameof(JourneyRewardItems));
             }
-            Set(ref journeyRewardItems, rewardItems.ToArray(), nameof(JourneyRewardItems));
+            else
+            {
+                Set(ref journeyRewardTitle, preview.JourneyRewardTitle, nameof(JourneyRewardTitle));
+                Set(ref journeyRewardDescription, preview.JourneyRewardDescription + "\n" + preview.FoodPressureText,
+                    nameof(JourneyRewardDescription));
+                var rewardItems = new JourneyRewardChoiceItem[preview.JourneyRewardOptionCount];
+                for (var optionIndex = 0; optionIndex < rewardItems.Length; optionIndex++)
+                {
+                    var capturedIndex = optionIndex;
+                    rewardItems[optionIndex] = new JourneyRewardChoiceItem(
+                        preview.GetJourneyRewardOptionDisplayName(capturedIndex),
+                        () => RefreshAfterJourneyReward(preview.ClaimJourneyNodeReward(capturedIndex)),
+                        preview.CanClaimJourneyNodeReward(capturedIndex));
+                }
+                Set(ref journeyRewardItems, rewardItems, nameof(JourneyRewardItems));
+            }
 
             var rows = new List<JourneyMapRowItem>();
             var flatNodes = new List<JourneyMapNodeItem>();
@@ -3447,6 +3580,33 @@ namespace SaltyGame
         bool FieldDataNodeEntryPending => preview?.FieldDataSession?.State == FieldDataJourneyFlowState.Shop
             && (fieldDataNodeNavigation == FieldDataNodeNavigation.MapToShop
                 || fieldDataNodeNavigation == FieldDataNodeNavigation.MapToSimulation);
+
+        void RefreshAfterJourneyReward(bool chosen)
+        {
+            if (!chosen) return;
+            SimulationSoundPalette.Play(gameObject, SimulationSound.Upgrade);
+            journeyMapPreviewOpen = true;
+            Refresh(true);
+        }
+
+        void CaptureTerrainUpgrade(TerrainUpgradePlacement placement)
+        {
+            if (ReferenceEquals(shownTerrainUpgrade, placement)) return;
+            shownTerrainUpgrade = placement;
+            if (placement == null) return;
+
+            if (placement.Sites.Count == 0)
+            {
+                AddFieldUpdate(new SimulationFieldUpdate(SimulationFieldUpdate.TerrainUpgradeKind,
+                    placement.Upgrade.DisplayName, "No suitable open grass for shrubs on this board.", placement.Tick));
+                return;
+            }
+
+            var site = placement.Sites[0];
+            AddFieldUpdate(new SimulationFieldUpdate(SimulationFieldUpdate.TerrainUpgradeKind, placement.Upgrade.DisplayName,
+                $"Planted {placement.Sites.Count} shrubs. They provide cover on their tiles and adjacent land.",
+                placement.Tick, SimulationFieldTarget.Shrub, x: site.x, y: site.y));
+        }
 
         void EnterFieldDataNode(int index)
         {

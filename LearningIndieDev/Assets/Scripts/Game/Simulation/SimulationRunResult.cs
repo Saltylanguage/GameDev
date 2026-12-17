@@ -160,6 +160,8 @@ namespace SaltyGame
         int nextBoundaryTick;
         PlayedSpeciesLineage playedSpeciesLineage;
         RabbitBurrows rabbitBurrows;
+        SecondWind secondWind;
+        LitterTrinket litterTrinket;
         internal CreatureProgression CreatureProgression { get; private set; }
 
         public SimulationRunState(
@@ -171,7 +173,8 @@ namespace SaltyGame
             GenomeSimulationSnapshot activeGenomeSnapshot = null,
             bool enableCreatureProgression = false,
             bool enableSurvivalNeeds = false,
-            bool enableRabbitSocialInteractions = false)
+            bool enableRabbitSocialInteractions = false,
+            bool extraStartingFox = false)
         {
             if (cells == null)
             {
@@ -194,6 +197,7 @@ namespace SaltyGame
             if (enableCreatureProgression || enableSurvivalNeeds || enableRabbitSocialInteractions)
                 CreatureProgression = new CreatureProgression(playerSpecies, enableSurvivalNeeds, enableRabbitSocialInteractions);
             Seed = seed;
+            ExtraStartingFox = extraStartingFox;
             DurationSeconds = durationSeconds;
             TargetTicks = targetTicks;
             ActiveGenomeSnapshot = activeGenomeSnapshot ?? GenomeSimulationSnapshot.Empty;
@@ -223,6 +227,7 @@ namespace SaltyGame
         [Obsolete("Use PlayerSpeciesId instead.")]
         public SpeciesArchetype PlayerSpecies => SpeciesId.ToLegacyArchetype(PlayerSpeciesId);
         public int Seed { get; }
+        public bool ExtraStartingFox { get; }
         public GenomeSimulationSnapshot ActiveGenomeSnapshot { get; }
         public int PopulationPoolCapacity { get; }
         public int PopulationPoolSpace => Math.Max(0, PopulationPoolCapacity
@@ -282,8 +287,22 @@ namespace SaltyGame
         public bool HasHabitatCoverAt(int x, int y)
         {
             if (CreatureProgression?.Needs is not { } needs) return false;
-            needs.PrepareMap(Cells);
+            needs.PrepareMap(Cells, PlantedShrubs);
             return needs.IsCovered(x, y);
+        }
+
+        public TerrainUpgrade PendingTerrainUpgrade { get; private set; }
+        public TerrainUpgradePlacement PlantedShrubs { get; private set; }
+
+        internal bool CanQueueTerrainUpgrade(TerrainUpgrade upgrade) =>
+            upgrade != null && Status == SimulationRunStatus.AwaitingDecision && PendingTerrainUpgrade == null
+            && PlantedShrubs == null && CreatureProgression?.Needs != null;
+
+        internal bool TryQueueTerrainUpgrade(TerrainUpgrade upgrade)
+        {
+            if (!CanQueueTerrainUpgrade(upgrade)) return false;
+            PendingTerrainUpgrade = upgrade;
+            return true;
         }
 
         public bool TryGetCreatureMating(long creatureId, out int elapsedTicks)
@@ -304,6 +323,46 @@ namespace SaltyGame
 
         public int HiddenRabbitCount => rabbitBurrows?.HiddenCount ?? 0;
 
+        public IReadOnlyList<SecondWindRefund> SecondWindRefunds => secondWind?.Refunds ?? Array.Empty<SecondWindRefund>();
+        public IReadOnlyList<LitterTrinketPayout> LitterTrinketPayouts =>
+            litterTrinket?.Payouts ?? Array.Empty<LitterTrinketPayout>();
+
+        public bool TryEquipSecondWind(int energyRefund)
+        {
+            if (secondWind != null || litterTrinket != null || PlayerSpeciesId != RabbitBurrows.Rabbit || CreatureProgression == null
+                || !SupportsContinuation || energyRefund <= 0 || Status == SimulationRunStatus.Complete)
+                return false;
+            secondWind = new SecondWind(energyRefund);
+            return true;
+        }
+
+        public bool TryEquipLitterTrinket(JourneyTrinket trinket)
+        {
+            if (litterTrinket != null || secondWind != null || PlayerSpeciesId != RabbitBurrows.Rabbit
+                || !SupportsContinuation || Status == SimulationRunStatus.Complete
+                || trinket == null || trinket.Effect != JourneyTrinketEffect.FieldDataOnFirstLitter
+                || trinket.RewardFieldData <= 0)
+                return false;
+            litterTrinket = new LitterTrinket(trinket);
+            return true;
+        }
+
+        internal void ApplyLitterTrinket(Action<int> creditFieldData)
+        {
+            if (litterTrinket != null && metrics.FirstRabbitBirthThisTick is { } birth)
+                litterTrinket.PayFirstLitter(PhaseIndex, birth, creditFieldData);
+        }
+
+        internal SecondWind PrepareSecondWind(IReadOnlyDictionary<SpeciesId, SpeciesRules> rules)
+        {
+            if (secondWind == null || !rules.TryGetValue(PlayerSpeciesId, out var playerRules))
+                return null;
+            secondWind.BeginTick(PhaseIndex, Tick + 1, playerRules.MaximumEnergy);
+            return secondWind;
+        }
+
+        internal void ApplySecondWind(SecondWind effect, Grid<SpeciesCell> next) => effect?.Apply(next, rabbitBurrows);
+
         internal void ObserveRabbitInteractions(Grid<SpeciesCell> next) =>
             CreatureProgression?.ObserveRabbitInteractions(next, rabbitBurrows);
 
@@ -322,11 +381,13 @@ namespace SaltyGame
 
         public string GetPlayedSpeciesJourneyStateFingerprint() =>
             rabbitBurrows != null || playedSpeciesLineage?.ParentRecords.Count > 0 || CreatureProgression != null
-                ? RabbitBurrows.Fingerprint(Cells, playedSpeciesLineage, rabbitBurrows, CreatureProgression) : null;
+                ? RabbitBurrows.Fingerprint(Cells, playedSpeciesLineage, rabbitBurrows, CreatureProgression, secondWind,
+                    PendingTerrainUpgrade, PlantedShrubs) : null;
 
         internal SpeciesPopulationSnapshot CapturePopulation() => SpeciesPopulationSnapshot.Create(Cells, Tick, HiddenRabbitCount);
 
-        internal Grid<SpeciesCell> PrepareRabbitBurrows(IReadOnlyDictionary<SpeciesId, SpeciesRules> rules, PlayedSpeciesLineage lineage)
+        internal Grid<SpeciesCell> PrepareRabbitBurrows(IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
+            PlayedSpeciesLineage lineage, SecondWind effect)
         {
             if (lineage == null || PlayerSpeciesId != RabbitBurrows.Rabbit) return Cells;
             var canDig = HasStarterBurrowing;
@@ -345,7 +406,7 @@ namespace SaltyGame
             if (canDig) rabbitBurrows ??= new RabbitBurrows();
             return rabbitBurrows?.PrepareStep(Cells, rules, lineage, Tick + 1, canDig, shared,
                 3 + Math.Min(expansionRank, SpeciesUpgradeCatalog.ExpandedBurrowsMaxLevel),
-                recordRelationships: CreatureProgression != null) ?? Cells;
+                recordRelationships: CreatureProgression != null, CreatureProgression, effect) ?? Cells;
         }
         public IReadOnlyList<SpeciesUpgradeSnapshot> UpgradeLoadout { get; }
         public IReadOnlyList<SimulationUpgradeAcquisition> UpgradeAcquisitionTimeline { get; }
@@ -505,6 +566,8 @@ namespace SaltyGame
             PlaceSurvivingCreatures(nextCells);
             Cells = nextCells;
             rabbitBurrows = null;
+            PlantedShrubs = PendingTerrainUpgrade?.Plan(Cells, Tick);
+            PendingTerrainUpgrade = null;
             CreatureProgression?.Needs?.InvalidateMap();
             CreatureProgression?.ClearBoardEvents();
             CreatureProgression?.ReleaseMissingRabbitPartners(Cells, rabbitBurrows);
@@ -714,6 +777,10 @@ namespace SaltyGame
             Cells = initialCells.Copy();
             playedSpeciesLineage = null;
             rabbitBurrows = null;
+            PendingTerrainUpgrade = null;
+            PlantedShrubs = null;
+            secondWind?.Restart();
+            litterTrinket?.Restart();
             if (CreatureProgression != null)
                 CreatureProgression = new CreatureProgression(PlayerSpeciesId, CreatureProgression.Needs != null,
                     CreatureProgression.UsesRabbitSocialInteractions);
@@ -861,7 +928,12 @@ namespace SaltyGame
                 previousCells,
                 playedSpeciesLineage,
                 rabbitBurrows,
-                CreatureProgression);
+                CreatureProgression,
+                secondWind,
+                litterTrinket,
+                PendingTerrainUpgrade,
+                PlantedShrubs,
+                ExtraStartingFox);
         }
 
         void ClosePhase(int endTickInclusive)
@@ -897,7 +969,8 @@ namespace SaltyGame
                 checkpoint.Seed,
                 checkpoint.DurationSeconds,
                 checkpoint.TargetTicks,
-                checkpoint.ActiveGenomeSnapshot);
+                checkpoint.ActiveGenomeSnapshot,
+                extraStartingFox: checkpoint.ExtraStartingFox);
             if (!string.IsNullOrWhiteSpace(checkpoint.RulesetFingerprint))
             {
                 run.SetRulesetFingerprint(checkpoint.RulesetFingerprint);
@@ -911,6 +984,10 @@ namespace SaltyGame
             run.Cells = checkpoint.CopyCells();
             run.playedSpeciesLineage = checkpoint.CopyPlayedSpeciesLineage();
             run.rabbitBurrows = checkpoint.CopyRabbitBurrows();
+            run.secondWind = checkpoint.CopySecondWind();
+            run.litterTrinket = checkpoint.CopyLitterTrinket();
+            run.PendingTerrainUpgrade = checkpoint.PendingTerrainUpgrade;
+            run.PlantedShrubs = checkpoint.PlantedShrubs;
             run.CreatureProgression = checkpoint.CopyCreatureProgression();
             run.CreatureProgression?.SetLineage(run.playedSpeciesLineage);
             run.ElapsedSeconds = checkpoint.ElapsedSeconds;
@@ -918,7 +995,8 @@ namespace SaltyGame
             run.PhaseIndex = checkpoint.PhaseIndex;
             run.PhaseStartTick = checkpoint.PhaseStartTick;
             run.PhaseEndTick = checkpoint.PhaseEndTick;
-            run.nextBoundaryTick = checkpoint.PhaseEndTick + checkpoint.PhaseLengthTicks;
+            // Continuing from this decision advances the threshold to the following phase.
+            run.nextBoundaryTick = checkpoint.PhaseEndTick;
             run.Status = SimulationRunStatus.AwaitingDecision;
             run.populationHistory.Clear();
             run.populationHistory.AddRange(checkpoint.PopulationHistory);
@@ -1035,6 +1113,8 @@ namespace SaltyGame
         readonly PlayedSpeciesLineage playedSpeciesLineage;
         readonly RabbitBurrows rabbitBurrows;
         readonly CreatureProgression creatureProgression;
+        readonly SecondWind secondWind;
+        readonly LitterTrinket litterTrinket;
 
         internal SimulationRunCheckpoint(
             Grid<SpeciesCell> cells,
@@ -1059,11 +1139,17 @@ namespace SaltyGame
             Grid<SpeciesCell> previousCells,
             PlayedSpeciesLineage playedSpeciesLineage,
             RabbitBurrows rabbitBurrows,
-            CreatureProgression creatureProgression)
+            CreatureProgression creatureProgression,
+            SecondWind secondWind,
+            LitterTrinket litterTrinket,
+            TerrainUpgrade pendingTerrainUpgrade,
+            TerrainUpgradePlacement plantedShrubs,
+            bool extraStartingFox)
         {
             this.cells = cells.Copy();
             PlayerSpeciesId = playerSpeciesId;
             Seed = seed;
+            ExtraStartingFox = extraStartingFox;
             ActiveGenomeSnapshot = activeGenomeSnapshot ?? GenomeSimulationSnapshot.Empty;
             DurationSeconds = durationSeconds;
             TargetTicks = targetTicks;
@@ -1085,10 +1171,18 @@ namespace SaltyGame
             this.playedSpeciesLineage = playedSpeciesLineage?.Copy();
             this.rabbitBurrows = rabbitBurrows?.Copy();
             this.creatureProgression = creatureProgression?.Copy();
+            this.secondWind = secondWind?.Copy();
+            this.litterTrinket = litterTrinket?.Copy();
+            PendingTerrainUpgrade = pendingTerrainUpgrade;
+            PlantedShrubs = plantedShrubs;
         }
+
+        internal TerrainUpgrade PendingTerrainUpgrade { get; }
+        internal TerrainUpgradePlacement PlantedShrubs { get; }
 
         public SpeciesId PlayerSpeciesId { get; }
         public int Seed { get; }
+        public bool ExtraStartingFox { get; }
         public GenomeSimulationSnapshot ActiveGenomeSnapshot { get; }
         public float DurationSeconds { get; }
         public int TargetTicks { get; }
@@ -1120,6 +1214,8 @@ namespace SaltyGame
 
         internal RabbitBurrows CopyRabbitBurrows() => rabbitBurrows?.Copy();
         internal CreatureProgression CopyCreatureProgression() => creatureProgression?.Copy();
+        internal SecondWind CopySecondWind() => secondWind?.Copy();
+        internal LitterTrinket CopyLitterTrinket() => litterTrinket?.Copy();
 
         public SimulationRunState Restore()
         {

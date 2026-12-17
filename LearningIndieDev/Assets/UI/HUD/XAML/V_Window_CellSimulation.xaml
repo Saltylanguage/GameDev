@@ -105,6 +105,15 @@
                     <DataTrigger Binding="{Binding TargetsRabbit}" Value="True">
                         <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Rabbit.64}" />
                     </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="SecondWind">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Icon.Sprout}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="LitterTrinket">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Birth}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="TerrainUpgrade">
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Icon.Sprout}" />
+                    </DataTrigger>
                 </Style.Triggers>
             </Style>
             <SolidColorBrush x:Key="Simulation.FieldSelectionAccent" Color="#FF597238" />
@@ -304,7 +313,7 @@
                                          Style="{StaticResource GalapagOS.ProgressBar.Compact}" />
                         </StackPanel>
                         <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                            <TextBlock Text="RESEARCH DATA" FontSize="9" HorizontalAlignment="Right"
+                            <TextBlock Text="{Binding CurrencyLabel}" FontSize="9" HorizontalAlignment="Right"
                                        Foreground="{DynamicResource Chrono_TreeBark}" />
                             <TextBlock Text="{Binding CurrencyText}" FontSize="14" FontWeight="Bold"
                                        HorizontalAlignment="Right" Foreground="{DynamicResource Chrono_TreeBark}" />
@@ -1399,7 +1408,7 @@
                                         BorderThickness="2"
                                         CornerRadius="6">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="AVAILABLE TO SPEND"
+                                        <TextBlock Text="FIELD DATA WALLET"
                                                    FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
                                                    FontSize="8"
                                                    Foreground="{DynamicResource Chrono_Olive}"
@@ -1446,14 +1455,21 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="CHOOSE A TEMPORARY MUTATION"
+                                <TextBlock x:Name="PhaseMutationHeading" Text="CHOOSE ONE FREE MUTATION"
                                            FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                           FontSize="10"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource Chrono_TreeBark}" />
+                                           FontSize="12" FontWeight="Bold"
+                                           Foreground="{DynamicResource Chrono_TreeBark}" VerticalAlignment="Center" />
                                 <Rectangle Grid.Column="1" Height="1" Margin="10,0" Fill="Transparent" Stroke="{DynamicResource Chrono_Sand}" StrokeDashArray="6,4" StrokeThickness="2" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="2" Text="ONE FREE CHOICE" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="8" Foreground="{DynamicResource Chrono_Olive}" />
+                                <TextBlock x:Name="PhaseMutationDuration" Grid.Column="2"
+                                           Text="{Binding FieldDataMutationCardCaption}"
+                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
+                                           FontSize="11" TextAlignment="Right" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Chrono_Olive}" />
                             </Grid>
+
+                            <TextBlock x:Name="NoPhaseMutations" Text="No Mutations available this round. Select Skip to continue."
+                                       Visibility="{Binding NoPhaseMutationsVisibility}" Margin="0,0,0,10"
+                                       FontSize="13" Foreground="{DynamicResource Chrono_TreeBark}" TextWrapping="Wrap" />
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Visibility="{Binding FieldDataRewardChoicesVisibility}">
                                 <Button Command="{Binding PurchaseRewardOption1Command}"
@@ -1465,45 +1481,30 @@
                                         Margin="0,0,10,0">
                                     <Grid>
                                         <Image Source="{StaticResource GalapagOS.Image.Simulation.BotanicalSketch}"
-                                               Width="124"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Top"
-                                               Stretch="Uniform"
-                                               Opacity="0.16"
-                                               IsHitTestVisible="False" />
+                                               Width="124" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                               Stretch="Uniform" Opacity="0.16" IsHitTestVisible="False" />
                                         <StackPanel>
-                                            <Grid Margin="0,0,0,7">
-                                                <Border Width="26"
-                                                        Height="26"
-                                                        HorizontalAlignment="Left"
-                                                        Background="{DynamicResource Chrono_Lime}"
-                                                        BorderBrush="{DynamicResource Chrono_Olive}"
-                                                        BorderThickness="2"
-                                                        CornerRadius="5">
-                                                    <TextBlock Text="A"
-                                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                                               FontSize="13"
-                                                               FontWeight="Bold"
-                                                               Foreground="{DynamicResource Chrono_TreeBark}"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center" />
-                                                </Border>
-                                                <TextBlock Text="{Binding FieldDataMutationCardCaption}"
-                                                           Margin="42,0,0,0"
-                                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                                           FontSize="9"
-                                                           FontWeight="Bold"
-                                                           Foreground="{DynamicResource Chrono_TreeBark}"
-                                                           VerticalAlignment="Center" />
-                                            </Grid>
-                                            <Rectangle Height="1"
-                                                       Margin="0,0,0,8"
-                                                       Fill="{DynamicResource Chrono_Sand}" />
-                                            <Image Style="{StaticResource SimulationRewardIcon1}" Width="48" Height="48" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,1" />
-                                            <TextBlock Text="{Binding RewardOption1Text}"
-                                                       Style="{StaticResource SimulationRewardCardText}" />
-                                            <TextBlock Text="{Binding RewardOption1Description}" Visibility="{Binding RewardDescriptionsVisibility}" Width="220" Height="32" TextWrapping="Wrap" TextAlignment="Center" FontSize="9" Foreground="{DynamicResource Chrono_TreeBark}" />
-                                            <Border Background="{DynamicResource Chrono_Lime}" BorderBrush="{DynamicResource Chrono_Olive}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,8,0,0" HorizontalAlignment="Center"><TextBlock Text="CHOOSE" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" /></Border>
+                                            <Image Style="{StaticResource SimulationRewardIcon1}"
+                                                   Width="44" Height="44" Stretch="Uniform"
+                                                   HorizontalAlignment="Center" Margin="0,0,0,8" />
+                                            <TextBlock x:Name="PhaseMutationTitle1"
+                                                       Text="{Binding RewardOption1Card.Title}"
+                                                       Style="{StaticResource SimulationRewardCardText}"
+                                                       FontSize="14" FontWeight="Bold" MinHeight="30" />
+                                            <TextBlock x:Name="PhaseMutationEffect1"
+                                                       Text="{Binding RewardOption1Card.Effect}"
+                                                       Style="{StaticResource SimulationRewardCardText}"
+                                                       FontSize="12" MinHeight="60" Margin="0,4,0,0" />
+                                            <Border Background="{DynamicResource Chrono_Lime}"
+                                                    BorderBrush="{DynamicResource Chrono_Olive}"
+                                                    BorderThickness="1" CornerRadius="4" Padding="8,4"
+                                                    Margin="0,8,0,0" HorizontalAlignment="Center">
+                                                <TextBlock x:Name="PhaseMutationAction1"
+                                                           Text="{Binding RewardOption1Card.Action}"
+                                                           Style="{StaticResource SimulationRewardCardText}"
+                                                           Width="Auto" MaxWidth="206"
+                                                           FontSize="11" FontWeight="Bold" />
+                                            </Border>
                                         </StackPanel>
                                     </Grid>
                                 </Button>
@@ -1516,45 +1517,30 @@
                                         Margin="0,0,10,0">
                                     <Grid>
                                         <Image Source="{StaticResource GalapagOS.Image.Simulation.BotanicalSketch}"
-                                               Width="124"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Top"
-                                               Stretch="Uniform"
-                                               Opacity="0.16"
-                                               IsHitTestVisible="False" />
+                                               Width="124" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                               Stretch="Uniform" Opacity="0.16" IsHitTestVisible="False" />
                                         <StackPanel>
-                                            <Grid Margin="0,0,0,7">
-                                                <Border Width="26"
-                                                        Height="26"
-                                                        HorizontalAlignment="Left"
-                                                        Background="{DynamicResource Chrono_Lime}"
-                                                        BorderBrush="{DynamicResource Chrono_Olive}"
-                                                        BorderThickness="2"
-                                                        CornerRadius="5">
-                                                    <TextBlock Text="B"
-                                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                                               FontSize="13"
-                                                               FontWeight="Bold"
-                                                               Foreground="{DynamicResource Chrono_TreeBark}"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center" />
-                                                </Border>
-                                                <TextBlock Text="{Binding FieldDataMutationCardCaption}"
-                                                           Margin="42,0,0,0"
-                                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                                           FontSize="9"
-                                                           FontWeight="Bold"
-                                                           Foreground="{DynamicResource Chrono_TreeBark}"
-                                                           VerticalAlignment="Center" />
-                                            </Grid>
-                                            <Rectangle Height="1"
-                                                       Margin="0,0,0,8"
-                                                       Fill="{DynamicResource Chrono_Sand}" />
-                                            <Image Style="{StaticResource SimulationRewardIcon2}" Width="48" Height="48" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,1" />
-                                            <TextBlock Text="{Binding RewardOption2Text}"
-                                                       Style="{StaticResource SimulationRewardCardText}" />
-                                            <TextBlock Text="{Binding RewardOption2Description}" Visibility="{Binding RewardDescriptionsVisibility}" Width="220" Height="32" TextWrapping="Wrap" TextAlignment="Center" FontSize="9" Foreground="{DynamicResource Chrono_TreeBark}" />
-                                            <Border Background="{DynamicResource Chrono_Lime}" BorderBrush="{DynamicResource Chrono_Olive}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,8,0,0" HorizontalAlignment="Center"><TextBlock Text="CHOOSE" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" /></Border>
+                                            <Image Style="{StaticResource SimulationRewardIcon2}"
+                                                   Width="44" Height="44" Stretch="Uniform"
+                                                   HorizontalAlignment="Center" Margin="0,0,0,8" />
+                                            <TextBlock x:Name="PhaseMutationTitle2"
+                                                       Text="{Binding RewardOption2Card.Title}"
+                                                       Style="{StaticResource SimulationRewardCardText}"
+                                                       FontSize="14" FontWeight="Bold" MinHeight="30" />
+                                            <TextBlock x:Name="PhaseMutationEffect2"
+                                                       Text="{Binding RewardOption2Card.Effect}"
+                                                       Style="{StaticResource SimulationRewardCardText}"
+                                                       FontSize="12" MinHeight="60" Margin="0,4,0,0" />
+                                            <Border Background="{DynamicResource Chrono_Lime}"
+                                                    BorderBrush="{DynamicResource Chrono_Olive}"
+                                                    BorderThickness="1" CornerRadius="4" Padding="8,4"
+                                                    Margin="0,8,0,0" HorizontalAlignment="Center">
+                                                <TextBlock x:Name="PhaseMutationAction2"
+                                                           Text="{Binding RewardOption2Card.Action}"
+                                                           Style="{StaticResource SimulationRewardCardText}"
+                                                           Width="Auto" MaxWidth="206"
+                                                           FontSize="11" FontWeight="Bold" />
+                                            </Border>
                                         </StackPanel>
                                     </Grid>
                                 </Button>
@@ -1566,45 +1552,30 @@
                                         MinHeight="216">
                                     <Grid>
                                         <Image Source="{StaticResource GalapagOS.Image.Simulation.BotanicalSketch}"
-                                               Width="124"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Top"
-                                               Stretch="Uniform"
-                                               Opacity="0.16"
-                                               IsHitTestVisible="False" />
+                                               Width="124" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                               Stretch="Uniform" Opacity="0.16" IsHitTestVisible="False" />
                                         <StackPanel>
-                                            <Grid Margin="0,0,0,7">
-                                                <Border Width="26"
-                                                        Height="26"
-                                                        HorizontalAlignment="Left"
-                                                        Background="{DynamicResource Chrono_Lime}"
-                                                        BorderBrush="{DynamicResource Chrono_Olive}"
-                                                        BorderThickness="2"
-                                                        CornerRadius="5">
-                                                    <TextBlock Text="C"
-                                                               FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                                               FontSize="13"
-                                                               FontWeight="Bold"
-                                                               Foreground="{DynamicResource Chrono_TreeBark}"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center" />
-                                                </Border>
-                                                <TextBlock Text="{Binding FieldDataMutationCardCaption}"
-                                                           Margin="42,0,0,0"
-                                                           FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}"
-                                                           FontSize="9"
-                                                           FontWeight="Bold"
-                                                           Foreground="{DynamicResource Chrono_TreeBark}"
-                                                           VerticalAlignment="Center" />
-                                            </Grid>
-                                            <Rectangle Height="1"
-                                                       Margin="0,0,0,8"
-                                                       Fill="{DynamicResource Chrono_Sand}" />
-                                            <Image Style="{StaticResource SimulationRewardIcon3}" Width="48" Height="48" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,1" />
-                                            <TextBlock Text="{Binding RewardOption3Text}"
-                                                       Style="{StaticResource SimulationRewardCardText}" />
-                                            <TextBlock Text="{Binding RewardOption3Description}" Visibility="{Binding RewardDescriptionsVisibility}" Width="220" Height="32" TextWrapping="Wrap" TextAlignment="Center" FontSize="9" Foreground="{DynamicResource Chrono_TreeBark}" />
-                                            <Border Background="{DynamicResource Chrono_Lime}" BorderBrush="{DynamicResource Chrono_Olive}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,8,0,0" HorizontalAlignment="Center"><TextBlock Text="CHOOSE" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" /></Border>
+                                            <Image Style="{StaticResource SimulationRewardIcon3}"
+                                                   Width="44" Height="44" Stretch="Uniform"
+                                                   HorizontalAlignment="Center" Margin="0,0,0,8" />
+                                            <TextBlock x:Name="PhaseMutationTitle3"
+                                                       Text="{Binding RewardOption3Card.Title}"
+                                                       Style="{StaticResource SimulationRewardCardText}"
+                                                       FontSize="14" FontWeight="Bold" MinHeight="30" />
+                                            <TextBlock x:Name="PhaseMutationEffect3"
+                                                       Text="{Binding RewardOption3Card.Effect}"
+                                                       Style="{StaticResource SimulationRewardCardText}"
+                                                       FontSize="12" MinHeight="60" Margin="0,4,0,0" />
+                                            <Border Background="{DynamicResource Chrono_Lime}"
+                                                    BorderBrush="{DynamicResource Chrono_Olive}"
+                                                    BorderThickness="1" CornerRadius="4" Padding="8,4"
+                                                    Margin="0,8,0,0" HorizontalAlignment="Center">
+                                                <TextBlock x:Name="PhaseMutationAction3"
+                                                           Text="{Binding RewardOption3Card.Action}"
+                                                           Style="{StaticResource SimulationRewardCardText}"
+                                                           Width="Auto" MaxWidth="206"
+                                                           FontSize="11" FontWeight="Bold" />
+                                            </Border>
                                         </StackPanel>
                                     </Grid>
                                 </Button>

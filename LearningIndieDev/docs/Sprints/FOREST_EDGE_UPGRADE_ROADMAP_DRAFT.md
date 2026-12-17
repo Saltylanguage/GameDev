@@ -4,7 +4,7 @@
 
 ## Outcome
 
-A player can equip a Genome and choose a habitat before launch, draft Mutations in response to what happens, and spend Field Data on a Trinket that fits the run. A successful finish turns unspent Field Data into species data for the next Genome purchase. The player can explain what changed in the habitat and what they gained or gave up by spending.
+A player can equip a Genome and choose a habitat before launch, choose Journey upgrades in response to what happens, and spend Field Data on a Trinket that fits the run. A successful finish turns unspent Field Data into species data for the next Genome purchase. The player can explain what changed in the habitat and what they gained or gave up by spending.
 
 The first implementation runs through the normal GalapagOS Rabbit expedition. The current Forest Edge Rest Stop gives us a place to test acquisition. The rules for offers, purchases, and effects can support other placements as the Journey layout evolves.
 
@@ -13,19 +13,23 @@ The first implementation runs through the normal GalapagOS Rabbit expedition. Th
 | Pillar | Player choice | First example |
 | --- | --- | --- |
 | Genome and map | Choose what you bring and what habitat pressure you face. Genome research is permanent. Equipped choices and the selected scenario are set at launch. | Equip Long Stride to make Faster Movement eligible. Later, choose between standard Forest Edge and a variant with one more starting Fox. |
-| Journey Mutations | Adapt to the habitat at a draft decision. Chosen Mutations apply for this Journey. | Draft Faster Movement to help Rabbits break pursuit or Faster Gestation to bring births forward. |
+| Journey upgrades | Adapt during the current Journey. Mutations change the Rabbits. Terrain upgrades change the board. | Draft Faster Movement to help Rabbits break pursuit, or choose Shelter Shrubs at Rest Stop to add cover on the next board. |
 | Trinkets | Pay Field Data for an effect that changes what a specific event is worth. One equipped slot lasts for this Journey. | Second Wind rewards a confirmed escape with energy. The litter Trinket rewards the first successful litter of a round with Field Data. |
+
+Shelter Shrubs is a Journey upgrade for the next board, proven at the Forest Edge Rest Stop before Burrow Study. A habitat variant that a player unlocks and selects across Journeys belongs to Genome and map. [Shelter Shrubs authoring](../TILE_AUTHORING_GUIDE.md#author-a-shelter-shrubs-upgrade)
 
 ### Agreed economy and test values
 
 - Resolve the Rest Stop refresh before offering **Buy & Equip** or **Pass**. Backing out leaves the offer pending and the refresh resolved. A player who is short sees the offer, the shortfall, and Pass.
 - A Trinket purchase and equipment change commit together. The same Journey wallet receives ordinary income, pays for the Trinket, and supplies the ending balance for settlement. Routine Rabbit and Plant purchases at round breaks are outside this pilot.
-- **Second Wind costs 20 Field Data (FD).** It restores up to **4 energy** to the first qualifying Rabbit with room for energy each round. Running clear of a Fox or ending an active pursuit by entering an ordinary burrow can qualify. The feedback reports the actual gain.
-- **The litter Trinket costs 20 FD.** It pays **5 FD** for the first successful litter of the played Rabbits each round while equipped. Four paying rounds earn back the price before settlement.
+- **Second Wind costs 20 Field Data (FD).** Each Rabbit can recover up to **4 energy once per round** by escaping an active Fox pursuit. Running clear or entering an ordinary burrow can qualify. The feedback reports the actual gain.
+- **The litter Trinket costs 10 FD for now.** It pays **5 FD** for the first successful litter of the played Rabbits each round while equipped. Two paying rounds earn back the price before settlement.
 - On a successful Rabbit finish, use the existing baseline of **10 FD per Rabbit Data** before research modifiers and **10 Research Data**. Rabbit Data buys Rabbit research. Research Data funds shared research and Genome loadout resets. A failed Journey forfeits its run wallet and pays no permanent rewards.
 - Panic Piggy Bank stays in the existing prototype history and goes back to economy design review. The paid pilot starts with Second Wind.
 
-For the worked example, hold ordinary income after the offer at 40 FD, arrival balance at 40 FD, successful finish, and base conversion. Buying Second Wind leaves **60 FD → 6 Rabbit Data**. Buying the litter Trinket with three payouts leaves **75 FD → 7 Rabbit Data**. Passing leaves **80 FD → 8 Rabbit Data**. An existing balance of 14 Rabbit Data reaches the 20 needed for Efficient Digestion in all three cases, assuming the player already owns Tough Hide. These numbers illustrate the choice. Live reviews use actual incomes and outcomes.
+For the worked example, hold ordinary income after the offer at 40 FD, arrival balance at 40 FD, successful finish, and base conversion. Buying Second Wind leaves **60 FD → 6 Rabbit Data**. Buying the litter Trinket with three payouts leaves **85 FD → 8 Rabbit Data**. Passing leaves **80 FD → 8 Rabbit Data**. An existing balance of 14 Rabbit Data reaches the 20 needed for Efficient Digestion in all three cases, assuming the player already owns Tough Hide. These numbers illustrate the choice. Live reviews use actual incomes and outcomes.
+
+Create a Trinket asset from **Assets → Create → Salty Game → Trinket**. In the Inspector, set a unique Trinket ID, display name, effect, effect value, and **Field Data Price**. Add the asset to **Additional Trinket Offers** on the Rest Stop node. A price of zero uses the Rest Stop default. Each offer shows its own cost and, when needed, how much more Field Data the player needs.
 
 ## Ten-week plan
 
@@ -49,7 +53,7 @@ The five sprints are relative two-week blocks. Their labels are for this roadmap
 | Draft card | Deliverable and completion check | Dependency or parallel work |
 | --- | --- | --- |
 | FE-07 · Buy and equip Second Wind | Use the normal wallet. Buy at 40 or exactly 20 FD, show the shortfall at 19 FD, and support Pass and back-out. Confirm one debit and one equipped item through the next board. | Purchase logic and offer UI can build against FE-04 in parallel. Check the foundation in VS-A3. |
-| FE-08 · Apply the Second Wind refund | Credit the correct Rabbit above ground or while sheltered. Cover the cap, full energy, stable same-tick results, last tick, and reset per round. Keep a record of the applied amount and escape cause. | Runs alongside FE-07 once the equipped item is available to simulation. |
+| FE-08 · Apply the Second Wind refund | Credit each qualifying Rabbit once per round, above ground or while sheltered. Cover repeat escapes by the same Rabbit, multiple Rabbits escaping on the same tick, the energy cap, full energy, and a refund on the last tick of a round. Keep a record of the applied amount and escape cause. | Runs alongside FE-07 once the equipped item is available to simulation. |
 | FE-09 · Show the Second Wind payoff | Show one cue by the Rabbit or burrow and one Field Updates entry from the same refund record. Keep the entry readable after a board change and the cue readable in Reduced Motion. | Start with sample receipts while FE-08 is built. See FE-ART-01. |
 | FE-10 · Settle the actual Journey wallet | Route the normal Rabbit Forest Edge finish through the existing wallet-based settlement once. Show successful deposits and failed-run forfeiture. Verify retry and reopen against duplicate awards. | Can develop against fixed balances alongside purchase and effect work. |
 | FE-11 · Verify launch through Gene Lab | Run Buy, Pass, and early failure through the normal launch. Trace the actual wallet through settlement, a Gene Lab purchase, and eligibility on a new Journey. Record repeatable inputs and check compatible profiles and supported replay behavior. | Integration check after FE-07 through FE-10. |
@@ -79,7 +83,7 @@ The five sprints are relative two-week blocks. Their labels are for this roadmap
 
 | Draft card | Deliverable and completion check | Dependency or parallel work |
 | --- | --- | --- |
-| FE-17 · Work through the litter offer on paper | Use the worked example above and the agreed 20 FD price and 5 FD payout. Explain when to buy either item or save the wallet. | Reviewed design reference for FE-18. |
+| FE-17 · Work through the litter offer on paper | Use the worked example above and the 10 FD prototype price and 5 FD payout. Explain when to buy either item or save the wallet. | Reviewed design reference for FE-18. |
 | FE-18 · Add the paid litter Trinket | Put both items in the same offer. Credit 5 FD once per round on the first successful litter while equipped. Verify multiple kits, two same-tick litters, last-tick birth, round reset, and balance through settlement. | Reuse FE-07 purchase rules. Simulation and payout UI can use the same record. See FE-ART-02. |
 | FE-19 · Compare the litter Trinket, Second Wind, and Pass | Test two seeds on standard Forest Edge with Faster Movement and Faster Gestation as the two build paths. Reproduce the same pre-offer state within each three-way comparison. Record chases, paying litter rounds, use of refunds, food, survival, wallet, and settlement. | Up to 12 runs if all four openings reach the offer. Report early failure and divergent actions. |
 

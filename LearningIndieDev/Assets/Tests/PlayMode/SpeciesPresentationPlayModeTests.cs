@@ -182,6 +182,99 @@ namespace SaltyGame.PlayModeTests
         }
 
         [Test]
+        public void SecondWindBurrowBadgeClearsOnTheNewBoardWhileItsFieldUpdateSurvives()
+        {
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var owner = new GameObject("Second Wind shelter and board transition test");
+            try
+            {
+                var shellType = AppDomain.CurrentDomain.GetAssemblies()
+                    .Select(assembly => assembly.GetType("SaltyGame.VM_SimulationShell")).First(type => type != null);
+                var boardType = shellType.Assembly.GetType("SaltyGame.VM_SimulationBoard");
+                var shell = owner.AddComponent(shellType);
+                var board = owner.AddComponent(boardType);
+                var capture = shellType.GetMethod("CaptureFieldUpdates", instance);
+                var updateIcons = boardType.GetMethod("UpdateEventIcons", instance);
+                var icons = boardType.GetProperty("EventIcons", instance);
+                var updates = (IList)shellType.GetProperty("RecentFieldUpdates").GetValue(shell);
+
+                var rabbit = new SpeciesId("rabbit");
+                var fox = new SpeciesId("fox");
+                var empty = new GridPattern(Array.Empty<Vector2Int>());
+                var right = new GridPattern(new[] { Vector2Int.right });
+                var rules = new Dictionary<SpeciesId, SpeciesRules>
+                {
+                    [fox] = new SpeciesRules(0f, empty, right, 1, empty, 0, right, rabbit, empty, 0,
+                        reproductionChance: 0f, metabolism: 0, role: SpeciesRole.Carnivore,
+                        awareness: new SpeciesAwarenessRules(visionRange: 2), forageBelowEnergy: 5),
+                    [rabbit] = new SpeciesRules(0f, empty, empty, 0, empty, 0, empty, null, empty, 0,
+                        reproductionChance: 0f, metabolism: 0, role: SpeciesRole.Herbivore, maximumEnergy: 20),
+                };
+                var cells = new Grid<SpeciesCell>(8, 7);
+                var burrowOwner = new SpeciesCell(rabbit, health: 2, energy: 41);
+                cells.SetCell(4, 3, burrowOwner);
+                var data = new CellularSimData(8, 7, new Dictionary<SpeciesId, float> { [rabbit] = 0f, [fox] = 0f },
+                    rules, 10f, 0.1f, startingPopulations: new Dictionary<SpeciesId, int> { [rabbit] = 1, [fox] = 0 },
+                    topology: cells.Topology);
+                var run = new SimulationRunState(cells, rabbit, 75, 10f, enableCreatureProgression: true);
+                run.ConfigureContinuousPhases(9);
+                Assert.That(run.TryEquipSecondWind(4), Is.True);
+                var upgrades = SpeciesUpgradeCatalog.ResolveFieldDataOrdinaryRewardPool(rabbit,
+                    Array.Empty<SpeciesUpgradeSnapshot>(), id => id == SpeciesUpgradeCatalog.BurrowingId);
+                var runner = new SpeciesSimulationRunner(run, data, upgradeLoadout: upgrades);
+
+                Assert.That(runner.AdvanceOneTick(), Is.True); // The owner digs at four, three.
+                var pursuer = new SpeciesCell(fox, energy: 1);
+                run.Cells.SetCell(2, 3, pursuer);
+                while (run.Tick < 8) Assert.That(runner.AdvanceOneTick(), Is.True);
+                run.Cells.SetCell(2, 3, SpeciesCell.Empty);
+                run.Cells.SetCell(3, 3, pursuer);
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+                var refund = run.SecondWindRefunds.Single();
+                Assert.That(refund.EscapeKind, Is.EqualTo(SecondWindEscapeKind.Burrow));
+                Assert.That(refund.EnergyGained, Is.EqualTo(3));
+
+                capture.Invoke(shell, new object[] { run, 0, 1d });
+                var entry = updates.Cast<object>().Single(item => (string)Read(item, "Kind") == "SecondWind");
+                Assert.That((string)Read(entry, "Message"), Does.Contain("+3 energy").And.Contain("burrow"));
+                var pin = ProjectIcons().Single(item => Read(item, "Icon").ToString() == "SecondWind");
+                Assert.That(Read(pin, "X"), Is.EqualTo(4));
+                Assert.That(Read(pin, "Y"), Is.EqualTo(3));
+                Assert.That(Read(pin, "EnergyGained"), Is.EqualTo(3));
+
+                Assert.That(runner.TryStartNextSimulationNode(2, out var error), Is.True, error);
+                Assert.That(run.ContinueWithoutUpgrade(), Is.True);
+                Assert.That(runner.AdvanceOneTick(), Is.True);
+                Assert.That(ProjectIcons().Any(item => Read(item, "Icon").ToString() == "SecondWind"), Is.False);
+                var record = typeof(SpeciesSimulationMetrics).GetMethod("RecordActionCue", instance);
+                for (var index = 0; index < 28; index++)
+                    record.Invoke(run.Metrics, new object[] { SimulationActionKind.AteWhileStarving, 1, 1, burrowOwner, default(SpeciesCell) });
+                capture.Invoke(shell, new object[] { run, refund.Tick, 2d });
+                Assert.That(updates.Count, Is.EqualTo(24));
+                Assert.That(updates, Does.Contain(entry));
+                Assert.That(updates.Cast<object>().Count(item => (string)Read(item, "Kind") == "SecondWind"), Is.EqualTo(1));
+                shellType.GetMethod("ResetRunActivity", instance).Invoke(shell, null);
+                Assert.That(updates, Is.Empty);
+
+                IEnumerable<object> ProjectIcons()
+                {
+                    var mapStart = (int)entry.GetType().GetMethod("GetMapStartTick", BindingFlags.Static | BindingFlags.NonPublic)
+                        .Invoke(null, new object[] { run });
+                    boardType.GetField("lastMapStartTick", instance).SetValue(board, mapStart);
+                    boardType.GetField("snapshot", instance).SetValue(board, SimulationBoardSnapshot.Create(run, rules, rabbit));
+                    updateIcons.Invoke(board, new object[] { run });
+                    return ((IEnumerable)icons.GetValue(board)).Cast<object>();
+                }
+
+                object Read(object item, string property) => item.GetType().GetProperty(property).GetValue(item);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(owner);
+            }
+        }
+
+        [Test]
         public void RunFeedbackGroupsSkippedTicksAndPrioritizesRecordedRabbitLosses()
         {
             var owner = new GameObject("Run feedback test");

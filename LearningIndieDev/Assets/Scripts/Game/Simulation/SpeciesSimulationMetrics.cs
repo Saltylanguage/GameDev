@@ -1273,6 +1273,7 @@ namespace SaltyGame
         public IReadOnlyList<SpeciesBehaviorTransition> BehaviorTransitions => behaviorTransitions;
         public IReadOnlyList<SpeciesDeathEvent> DeathEvents => deathEvents;
         public IReadOnlyList<SpeciesBirthEvent> BirthEvents => birthEvents;
+        internal SpeciesBirthEvent? FirstRabbitBirthThisTick { get; private set; }
         public IReadOnlyList<SpeciesCombatRollEvent> CombatRollEvents => combatRollEvents;
         public IReadOnlyList<SpeciesCombatCooldownSuppressionEvent> CombatCooldownSuppressionEvents =>
             combatCooldownSuppressionEvents;
@@ -1324,6 +1325,7 @@ namespace SaltyGame
         internal void BeginTick(int tick)
         {
             currentTick = tick;
+            FirstRabbitBirthThisTick = null;
         }
 
         internal void BeginBehaviorTracking(Grid<SpeciesCell> source)
@@ -1875,14 +1877,12 @@ namespace SaltyGame
             int childX,
             int childY)
         {
-            if (!CaptureDetailedEvents) return;
-
             if (!species.IsValid)
             {
                 return;
             }
 
-            birthEvents.Add(new SpeciesBirthEvent(
+            var birth = new SpeciesBirthEvent(
                 species,
                 parentEntityId,
                 parentX,
@@ -1892,7 +1892,10 @@ namespace SaltyGame
                 childEntityId,
                 childX,
                 childY,
-                currentTick));
+                currentTick);
+            if (species == RabbitBurrows.Rabbit && !FirstRabbitBirthThisTick.HasValue)
+                FirstRabbitBirthThisTick = birth;
+            if (CaptureDetailedEvents) birthEvents.Add(birth);
         }
 
         internal void RecordDeath(

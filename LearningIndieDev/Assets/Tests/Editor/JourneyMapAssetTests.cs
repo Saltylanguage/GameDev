@@ -116,6 +116,87 @@ namespace SaltyGame.EditorTests
         }
 
         [Test]
+        public void TrinketEncounterFreezesItemPricesAndSupportsOlderAssetsWithNoPrice()
+        {
+            var node = UnityEngine.ScriptableObject.CreateInstance<JourneyNodeAsset>();
+            var legacy = UnityEngine.ScriptableObject.CreateInstance<TrinketDefinitionAsset>();
+            var priced = UnityEngine.ScriptableObject.CreateInstance<TrinketDefinitionAsset>();
+            try
+            {
+                UnityEngine.JsonUtility.FromJsonOverwrite(
+                    "{\"trinketId\":\"legacy\",\"displayName\":\"Legacy\",\"effect\":1}", legacy);
+                UnityEngine.JsonUtility.FromJsonOverwrite(
+                    "{\"trinketId\":\"priced\",\"displayName\":\"Priced\",\"effect\":3,\"fieldDataPrice\":10}", priced);
+
+                var serialized = new SerializedObject(node);
+                serialized.FindProperty("playableInPrototype").boolValue = true;
+                serialized.FindProperty("kind").intValue = (int)JourneyNodeKind.Refresh;
+                serialized.FindProperty("trinketPrice").intValue = 20;
+                serialized.FindProperty("trinketOffer").objectReferenceValue = legacy;
+                var additional = serialized.FindProperty("additionalTrinketOffers");
+                additional.arraySize = 1;
+                additional.GetArrayElementAtIndex(0).objectReferenceValue = priced;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+
+                var original = node.CreatePopulationEncounter();
+                UnityEngine.JsonUtility.FromJsonOverwrite("{\"fieldDataPrice\":5}", priced);
+                var updated = node.CreatePopulationEncounter();
+
+                Assert.That(original.TrinketOffers.Select(original.GetTrinketPrice), Is.EqualTo(new[] { 20, 10 }));
+                Assert.That(updated.TrinketOffers.Select(updated.GetTrinketPrice), Is.EqualTo(new[] { 20, 5 }));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(node);
+                UnityEngine.Object.DestroyImmediate(legacy);
+                UnityEngine.Object.DestroyImmediate(priced);
+            }
+        }
+
+        [Test]
+        public void RestStopResolvesAndFreezesInspectorAuthoredTerrainUpgrade()
+        {
+            var map = AssetDatabase.LoadAssetAtPath<JourneyMapAsset>(MapPath);
+            var restStop = map.GetNode("rest-stop");
+            var production = restStop.CreatePopulationEncounter().TerrainUpgrade;
+            Assert.That(production.Id, Is.EqualTo("shelter-shrubs"));
+            Assert.That(production.ShrubCount, Is.EqualTo(3));
+
+            var upgrade = UnityEngine.ScriptableObject.CreateInstance<TerrainUpgradeAsset>();
+            var node = UnityEngine.Object.Instantiate(restStop);
+            try
+            {
+                var definition = new SerializedObject(upgrade);
+                definition.FindProperty("upgradeId").stringValue = "test-shrub-patch";
+                definition.FindProperty("displayName").stringValue = "Test Shrub Patch";
+                definition.FindProperty("shrubCount").intValue = 2;
+                definition.ApplyModifiedPropertiesWithoutUndo();
+                var nodeValues = new SerializedObject(node);
+                nodeValues.FindProperty("terrainUpgrade").objectReferenceValue = upgrade;
+                nodeValues.ApplyModifiedPropertiesWithoutUndo();
+
+                var frozen = node.CreatePopulationEncounter().TerrainUpgrade;
+                Assert.That(frozen.Id, Is.EqualTo("test-shrub-patch"));
+                Assert.That(frozen.DisplayName, Is.EqualTo("Test Shrub Patch"));
+                Assert.That(frozen.ShrubCount, Is.EqualTo(2));
+                definition.FindProperty("shrubCount").intValue = 4;
+                definition.ApplyModifiedPropertiesWithoutUndo();
+                Assert.That(node.CreatePopulationEncounter().TerrainUpgrade.ShrubCount, Is.EqualTo(4));
+                Assert.That(frozen.ShrubCount, Is.EqualTo(2));
+
+                definition.FindProperty("shrubCount").intValue = 0;
+                definition.ApplyModifiedPropertiesWithoutUndo();
+                Assert.That(upgrade.TryResolve(out _, out var error), Is.False);
+                Assert.That(error, Does.Contain("Shrub Count"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(node);
+                UnityEngine.Object.DestroyImmediate(upgrade);
+            }
+        }
+
+        [Test]
         public void PopulationEncounterFreezesAuthoredValuesAndUsesAStableSeededRoll()
         {
             var asset = UnityEngine.ScriptableObject.CreateInstance<JourneyNodeAsset>();

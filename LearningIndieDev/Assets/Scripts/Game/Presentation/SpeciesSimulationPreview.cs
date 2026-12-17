@@ -404,6 +404,7 @@ namespace SaltyGame
         SpeciesUpgrade[] journeyRewardOptions = Array.Empty<SpeciesUpgrade>();
         JourneyNodeAsset journeyCurrentNode;
         JourneyNodeAsset journeyPendingNode;
+        JourneyPopulationEncounter pendingJourneyTrinketOffer;
         SpeciesUpgradeSnapshot activeJourneyCondition;
         JourneyNodeAsset chosenJourneyNode;
         string chosenJourneyNodeDisplayName;
@@ -434,6 +435,7 @@ namespace SaltyGame
         string rewardMessage;
         Dictionary<SpeciesId, SpeciesRuleDraft> ruleDrafts;
         int runNumber;
+        bool extraStartingFox;
         bool rewardGranted;
         bool sessionStarted;
         bool endingByPlayer;
@@ -551,11 +553,7 @@ namespace SaltyGame
             }
 
             var legacySnapshot = legacyUpgrade.CreateSnapshot(playerSpecies);
-            var effectSummary = legacySnapshot.PopulationToAdd > 0
-                ? $"+{legacySnapshot.PopulationToAdd} {playerSpecies.Value.ToUpperInvariant()}"
-                : legacySnapshot.PreContactAvoidanceChanceBonus > 0f
-                    ? $"+{legacySnapshot.PreContactAvoidanceChanceBonus:P0} attack avoidance"
-                : string.Join(", ", legacySnapshot.Modifiers.Select(FormatModifierForDisplay));
+            var effectSummary = DescribeRewardEffect(legacySnapshot);
             var display = string.Format(
                 CultureInfo.InvariantCulture,
                 "{0}\n{1}\n{2}\n{3}",
@@ -584,6 +582,40 @@ namespace SaltyGame
                 SpeciesUpgradeCatalog.GetDisplayName(responseUpgradeId),
                 string.Join(", ", response.Modifiers.Select(FormatModifierForDisplay)));
         }
+
+        public (string Title, string Effect, string Availability) GetPhaseMutationPresentation(int index)
+        {
+            if (previewState != SpeciesPreviewState.PhaseDecision) return default;
+            var snapshot = GetBoundaryUpgrade(index);
+            if (snapshot == null) return default;
+
+            var title = usingAuthoredRewardOptions ? snapshot.DisplayName : SpeciesUpgradeCatalog.GetDisplayName(snapshot.Id);
+            var effect = usingAuthoredRewardOptions && !string.IsNullOrWhiteSpace(snapshot.Description)
+                ? snapshot.Description
+                : DescribeRewardEffect(snapshot);
+            if (usingExperimentalHerbivoreMutations && !usingAuthoredRewardOptions)
+            {
+                title = FormatHerbivoreMutationTitle(snapshot.Id, GetUpgradeLevel(snapshot.Id) + 1);
+                effect = GetHerbivoreMutationDescription(snapshot.Id);
+            }
+
+            if (!usingAuthoredRewardOptions && coupledSpeciesResponsesEnabled
+                && SpeciesUpgradeCatalog.TryGetCoupledResponse(playerSpecies, snapshot.Id, out var species, out var response))
+            {
+                var speciesName = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(species.Value);
+                effect += $"\n{speciesName} responds: {SpeciesUpgradeCatalog.GetDisplayName(response)}.";
+            }
+
+            var availability = usingAuthoredRewardOptions
+                ? GetAuthoredRewardStatus(snapshot) : GetLegacyRewardStatus(rewardOptions[index]);
+            return (title, effect, availability);
+        }
+
+        static string DescribeRewardEffect(SpeciesUpgradeSnapshot snapshot) => snapshot.PopulationToAdd > 0
+            ? $"+{snapshot.PopulationToAdd} {snapshot.TargetSpecies.Value.ToUpperInvariant()}"
+            : snapshot.PreContactAvoidanceChanceBonus > 0f
+                ? $"+{snapshot.PreContactAvoidanceChanceBonus:P0} attack avoidance"
+                : string.Join(", ", snapshot.Modifiers.Select(FormatModifierForDisplay));
 
         public string GetSelectedUpgradeSummary()
         {
@@ -628,11 +660,19 @@ namespace SaltyGame
         public bool HasEditorFieldDataTestTrinket => Application.isEditor && fieldDataTestTrinket != null;
         public JourneyNodeAsset JourneyCurrentNode => journeyCurrentNode;
         public JourneyNodeAsset JourneyPendingNode => journeyPendingNode;
+        public bool HasPendingJourneyTrinketOffer => pendingJourneyTrinketOffer != null;
+        public JourneyPopulationEncounter OpenJourneyTrinketOffer => journeyPendingNode == null ? null : pendingJourneyTrinketOffer;
+        public JourneyTrinketPurchaseReceipt JourneyTrinketPurchase { get; private set; }
+        public JourneyTrinket EquippedJourneyTrinket => JourneyTrinketPurchase?.Trinket;
+        const int TerrainUpgradeRewardIndex = 3;
         public int JourneyRewardOptionCount => journeyPendingNode?.Kind == JourneyNodeKind.Reward
             ? Math.Max(1, journeyRewardOptions.Length)
             : journeyPendingNode?.Kind == JourneyNodeKind.Condition ? 1
             : journeyPendingNode != null && journeyEncounters.TryGetValue(journeyPendingNode.NodeId, out var encounter)
-                ? encounter.Kind == JourneyNodeKind.Refresh ? 3 : 2 : 0;
+                ? encounter.Kind == JourneyNodeKind.Refresh
+                    ? TerrainUpgradeRewardIndex + (encounter.TerrainUpgrade == null ? 0 : 1)
+                    : 2
+                : 0;
         public string JourneyRewardTitle => journeyPendingNode != null && journeyEncounters.TryGetValue(journeyPendingNode.NodeId, out var title)
             ? title.Name : journeyPendingNode?.DisplayName ?? string.Empty;
         public string JourneyRewardDescription => journeyPendingNode != null && journeyEncounters.TryGetValue(journeyPendingNode.NodeId, out var description)
@@ -694,6 +734,14 @@ namespace SaltyGame
                 return false;
             }
 
+            if (launch.ExtraStartingFox
+                && (!string.Equals(launch.ScenarioId, "ForestEdge", StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(launch.PlayerSpeciesId, "rabbit", StringComparison.OrdinalIgnoreCase)))
+            {
+                validationMessage = "One extra Fox is available for the Forest Edge Rabbit Journey.";
+                return false;
+            }
+
             randomizeSeedOnStart = false;
             seed = launch.Seed;
 
@@ -732,6 +780,19 @@ namespace SaltyGame
             if (!TryApplyLaunchUpgrades(launch.OrderedUpgradeSnapshots, out validationMessage))
             {
                 return false;
+            }
+
+            if (launch.ExtraStartingFox)
+            {
+                extraStartingFox = true;
+                PrepareNextRun();
+                if (!Run.ExtraStartingFox)
+                {
+                    extraStartingFox = false;
+                    validationMessage = "The Forest Edge opening has no capacity for the extra Fox.";
+                    settingsMessage = validationMessage;
+                    return false;
+                }
             }
 
             settingsMessage = $"Launch accepted: {launch.ScenarioId} / {launch.PlayerSpeciesId} / seed {launch.Seed}.";
@@ -925,6 +986,7 @@ namespace SaltyGame
                 return false;
             }
 
+            extraStartingFox = false;
             selectedScenarioIndex = scenarioIndex;
             ApplySelectedScenario();
             UseJourneyCadenceForMappedScenario();
@@ -1143,19 +1205,25 @@ namespace SaltyGame
                 || endingByPlayer;
             lastRunRewardsEligible = !forfeitsRewards;
             result = SimulationRunResults.Create(run, rewardsEligible: !forfeitsRewards);
-            RunCompleted?.Invoke(this, run);
+            rewardGranted = true;
+            var settleJourneyWallet = journeyActive && isExpedition && permanentResults != null;
             if (forfeitsRewards)
             {
-                if (progression != null && progression.Currency > 0)
+                var lost = progression?.Currency ?? 0;
+                if (lost > 0)
                 {
-                    progression.TrySpend(progression.Currency);
+                    progression.TrySpend(lost);
                 }
+                if (settleJourneyWallet)
+                    permanentResults.ShowFailure(runCompletionId, run.PlayerSpeciesId, lost);
             }
             else
             {
                 progression?.AddCurrency(result.CurrencyEarned);
+                if (settleJourneyWallet)
+                    permanentResults.ShowSuccess(runCompletionId, run.PlayerSpeciesId, progression.Currency);
             }
-            rewardGranted = true;
+            RunCompleted?.Invoke(this, run);
 
             // Continuous runs only offer upgrades at phase boundaries. A
             // terminal result must not fall back into the legacy reward flow.
@@ -2364,6 +2432,9 @@ namespace SaltyGame
                     && run.Status == SimulationRunStatus.Ready;
             }
 
+            if (pendingJourneyTrinketOffer != null)
+                return node == journeyCurrentNode && previewState == SpeciesPreviewState.JourneyDecision;
+
             if (!journeyMap.CanChooseAfter(journeyCurrentNode, node))
             {
                 return false;
@@ -2401,6 +2472,13 @@ namespace SaltyGame
             }
 
             var node = journeyMap.GetNode(nodeId);
+            if (pendingJourneyTrinketOffer != null)
+            {
+                journeyPendingNode = node;
+                previewState = SpeciesPreviewState.JourneyNodeReward;
+                return true;
+            }
+
             if (node.Kind == JourneyNodeKind.Simulation)
             {
                 if (node.Row == 1)
@@ -2488,7 +2566,10 @@ namespace SaltyGame
         }
         public bool CanClaimJourneyNodeReward(int index)
         {
-            if (previewState != SpeciesPreviewState.JourneyNodeReward || index < 0 || index >= JourneyRewardOptionCount) return false;
+            if (previewState != SpeciesPreviewState.JourneyNodeReward || OpenJourneyTrinketOffer != null
+                || index < 0 || index >= JourneyRewardOptionCount) return false;
+            if (index == TerrainUpgradeRewardIndex && journeyPendingNode.Kind == JourneyNodeKind.Refresh)
+                return Run?.CanQueueTerrainUpgrade(journeyEncounters[journeyPendingNode.NodeId].TerrainUpgrade) == true;
             if (!TryGetEncounterEffect(index, out var species, out var amount) || amount == 0) return true;
             var option = journeyEncounters[journeyPendingNode.NodeId];
             // Both gamble outcomes must be feasible; eligibility must not reveal
@@ -2524,6 +2605,13 @@ namespace SaltyGame
                 if (encounter.Kind == JourneyNodeKind.Refresh)
                 {
                     if (index == 2) return "CONTINUE WITHOUT A REFRESH\nKeep the ecosystem as it is.";
+                    if (index == TerrainUpgradeRewardIndex && encounter.TerrainUpgrade is { } upgrade)
+                    {
+                        var note = enabled ? " No Field Data cost." : " Unavailable on this Journey.";
+                        return $"{upgrade.DisplayName}\nPlant up to {upgrade.ShrubCount} shrubs on the next board."
+                            + " They provide cover on their tiles and adjacent land."
+                            + note;
+                    }
                     TryGetEncounterEffect(index, out var species, out var amount);
                     var available = CanChangePopulation(species, amount, out var actual, out var reason);
                     return index == 0
@@ -2579,6 +2667,8 @@ namespace SaltyGame
 
             if (journeyEncounters.TryGetValue(node.NodeId, out var encounter))
             {
+                var plantShrubs = index == TerrainUpgradeRewardIndex && encounter.TerrainUpgrade != null;
+                if (plantShrubs && !Run.TryQueueTerrainUpgrade(encounter.TerrainUpgrade)) return false;
                 TryGetEncounterEffect(index, out var species, out var amount);
                 var actual = 0;
                 if (amount != 0 && !ChangePopulation(species, amount, "journey:" + encounter.Id, out actual)) return false;
@@ -2587,10 +2677,18 @@ namespace SaltyGame
                 chosenJourneyNodeDisplayName = encounter.Name;
                 journeyCurrentNode = node;
                 journeyVisitedNodeIds.Add(encounter.Id);
-                journeyPendingNode = null;
-                previewState = SpeciesPreviewState.JourneyDecision;
-                phaseRewardMessage = amount == 0 ? $"{encounter.Name}: continued without changing the population."
+                phaseRewardMessage = plantShrubs ? $"{encounter.TerrainUpgrade.DisplayName} selected for the next board."
+                    : amount == 0 ? $"{encounter.Name}: continued without changing the population."
                     : $"{encounter.Name}: {actual:+0;-0} {species.Value}.";
+                if (encounter.TrinketOffers.Count > 0 && EquippedJourneyTrinket == null)
+                {
+                    pendingJourneyTrinketOffer = encounter;
+                }
+                else
+                {
+                    journeyPendingNode = null;
+                    previewState = SpeciesPreviewState.JourneyDecision;
+                }
                 return true;
             }
 
@@ -2630,6 +2728,54 @@ namespace SaltyGame
             journeyRewardOptions = Array.Empty<SpeciesUpgrade>();
             previewState = SpeciesPreviewState.JourneyDecision;
             phaseRewardMessage = $"{option.DisplayName}: {option.Description}";
+            return true;
+        }
+
+        public bool ResolveJourneyTrinketOffer(bool buy)
+        {
+            var offer = OpenJourneyTrinketOffer;
+            return offer != null && ResolveJourneyTrinketOffer(offer, buy ? offer.TrinketOffers[0] : null);
+        }
+
+        public bool ResolveJourneyTrinketOffer(JourneyPopulationEncounter offer, JourneyTrinket trinket)
+        {
+            if (previewState != SpeciesPreviewState.JourneyNodeReward || offer == null || offer != OpenJourneyTrinketOffer)
+                return false;
+
+            if (trinket != null)
+            {
+                var offered = false;
+                foreach (var item in offer.TrinketOffers)
+                    offered |= ReferenceEquals(item, trinket);
+                var before = progression.Currency;
+                var price = offer.GetTrinketPrice(trinket);
+                if (!offered || EquippedJourneyTrinket != null || price <= 0 || before < price)
+                    return false;
+                var receipt = new JourneyTrinketPurchaseReceipt(trinket, before, before - price);
+                if (!progression.TrySpend(price))
+                    return false;
+                var equipped = trinket.Effect switch
+                {
+                    JourneyTrinketEffect.EnergyOnEscape => Run.TryEquipSecondWind(trinket.EnergyRefund),
+                    JourneyTrinketEffect.FieldDataOnFirstLitter => Run.TryEquipLitterTrinket(trinket),
+                    _ => true,
+                };
+                if (!equipped)
+                {
+                    progression.AddCurrency(price);
+                    return false;
+                }
+                JourneyTrinketPurchase = receipt;
+                phaseRewardMessage = $"{receipt.Trinket.DisplayName} equipped. {receipt.FieldDataAfter} FD remains.";
+            }
+            else
+            {
+                phaseRewardMessage = $"Passed on the Trinkets. {progression.Currency} FD remains.";
+            }
+
+            pendingJourneyTrinketOffer = null;
+            journeyPendingNode = null;
+            previewState = SpeciesPreviewState.JourneyDecision;
             return true;
         }
 
@@ -2987,16 +3133,29 @@ namespace SaltyGame
                 ? (float)(targetTicks * (double)simulationData.StepInterval)
                 : simulationData.RunDurationSeconds;
 
+            var runSeed = seed + runNumber;
+            var initialCells = SpeciesInitialGridFactory.Create(simulationData, runSeed);
+            var fox = new SpeciesId("fox");
+            var hasExtraFox = false;
+            if (extraStartingFox && journeyActive && simulationData.SpeciesRules.TryGetValue(fox, out var foxRules)
+                && SpeciesSimulation.TryAddBoundaryPopulation(initialCells, fox, foxRules, 1,
+                    simulationData.MaxPopulation, runSeed, out var pressuredCells))
+            {
+                initialCells = pressuredCells;
+                hasExtraFox = true;
+            }
+
             var run = new SimulationRunState(
-                SpeciesInitialGridFactory.Create(simulationData, seed + runNumber),
+                initialCells,
                 playerSpecies,
-                seed + runNumber,
+                runSeed,
                 durationSeconds,
                 targetTicks,
                 activeGenomeSnapshot,
                 enableCreatureProgression: true,
                 enableSurvivalNeeds: true,
-                enableRabbitSocialInteractions: true);
+                enableRabbitSocialInteractions: true,
+                extraStartingFox: hasExtraFox);
             if (continuousRun)
             {
                 run.ConfigureContinuousPhases(phaseLengthTicks);
@@ -3006,7 +3165,8 @@ namespace SaltyGame
                 simulationData,
                 combatResolutionMode: SpeciesCombatResolutionMode.OpposedRoll,
                 experimentalOptions: CreateExperimentalOptions(),
-                upgradeLoadout: GetAppliedRunUpgrades());
+                upgradeLoadout: GetAppliedRunUpgrades(),
+                creditTrinketFieldData: amount => progression.AddCurrency(amount));
             if (simulationHelper != null)
             {
                 simulationHelper.SetRunner(nextRunner);
@@ -3033,6 +3193,8 @@ namespace SaltyGame
             journeyVisitedNodeIds.Clear();
             journeyCurrentNode = null;
             journeyPendingNode = null;
+            pendingJourneyTrinketOffer = null;
+            JourneyTrinketPurchase = null;
             journeyRewardOptions = Array.Empty<SpeciesUpgrade>();
             activeJourneyCondition = null;
             chosenJourneyNode = null;
@@ -3184,13 +3346,11 @@ namespace SaltyGame
 
         static string FormatHerbivoreMutationChoice(string upgradeId, int level)
         {
-            return string.Format(
-                CultureInfo.InvariantCulture,
-                "{0}  |  LV {1}\n{2}\nFREE",
-                GetHerbivoreMutationName(upgradeId),
-                level,
-                GetHerbivoreMutationDescription(upgradeId));
+            return $"{FormatHerbivoreMutationTitle(upgradeId, level)}\n{GetHerbivoreMutationDescription(upgradeId)}\nFREE";
         }
+
+        static string FormatHerbivoreMutationTitle(string upgradeId, int level) =>
+            FormattableString.Invariant($"{GetHerbivoreMutationName(upgradeId)}  |  LV {level}");
 
         static string GetHerbivoreMutationName(string upgradeId) => upgradeId == SpeciesUpgradeCatalog.FasterMovementId
             ? "LONG STRIDE" : SpeciesUpgradeCatalog.GetDisplayName(upgradeId);

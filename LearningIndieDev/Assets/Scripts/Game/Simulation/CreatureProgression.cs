@@ -74,6 +74,8 @@ namespace SaltyGame
             if (elapsed < SniffTicks) return CreatureHuntStage.Sniffing;
             return elapsed < SniffTicks + NoticeTicks ? CreatureHuntStage.Noticed : CreatureHuntStage.Pursuing;
         }
+
+        internal bool ReachedPursuit(int tick) => GetStage(tick - ClearTicks) == CreatureHuntStage.Pursuing;
     }
 
     public readonly struct CreatureExperienceEvent
@@ -120,6 +122,7 @@ namespace SaltyGame
         public const int RabbitCourtshipDurationTicks = RabbitAttractionTicks + RabbitCourtingTicks
             + RabbitBondingTicks + RabbitBondedTicks;
         static readonly SpeciesId Rabbit = new SpeciesId("rabbit");
+        static readonly SpeciesId Fox = new SpeciesId("fox");
         const int RabbitMaturityTicks = 64;
         const int AttractionMemoryTicks = 120;
         const int SharedMealWindowTicks = 12;
@@ -174,6 +177,19 @@ namespace SaltyGame
 
         internal long GetPursuedPrey(long hunterId) =>
             hunts.TryGetValue(hunterId, out var hunt) && hunt.ClearTicks == 0 ? hunt.PreyId : 0;
+
+        internal HashSet<long> FindActiveFoxPrey(Grid<SpeciesCell> cells)
+        {
+            var prey = new HashSet<long>();
+            if (hunts.Count == 0) return prey;
+            var positions = SpeciesPerception.BuildEntityPositionIndex(cells);
+            foreach (var hunt in hunts.Values)
+                if (hunt.ClearTicks == 0 && hunt.ReachedPursuit(currentTick - 1)
+                    && positions.TryGetValue(hunt.HunterId, out var hunter)
+                    && cells.GetCell(hunter.x, hunter.y).SpeciesId == Fox)
+                    prey.Add(hunt.PreyId);
+            return prey;
+        }
 
         public bool TryCompleteAttack(long hunterId, long preyId) =>
             hunts.TryGetValue(hunterId, out var hunt) && hunt.PreyId == preyId && hunt.ClearTicks == 0
@@ -420,7 +436,8 @@ namespace SaltyGame
         }
 
         public void CompleteTick(Grid<SpeciesCell> source, Grid<SpeciesCell> cells,
-            IReadOnlyDictionary<SpeciesId, SpeciesRules> rules, int tick, SpeciesSimulationMetrics metrics = null)
+            IReadOnlyDictionary<SpeciesId, SpeciesRules> rules, int tick, SpeciesSimulationMetrics metrics = null,
+            SecondWind secondWind = null)
         {
             foreach (var position in cells.Topology.PlayableCoordinates)
             {
@@ -430,7 +447,7 @@ namespace SaltyGame
                     Award(creature.EntityId, CreatureExperienceKind.FirstForage, 2, tick);
             }
 
-            UpdateHunts(source, cells, rules, tick, metrics);
+            UpdateHunts(source, cells, rules, tick, metrics, secondWind);
             attemptedAttacks.Clear();
             interruptedMates.Clear();
             foreach (var pair in mating)
@@ -514,7 +531,7 @@ namespace SaltyGame
         }
 
         void UpdateHunts(Grid<SpeciesCell> source, Grid<SpeciesCell> cells, IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
-            int tick, SpeciesSimulationMetrics metrics)
+            int tick, SpeciesSimulationMetrics metrics, SecondWind secondWind)
         {
             if (observedTargets.Count == 0 && hunts.Count == 0) return;
             var positions = SpeciesPerception.BuildEntityPositionIndex(cells);
@@ -578,6 +595,9 @@ namespace SaltyGame
                 {
                     cueTicks[(preyId, CreatureBoardCue.Escape)] = tick;
                     if (!usedAvoidance && credited.Add(preyId)) pending.Add((preyId, CreatureExperienceKind.EscapedPursuit));
+                    // Judge the chase at its last tracked tick. Time spent clear cannot qualify it.
+                    if (prey.SpeciesId == Rabbit && hunter.SpeciesId == Fox && previous.ReachedPursuit(tick - 1))
+                        secondWind?.Consider(prey, preyPosition, SecondWindEscapeKind.OpenGround);
                 }
             }
             observedTargets.Clear();

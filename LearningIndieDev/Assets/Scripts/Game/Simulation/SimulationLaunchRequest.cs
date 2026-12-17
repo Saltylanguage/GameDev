@@ -21,7 +21,8 @@ namespace SaltyGame
             IEnumerable<string> orderedUpgradeIds = null,
             string rulesetFingerprint = "",
             IEnumerable<SpeciesUpgradeSnapshot> orderedUpgradeSnapshots = null,
-            GenomeSimulationSnapshot activeGenomeSnapshot = null)
+            GenomeSimulationSnapshot activeGenomeSnapshot = null,
+            bool extraStartingFox = false)
         {
             if (string.IsNullOrWhiteSpace(profileId))
             {
@@ -42,6 +43,7 @@ namespace SaltyGame
             ScenarioId = scenarioId.Trim();
             PlayerSpeciesId = playerSpeciesId.Trim();
             Seed = seed;
+            ExtraStartingFox = extraStartingFox;
             RulesetFingerprint = rulesetFingerprint ?? string.Empty;
             ActiveGenomeSnapshot = activeGenomeSnapshot ?? GenomeSimulationSnapshot.Empty;
 
@@ -108,6 +110,7 @@ namespace SaltyGame
         public string ScenarioId { get; }
         public string PlayerSpeciesId { get; }
         public int Seed { get; }
+        public bool ExtraStartingFox { get; }
         public IReadOnlyList<string> OrderedUpgradeIds => orderedUpgradeIds;
         public IReadOnlyList<SpeciesUpgradeSnapshot> OrderedUpgradeSnapshots => orderedUpgradeSnapshots;
         public string RulesetFingerprint { get; }

@@ -69,3 +69,26 @@ The Grass terrain family is authored as named 64x64 sprites and packed by
 eight-neighbor masks. The Island Survivor jungle-gate example and its
 `WorldRuntime` loader were removed with that slice on 2026-09-18; they are not
 part of this workflow.
+
+## Author a Shelter Shrubs upgrade
+
+Shelter Shrubs is a terrain choice within
+[Journey upgrades](Sprints/FOREST_EDGE_UPGRADE_ROADMAP_DRAFT.md#the-three-pillars).
+It changes the next board. Mutations are the Journey choices that change the Rabbits.
+
+1. In Unity, choose **Assets → Create → Salty Game → Journey → Terrain Upgrade**.
+   Give the asset a stable **Upgrade Id**, a **Display Name**, and a **Shrub Count**
+   from one to six. The Forest Edge proof asset requests three shrubs.
+2. Assign it to **Terrain Upgrade** on the Forest Edge **Rest Stop** asset. Start
+   a new Forest Edge Journey to pick up asset edits. Finish the first cycle,
+   choose the terrain upgrade at **Rest Stop**, resolve the Trinket offer, and
+   enter **Burrow Study**.
+3. On the new board, look for the larger shrubs near the center. Select the
+   upgrade in **Field Updates** to inspect the first planted tile. Planted shrubs
+   use the existing cover rule for their own tiles and adjacent dry, passable
+   land.
+
+Placement uses the seeded board and a stable board order. It keeps existing
+creatures and terrain resources and only uses suitable unoccupied grass, so a
+board can fit fewer shrubs than the requested count. This proof uses the existing
+Forest Edge shrub sprites. The Rest Stop terrain choice is free for this test.

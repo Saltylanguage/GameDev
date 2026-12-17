@@ -42,6 +42,8 @@
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataJourneyLedger.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataJourneySession.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/JourneyTrinket.cs" />
+    <SharedSource Include="../../Assets/Scripts/Game/Simulation/SecondWind.cs" />
+    <SharedSource Include="../../Assets/Scripts/Game/Simulation/LitterTrinket.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataPopulationIntervention.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataRewardChoices.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/FieldDataShopOffers.cs" />
@@ -50,6 +52,7 @@
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/CreatureProgression.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/CreatureNeeds.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Terrain/HabitatCover.cs" />
+    <SharedSource Include="../../Assets/Scripts/Game/Terrain/TerrainUpgrade.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Presentation/TerrainTileResolver.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/RabbitBurrows.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/JourneyNodeKind.cs" />

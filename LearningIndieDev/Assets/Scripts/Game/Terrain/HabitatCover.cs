@@ -21,7 +21,7 @@ namespace SaltyGame
             return terrainMask != 0 && hash % 29u == 0 ? 1 + (int)((hash / 29u) % 3u) : -1;
         }
 
-        internal static bool[] Build(Grid<SpeciesCell> cells)
+        internal static bool[] Build(Grid<SpeciesCell> cells, TerrainUpgradePlacement plantedShrubs = null)
         {
             var cover = new bool[cells.StorageCount];
             foreach (var position in cells.Topology.PlayableCoordinates)
@@ -38,22 +38,30 @@ namespace SaltyGame
                 if (ResolveFlourishIndex(hash, terrainMask) is < 1 or > 3)
                     continue;
 
-                Mark(x, y);
-                Mark(x - 1, y);
-                Mark(x + 1, y);
-                Mark(x, y - 1);
-                Mark(x, y + 1);
+                MarkShrubCover(cells, cover, x, y);
             }
+            if (plantedShrubs != null)
+                foreach (var site in plantedShrubs.Sites)
+                    MarkShrubCover(cells, cover, site.x, site.y);
             return cover;
+        }
 
-            void Mark(int x, int y)
+        internal static void MarkShrubCover(Grid<SpeciesCell> cells, bool[] cover, int x, int y)
+        {
+            Mark(x, y);
+            Mark(x - 1, y);
+            Mark(x + 1, y);
+            Mark(x, y - 1);
+            Mark(x, y + 1);
+
+            void Mark(int tileX, int tileY)
             {
-                if (x >= 0 && x < cells.Width && y >= 0 && y < cells.Height
-                    && cells.IsPlayableCell(x, y))
+                if (tileX >= 0 && tileX < cells.Width && tileY >= 0 && tileY < cells.Height
+                    && cells.IsPlayableCell(tileX, tileY))
                 {
-                    var tile = cells.GetCell(x, y);
+                    var tile = cells.GetCell(tileX, tileY);
                     if (tile.IsPassable && tile.TerrainId != TerrainIds.Water)
-                        cover[x + y * cells.Width] = true;
+                        cover[tileX + tileY * cells.Width] = true;
                 }
             }
         }

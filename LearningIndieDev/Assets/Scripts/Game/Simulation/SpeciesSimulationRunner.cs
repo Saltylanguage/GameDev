@@ -12,6 +12,7 @@ namespace SaltyGame
         readonly SpeciesCombatResolutionMode combatResolutionMode;
         readonly SpeciesAttackOpportunityMode attackOpportunityMode;
         readonly bool stopOnPlayerExtinction;
+        readonly Action<int> creditTrinketFieldData;
         SpeciesExperimentalOptions experimentalOptions;
         Grid<SpeciesCell> previousCells;
 
@@ -64,7 +65,8 @@ namespace SaltyGame
             SpeciesAttackOpportunityMode attackOpportunityMode = SpeciesAttackOpportunityMode.Natural,
             SpeciesExperimentalOptions experimentalOptions = null,
             IEnumerable<SpeciesUpgradeSnapshot> upgradeLoadout = null,
-            bool stopOnPlayerExtinction = true)
+            bool stopOnPlayerExtinction = true,
+            Action<int> creditTrinketFieldData = null)
         {
             Run = run ?? throw new ArgumentNullException(nameof(run));
             this.simulationData = simulationData ?? throw new ArgumentNullException(nameof(simulationData));
@@ -74,6 +76,7 @@ namespace SaltyGame
             this.combatResolutionMode = combatResolutionMode;
             this.attackOpportunityMode = attackOpportunityMode;
             this.stopOnPlayerExtinction = stopOnPlayerExtinction;
+            this.creditTrinketFieldData = creditTrinketFieldData;
             this.experimentalOptions = experimentalOptions ?? SpeciesExperimentalOptions.None;
             if (Run.TargetTicks == 0)
             {
@@ -102,7 +105,8 @@ namespace SaltyGame
             CellularSimData simulationData,
             SpeciesCombatResolutionMode combatResolutionMode = SpeciesCombatResolutionMode.OpposedRoll,
             SpeciesAttackOpportunityMode attackOpportunityMode = SpeciesAttackOpportunityMode.Natural,
-            SpeciesExperimentalOptions experimentalOptions = null)
+            SpeciesExperimentalOptions experimentalOptions = null,
+            Action<int> creditTrinketFieldData = null)
         {
             if (checkpoint == null)
             {
@@ -123,7 +127,8 @@ namespace SaltyGame
                 combatResolutionMode,
                 attackOpportunityMode,
                 experimentalOptions,
-                checkpoint.UpgradeLoadout);
+                checkpoint.UpgradeLoadout,
+                creditTrinketFieldData: creditTrinketFieldData);
             runner.previousCells = checkpoint.CopyPreviousCells();
             return runner;
         }
@@ -653,7 +658,8 @@ namespace SaltyGame
             lineage?.BeginTick(Run.Tick + 1);
             Run.CreatureProgression?.SetLineage(lineage);
             Run.CreatureProgression?.BeginTick(Run.Tick + 1);
-            var source = Run.PrepareRabbitBurrows(activeRules, lineage);
+            var secondWind = Run.PrepareSecondWind(activeRules);
+            var source = Run.PrepareRabbitBurrows(activeRules, lineage, secondWind);
             var next = SpeciesSimulation.StepWithLineage(
                 source,
                 activeRules,
@@ -670,9 +676,12 @@ namespace SaltyGame
                 Run.ActiveGenomeSnapshot,
                 lineage,
                 Run.HiddenRabbitCount,
-                Run.CreatureProgression);
+                Run.CreatureProgression,
+                Run.PlantedShrubs);
             previousCells = source;
-            Run.CreatureProgression?.CompleteTick(source, next, activeRules, Run.Tick + 1, Run.Metrics);
+            Run.CreatureProgression?.CompleteTick(source, next, activeRules, Run.Tick + 1, Run.Metrics, secondWind);
+            Run.ApplySecondWind(secondWind, next);
+            Run.ApplyLitterTrinket(creditTrinketFieldData);
             Run.ObserveRabbitInteractions(next);
             Run.Advance(next, stepSeconds);
             if (stopOnPlayerExtinction && Run.SupportsContinuation

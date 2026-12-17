@@ -311,7 +311,8 @@ namespace SaltyGame
             GenomeSimulationSnapshot genomeSnapshot,
             PlayedSpeciesLineage playedSpeciesLineage,
             int hiddenRabbits = 0,
-            CreatureProgression creatureProgression = null)
+            CreatureProgression creatureProgression = null,
+            TerrainUpgradePlacement plantedShrubs = null)
         {
             if (source == null)
             {
@@ -351,7 +352,8 @@ namespace SaltyGame
                 seed,
                 experimentalOptions,
                 previousSource,
-                creatureProgression);
+                creatureProgression,
+                plantedShrubs);
             return CompleteStep(
                 source,
                 next,
@@ -539,9 +541,10 @@ namespace SaltyGame
             int seed,
             SpeciesExperimentalOptions experimentalOptions = null,
             Grid<SpeciesCell> previousSource = null,
-            CreatureProgression creatureProgression = null)
+            CreatureProgression creatureProgression = null,
+            TerrainUpgradePlacement plantedShrubs = null)
         {
-            creatureProgression?.Needs?.PrepareMap(source);
+            creatureProgression?.Needs?.PrepareMap(source, plantedShrubs);
             ResolveAging(next, rules);
             ResolveResourceGrowthTimers(next, rules, terrainDefinitions);
             ResolveAttackCooldowns(next, experimentalOptions);

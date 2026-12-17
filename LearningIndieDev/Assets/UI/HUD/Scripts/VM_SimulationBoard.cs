@@ -9,24 +9,26 @@ namespace SaltyGame
 {
     internal enum SimulationIcon
     {
-        Death, Birth, LevelUp, Escape, Alert, Hit, StoppedAttack, Burrowing,
+        SecondWind, Death, Birth, LevelUp, Escape, Alert, Hit, StoppedAttack, Burrowing,
         ReproductiveDrive, Mating, Hunting, Searching, Ate,
     }
 
     internal readonly struct SimulationIconPin
     {
-        public SimulationIconPin(SimulationIcon icon, int x, int y, int tick)
+        public SimulationIconPin(SimulationIcon icon, int x, int y, int tick, int energyGained = 0)
         {
             Icon = icon;
             X = x;
             Y = y;
             Tick = tick;
+            EnergyGained = energyGained;
         }
 
         public SimulationIcon Icon { get; }
         public int X { get; }
         public int Y { get; }
         public int Tick { get; }
+        public int EnergyGained { get; }
     }
 
     /// <summary>
@@ -38,6 +40,7 @@ namespace SaltyGame
         const int MaxBirthBoardCues = 8;
         const int MaxBoardIcons = 10;
         const int BoardIconLifetimeTicks = 12;
+        const int SecondWindCueLifetimeTicks = 24;
         const int LargestIconRange = 5;
 
         [SerializeField] CreatureNameLibraryAsset creatureNames;
@@ -369,7 +372,8 @@ namespace SaltyGame
                 if (!HasSelection) return "Click a cell, or use Shift+Tab to focus the board and arrow keys to inspect it.";
                 var cell = SelectedCell;
                 var location = $"CELL {selectedX + 1}, {selectedY + 1}";
-                var cover = lastRun?.HasHabitatCoverAt(selectedX, selectedY) == true ? "\nShrub cover" : string.Empty;
+                var cover = snapshot.HasPlantedShrubAt(selectedX, selectedY) ? "\nPlanted shrub · cover for adjacent land"
+                    : lastRun?.HasHabitatCoverAt(selectedX, selectedY) == true ? "\nShrub cover" : string.Empty;
                 if (focusedResourceEvent?.Target == SimulationFieldTarget.Burrow)
                     return $"{location}  BURROW\nSheltering rabbits";
                 if (cell.IsMeatResource)
@@ -425,7 +429,7 @@ namespace SaltyGame
         internal void FocusFieldUpdate(SimulationFieldUpdate update)
         {
             var relatedId = update.Tick > lastMapStartTick ? update.RelatedEntityId : 0;
-            if (update.Target == SimulationFieldTarget.Creature
+            if ((update.Target == SimulationFieldTarget.Creature || update.Kind == SimulationFieldUpdate.SecondWindKind)
                 && TryFindCreature(update.EntityId, out var x, out var y))
             {
                 relatedCreatureId = relatedId;
@@ -445,6 +449,9 @@ namespace SaltyGame
 
         bool IsCurrentResourceFor(SimulationFieldUpdate update)
         {
+            if (update.Target == SimulationFieldTarget.Shrub)
+                return snapshot?.HasPlantedShrubAt(update.X, update.Y) == true;
+
             if (update.Target is not (SimulationFieldTarget.Carcass or SimulationFieldTarget.Burrow)
                 || lastRun == null || snapshot == null
                 || update.Tick <= SimulationFieldUpdate.GetMapStartTick(lastRun)
@@ -773,6 +780,18 @@ namespace SaltyGame
             foreach (var index in run.CopyRabbitBurrowCellIndices(occupiedOnly: true))
                 Add(SimulationIcon.Burrowing, index % snapshot.Width, index / snapshot.Width, snapshot.Tick);
 
+            var oldestRefund = Math.Max(lastMapStartTick + 1, snapshot.Tick - SecondWindCueLifetimeTicks + 1);
+            var refunds = run.SecondWindRefunds;
+            for (var index = refunds.Count - 1; index >= 0 && refunds[index].Tick >= oldestRefund; index--)
+            {
+                var refund = refunds[index];
+                var location = refund.Location;
+                if (refund.EscapeKind == SecondWindEscapeKind.Burrow && snapshot.HasBurrowAt(location.x, location.y))
+                    Add(SimulationIcon.SecondWind, location.x, location.y, refund.Tick, refund.EnergyGained);
+                else if (TryFindCreature(refund.RabbitId, out var x, out var y))
+                    Add(SimulationIcon.SecondWind, x, y, refund.Tick, refund.EnergyGained);
+            }
+
             for (var index = 0; index < snapshot.Cells.Count; index++)
             {
                 var cell = snapshot.Cells[index];
@@ -796,10 +815,10 @@ namespace SaltyGame
                 if (eventIcons.Count == MaxBoardIcons) break;
             }
 
-            void Add(SimulationIcon icon, int x, int y, int tick)
+            void Add(SimulationIcon icon, int x, int y, int tick, int energyGained = 0)
             {
                 if (tick <= snapshot.Tick && snapshot.TryGetCell(x, y, out _))
-                    iconCandidates.Add(new SimulationIconPin(icon, x, y, tick));
+                    iconCandidates.Add(new SimulationIconPin(icon, x, y, tick, energyGained));
             }
         }
 

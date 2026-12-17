@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
+using UnityEngine;
 
 namespace SaltyGame
 {
@@ -76,6 +77,19 @@ namespace SaltyGame
             foreach (var burrow in burrows) occupants.AddRange(burrow.Occupants);
         }
 
+        internal bool TryApplySecondWind(SecondWindRefund refund, int energyLimit)
+        {
+            foreach (var burrow in burrows)
+            {
+                if (burrow.X != refund.Location.x || burrow.Y != refund.Location.y) continue;
+                var index = burrow.Occupants.FindIndex(rabbit => rabbit.EntityId == refund.RabbitId);
+                if (index < 0) return false;
+                burrow.Occupants[index] = SecondWind.RestoreEnergy(burrow.Occupants[index], refund.EnergyGained, energyLimit);
+                return true;
+            }
+            return false;
+        }
+
         public int[] CopyCellIndices(int width, bool occupiedOnly = false)
         {
             var result = new List<int>(burrows.Count);
@@ -87,7 +101,8 @@ namespace SaltyGame
         // Entity IDs are process-wide. Their order within a run is stable, including
         // identities that remain relevant after a Rabbit dies or leaves the surface.
         public static string Fingerprint(Grid<SpeciesCell> cells, PlayedSpeciesLineage lineage, RabbitBurrows state,
-            CreatureProgression progression = null)
+            CreatureProgression progression = null, SecondWind secondWind = null,
+            TerrainUpgrade pendingTerrainUpgrade = null, TerrainUpgradePlacement plantedShrubs = null)
         {
             var diggers = state?.diggers;
             IReadOnlyList<Burrow> burrows = state == null ? Array.Empty<Burrow>() : state.burrows;
@@ -105,6 +120,8 @@ namespace SaltyGame
             for (var y = 0; y < cells.Height; y++)
                 for (var x = 0; x < cells.Width; x++)
                     if (cells.IsPlayableCell(x, y) && cells.GetCell(x, y).IsCreature) AddCellIds(cells.GetCell(x, y));
+            if (secondWind != null)
+                foreach (var refund in secondWind.Refunds) ids.Add(refund.RabbitId);
 
             ids.Remove(0);
             var labels = new Dictionary<long, int>();
@@ -112,6 +129,24 @@ namespace SaltyGame
             int Label(long id) => id == 0 ? 0 : labels[id];
             var key = new StringBuilder();
             if (progression != null) key.Append("creature-progression-v1|");
+            if (pendingTerrainUpgrade != null)
+            {
+                var id = pendingTerrainUpgrade.Id;
+                key.Append(FormattableString.Invariant($"pending-terrain-upgrade:{id.Length}:{id},{pendingTerrainUpgrade.ShrubCount}|"));
+            }
+            if (plantedShrubs != null)
+            {
+                var id = plantedShrubs.Upgrade.Id;
+                key.Append(FormattableString.Invariant($"planted-shrubs:{id.Length}:{id},{plantedShrubs.Tick}|"));
+                foreach (var site in plantedShrubs.Sites)
+                    key.Append(FormattableString.Invariant($"shrub:{site.x},{site.y}|"));
+            }
+            if (secondWind != null)
+            {
+                key.Append(FormattableString.Invariant($"second-wind:{secondWind.EnergyRefund}|"));
+                foreach (var refund in secondWind.Refunds)
+                    key.Append(FormattableString.Invariant($"refund:{Label(refund.RabbitId)},{(int)refund.EscapeKind},{refund.Round},{refund.Tick},{refund.Location.x},{refund.Location.y},{refund.EnergyBefore},{refund.EnergyGained}|"));
+            }
             for (var y = 0; y < cells.Height; y++)
                 for (var x = 0; x < cells.Width; x++)
                 {
@@ -154,7 +189,8 @@ namespace SaltyGame
         static int FloatBits(float value) => BitConverter.ToInt32(BitConverter.GetBytes(value), 0);
 
         public Grid<SpeciesCell> PrepareStep(Grid<SpeciesCell> source, IReadOnlyDictionary<SpeciesId, SpeciesRules> rules,
-            PlayedSpeciesLineage lineage, int tick, bool canDig, bool shared, int capacity, bool recordRelationships)
+            PlayedSpeciesLineage lineage, int tick, bool canDig, bool shared, int capacity, bool recordRelationships,
+            CreatureProgression creatureProgression, SecondWind secondWind)
         {
             var cells = source.Copy();
             var threatened = FindFoxAttackTiles(source, rules);
@@ -209,15 +245,25 @@ namespace SaltyGame
                     }
             }
 
+            HashSet<long> pursuedPrey = null;
             foreach (var burrow in burrows)
             {
                 if (!canDig || tick >= burrow.Expires) continue;
-                TryHide(burrow, cells, threatened, lineage, shared, capacity, burrow.X, burrow.Y, emerged, recordRelationships);
+                Hide(burrow, burrow.X, burrow.Y);
                 foreach (var offset in cells.GetPattern(burrow.X, burrow.Y, Neighbors).Offsets)
                     if (cells.TryResolveOffset(burrow.X, burrow.Y, offset, out var hideX, out var hideY))
-                        TryHide(burrow, cells, threatened, lineage, shared, capacity, hideX, hideY, emerged, recordRelationships);
+                        Hide(burrow, hideX, hideY);
             }
             return cells;
+
+            void Hide(Burrow burrow, int x, int y)
+            {
+                var rabbit = TryHide(burrow, cells, threatened, lineage, shared, capacity, x, y, emerged, recordRelationships);
+                if (secondWind == null || !rabbit.IsCreature) return;
+                pursuedPrey ??= creatureProgression.FindActiveFoxPrey(source);
+                if (pursuedPrey.Contains(rabbit.EntityId))
+                    secondWind.Consider(rabbit, new Vector2Int(burrow.X, burrow.Y), SecondWindEscapeKind.Burrow);
+            }
         }
 
         static bool IsRabbit(SpeciesCell cell) => cell.IsCreature && cell.SpeciesId == Rabbit;
@@ -242,20 +288,21 @@ namespace SaltyGame
             return threatened;
         }
 
-        static void TryHide(Burrow burrow, Grid<SpeciesCell> cells, bool[] threatened, PlayedSpeciesLineage lineage,
+        static SpeciesCell TryHide(Burrow burrow, Grid<SpeciesCell> cells, bool[] threatened, PlayedSpeciesLineage lineage,
             bool shared, int capacity, int x, int y, HashSet<long> emerged, bool recordRelationships)
         {
             if (burrow.Occupants.Count >= capacity || !cells.TryResolveCoordinates(ref x, ref y)
-                || !threatened[x + y * cells.Width]) return;
+                || !threatened[x + y * cells.Width]) return default;
             var rabbit = cells.GetCell(x, y);
-            if (!IsRabbit(rabbit) || emerged.Contains(rabbit.EntityId)) return;
+            if (!IsRabbit(rabbit) || emerged.Contains(rabbit.EntityId)) return default;
             if (rabbit.EntityId != burrow.Owner && !shared && !(lineage?.IsDescendant(rabbit.EntityId, burrow.Owner) ?? false))
             {
                 if (recordRelationships) lineage?.RecordShelterDenied(rabbit.EntityId, burrow.Owner);
-                return;
+                return default;
             }
             burrow.Occupants.Add(rabbit);
             cells.SetCell(x, y, rabbit.WithoutEntity());
+            return rabbit;
         }
 
         static void TryEmerge(Burrow burrow, Grid<SpeciesCell> cells, bool[] threatened, bool expired,

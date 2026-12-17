@@ -75,6 +75,7 @@
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="efficient-digestion"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.EfficientDigestion}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="tough-hide"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.ToughHide}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="faster-movement"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.LongStride}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption1Id}" Value="threat-exposure"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.EscapeInstinct}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="seed-dispersal"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.SeedSpreading}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="burrowing"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Burrowing}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption1Id}" Value="open-ground-sprint"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.QuickStride}" /></DataTrigger>
@@ -90,6 +91,7 @@
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="efficient-digestion"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.EfficientDigestion}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="tough-hide"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.ToughHide}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="faster-movement"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.LongStride}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption2Id}" Value="threat-exposure"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.EscapeInstinct}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="seed-dispersal"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.SeedSpreading}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="burrowing"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Burrowing}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption2Id}" Value="open-ground-sprint"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.QuickStride}" /></DataTrigger>
@@ -105,6 +107,7 @@
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="efficient-digestion"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.EfficientDigestion}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="tough-hide"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.ToughHide}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="faster-movement"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.LongStride}" /></DataTrigger>
+                    <DataTrigger Binding="{Binding RewardOption3Id}" Value="threat-exposure"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.EscapeInstinct}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="seed-dispersal"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Genome.SeedSpreading}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="burrowing"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Burrowing}" /></DataTrigger>
                     <DataTrigger Binding="{Binding RewardOption3Id}" Value="open-ground-sprint"><Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.QuickStride}" /></DataTrigger>

@@ -110,11 +110,6 @@ namespace SaltyGame
                 trackedProfileRun = simulationPreview.Run;
                 trackedProfileTick = trackedProfileRun?.Tick ?? 0;
             }
-
-            if (simulationCompositionReady && simulationPreview != null)
-            {
-                SpeciesSimulationPreview.RunCompleted += HandleRunCompleted;
-            }
         }
 
         IEnumerator EnableDesktopAudioListener()
@@ -375,8 +370,9 @@ namespace SaltyGame
                 speciesId,
                 VM_ExpeditionSetup.DefaultSeed,
                 orderedUpgradeSnapshots: mutations,
-                activeGenomeSnapshot: genome);
-            signature = $"{profileId}|{viewModel.PlannerScenarioId}|{speciesId}|{genome.Fingerprint}|{string.Join(",", launch.OrderedUpgradeIds)}";
+                activeGenomeSnapshot: genome,
+                extraStartingFox: viewModel.PlannerExtraStartingFox);
+            signature = $"{profileId}|{launch.ScenarioId}|{launch.ExtraStartingFox}|{speciesId}|{genome.Fingerprint}|{string.Join(",", launch.OrderedUpgradeIds)}";
             return true;
         }
 
@@ -464,7 +460,6 @@ namespace SaltyGame
             SimulationSoundPalette.StopBed(gameObject);
             if (simulationPreview != null) simulationPreview.BindGenomeLaunchSource(null);
             if (simulationPreview != null) simulationPreview.BindPermanentResults(null);
-            SpeciesSimulationPreview.RunCompleted -= HandleRunCompleted;
             TrackSimulationTicks();
             if (profileLaunchActive && profileSession != null)
             {
@@ -505,31 +500,6 @@ namespace SaltyGame
             {
                 profileSession.RecordSimulationTicks(run.Tick - trackedProfileTick);
                 trackedProfileTick = run.Tick;
-            }
-        }
-
-        void HandleRunCompleted(SpeciesSimulationPreview preview, SimulationRunState run)
-        {
-            if (!profileLaunchActive
-                || profileSession == null
-                || preview == null
-                || !ReferenceEquals(preview, simulationPreview)
-                || !preview.JourneyActive
-                || run == null
-                || !run.SupportsContinuation
-                || !preview.LastRunRewardsEligible
-                || string.IsNullOrWhiteSpace(preview.RunCompletionId))
-            {
-                return;
-            }
-
-            try
-            {
-                profileSession.RecordSuccessfulJourney(preview.RunCompletionId);
-            }
-            catch (System.Exception exception)
-            {
-                Debug.LogError($"Could not save successful journey rewards: {exception.Message}", this);
             }
         }
 

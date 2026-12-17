@@ -1,5 +1,32 @@
 # Working state
 
+**December 17 terrain upgrade proof, local BevBranch:** [VS-A5](https://trello.com/c/5QZIUMoD)
+adds Shelter Shrubs as an authorable Forest Edge Rest Stop choice. The
+[authoring guide](TILE_AUTHORING_GUIDE.md#author-a-shelter-shrubs-upgrade) covers
+the asset and Rest Stop assignment. Bevin confirmed that the shrubs appeared in
+Burrow Study and the Field Updates entry made them easy to find. Shelter Shrubs
+is in the **Journey upgrades** pillar. **Mutations** are the choices that change
+the Rabbits. Seed 10100 reached the 25 FD Rest Stop,
+chose the free upgrade, and planted the same three shrubs on Burrow Study in
+two replays. Skipping the refresh on that seed left those tiles uncovered.
+The planted shrubs apply existing habitat cover, survive a Journey checkpoint,
+and can be inspected from Field Updates. The focused PlayMode route passed at
+1080p and 720p, along with the Rest Stop refresh and Second Wind regressions,
+four Journey EditMode checks, and the portable Batch self-test.
+[Board with shrubs](../artifacts/visual-evidence-20261217-103536/vs-a5-burrow-study-planted-shrubs.png) ·
+[Same board after skipping](../artifacts/visual-evidence-20261217-103536/vs-a5-burrow-study-no-shrubs.png)
+
+**December 17 Mutation-card technical slice, local BevBranch:** Forest Edge phase
+drafts show the offered level, expected effect, and available action on each
+card. The header explains the one free choice and Journey-only duration beside
+the Field Data wallet. This is the [VS-A4](https://trello.com/c/IKjreLWW) card
+presentation slice using the existing reward screen. Seed 10100 verified
+choosing Long Stride at 0 FD and skipping the following offer. Six graphical
+PlayMode checks passed at 1920×1080, the focused route passed again at 1280×720,
+and the coupled-response regression passed. The Trello card's team review
+is open. [1080p capture](../artifacts/visual-evidence-20261217-005335/vs-a4-forest-edge-mutation-cards.png) ·
+[PlayMode results](../artifacts/visual-evidence-20261217-005335/PlayMode-results.json)
+
 **December 9 creature simulation branch checkpoint:** The movement cadence,
 Field Updates feedback, Rabbit courtship, survival needs, and shrub cover
 are collected on `codex/creature-movement-cap` from the December 4

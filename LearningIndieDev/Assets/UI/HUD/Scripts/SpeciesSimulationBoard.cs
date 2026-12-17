@@ -167,6 +167,8 @@ namespace SaltyGame
         SolidColorBrush birthPoofShadowBrush;
         SolidColorBrush birthPoofFillBrush;
         readonly Dictionary<SimulationIcon, ImageSource> feedbackImages = new Dictionary<SimulationIcon, ImageSource>();
+        readonly Dictionary<int, FormattedText> secondWindLabels = new Dictionary<int, FormattedText>();
+        readonly Brush secondWindBadge = new SolidColorBrush(Noesis.Color.FromArgb(255, 26, 73, 62));
         const float CamouflageFadeDuration = 0.65f;
         readonly List<CamouflageFade> camouflageFades = new List<CamouflageFade>();
 
@@ -819,13 +821,16 @@ namespace SaltyGame
                     var cellRect = GetCellRect(columns, rows, x, snapshot.Height - 1 - y);
 
                     if (!cell.IsPassable) context.DrawRectangle(Brushes.Black, null, cellRect);
+                    var plantedShrub = snapshot.HasPlantedShrubAt(x, y);
                     var flourishIndex = forestEdgeFlourishes == null ? -1
-                        : ForestEdgeFlourishResolver.Resolve(cell, x, y);
+                        : plantedShrub ? ForestEdgeFlourishResolver.PlantedShrubSpriteIndex
+                            : ForestEdgeFlourishResolver.Resolve(cell, x, y);
                     if (flourishIndex >= 0 && flourishIndex < forestEdgeFlourishes.Length)
                     {
-                        var inset = cellSize * 0.2f;
+                        var size = cellSize * (plantedShrub ? 0.9f : 0.6f);
+                        var inset = (cellSize - size) * 0.5f;
                         context.DrawImage(forestEdgeFlourishes[flourishIndex], new NoesisRect(
-                            cellRect.X + inset, cellRect.Y + inset, cellSize * 0.6f, cellSize * 0.6f));
+                            cellRect.X + inset, cellRect.Y + inset, size, size));
                     }
                 }
             }
@@ -1241,6 +1246,12 @@ namespace SaltyGame
             var bottom = Math.Max(top, top + snapshot.Height * cellSize - size);
             foreach (var pin in board.EventIcons)
             {
+                if (pin.Icon == SimulationIcon.SecondWind)
+                {
+                    DrawSecondWindBadge(context, pin, left, top, cellSize);
+                    continue;
+                }
+
                 if (!feedbackImages.TryGetValue(pin.Icon, out var image))
                 {
                     image = TryFindResource($"GalapagOS.Image.Simulation.Event.{pin.Icon}") as ImageSource;
@@ -1283,6 +1294,28 @@ namespace SaltyGame
                 }
                 context.DrawImage(image, new NoesisRect(x, y, stampSize, stampSize));
             }
+        }
+
+        void DrawSecondWindBadge(DrawingContext context, SimulationIconPin pin, float left, float top, float cellSize)
+        {
+            const float width = 156f;
+            const float height = 22f;
+            const float padding = 6f;
+            if (!secondWindLabels.TryGetValue(pin.EnergyGained, out var label))
+            {
+                var font = TryFindResource("GalapagOS.FontFamily.Monospace") as FontFamily ?? new FontFamily("Arial");
+                label = new FormattedText($"Escaped · +{pin.EnergyGained} energy", font, FontWeight.Bold, FontStretch.Normal,
+                    Noesis.FontStyle.Normal, 11f, Brushes.White, FlowDirection.LeftToRight, width - 2 * padding, height, 0f,
+                    Noesis.TextAlignment.Center);
+                secondWindLabels.Add(pin.EnergyGained, label);
+            }
+
+            var center = left + (pin.X + 0.5f) * cellSize;
+            var cellTop = top + (snapshot.Height - 1 - pin.Y) * cellSize;
+            var x = Mathf.Clamp(center - width * 0.5f, left, Math.Max(left, left + snapshot.Width * cellSize - width));
+            var y = Math.Max(top, cellTop - height - 2f);
+            context.DrawRoundedRectangle(secondWindBadge, null, new NoesisRect(x, y, width, height), 4f, 4f);
+            context.DrawText(label, new NoesisRect(x + padding, y - 1.5f, width - 2 * padding, height));
         }
 
         void DrawBirthSparkle(DrawingContext context, int x, int y,

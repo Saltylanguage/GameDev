@@ -14,8 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: SaltyGame.Runtime::SaltyGame.JourneyNodeAsset
   nodeId: rest-stop
   displayName: REST STOP
-  description: 'Choose one refresh before the next cycle: Rabbits within your population
-    pool, or Plants. You may continue without a refresh.'
+  description: Choose one refresh before the next cycle, or continue without one.
   kind: 7
   row: 2
   column: 2
@@ -30,3 +29,8 @@ MonoBehaviour:
   eventPlantGain: 10
   eventPlantLoss: 5
   eventGainPercent: 50
+  trinketOffer: {fileID: 11400000, guid: f64343431649483998852f98ab86a664, type: 2}
+  additionalTrinketOffers:
+  - {fileID: 11400000, guid: 3b0600ef0fb14bae82ef56a7bbdaa9ca, type: 2}
+  trinketPrice: 20
+  terrainUpgrade: {fileID: 11400000, guid: 1a1852aeec364b199b8104e8cf9250eb, type: 2}

@@ -36,12 +36,12 @@ namespace SaltyGame
 
         public CreatureNeedsStatus Get(long id) => needs.TryGetValue(id, out var status) ? status : default;
 
-        public void PrepareMap(Grid<SpeciesCell> cells)
+        public void PrepareMap(Grid<SpeciesCell> cells, TerrainUpgradePlacement plantedShrubs = null)
         {
             if (ReferenceEquals(cells.Topology, topology)) return;
             topology = cells.Topology;
             shores = new bool[cells.StorageCount];
-            cover = HabitatCover.Build(cells);
+            cover = HabitatCover.Build(cells, plantedShrubs);
             HasCover = Array.IndexOf(cover, true) >= 0;
             hasWater = false;
             foreach (var position in cells.Topology.PlayableCoordinates)

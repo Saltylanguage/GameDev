@@ -13,6 +13,7 @@ namespace SaltyGame
         readonly int[] desertVertices;
         readonly int[] waterVertices;
         readonly HashSet<int> burrowCellIndices;
+        readonly HashSet<int> plantedShrubCellIndices;
         readonly IReadOnlyDictionary<SpeciesId, SpeciesRole> speciesRoles;
 
         SimulationBoardSnapshot(
@@ -28,6 +29,7 @@ namespace SaltyGame
             int[] desertVertices,
             int[] waterVertices,
             int[] burrowCellIndices,
+            TerrainUpgradePlacement plantedShrubs,
             IReadOnlyDictionary<SpeciesId, SpeciesRole> speciesRoles,
             IReadOnlyList<SimulationActionCue> camouflageCues)
         {
@@ -43,6 +45,12 @@ namespace SaltyGame
             this.desertVertices = desertVertices;
             this.waterVertices = waterVertices;
             this.burrowCellIndices = new HashSet<int>(burrowCellIndices);
+            if (plantedShrubs != null)
+            {
+                plantedShrubCellIndices = new HashSet<int>();
+                foreach (var site in plantedShrubs.Sites)
+                    plantedShrubCellIndices.Add(site.x + site.y * width);
+            }
             this.speciesRoles = speciesRoles;
             CamouflageCues = camouflageCues;
         }
@@ -116,6 +124,7 @@ namespace SaltyGame
                 desertVertices,
                 waterVertices,
                 run.CopyRabbitBurrowCellIndices(),
+                run.PlantedShrubs,
                 speciesRoles,
                 camouflageCues.AsReadOnly());
         }
@@ -131,6 +140,10 @@ namespace SaltyGame
         public IReadOnlyList<SimulationActionCue> CamouflageCues { get; }
         public IReadOnlyList<SimulationCellSnapshot> Cells => cells;
         public IReadOnlyDictionary<SpeciesId, SpeciesRole> SpeciesRoles => speciesRoles;
+
+        public bool HasPlantedShrubAt(int x, int y) =>
+            plantedShrubCellIndices != null && x >= 0 && x < Width && y >= 0 && y < Height
+            && plantedShrubCellIndices.Contains(x + y * Width);
 
         public bool HasBurrowAt(int x, int y)
         {

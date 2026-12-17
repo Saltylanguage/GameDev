@@ -478,7 +478,7 @@ namespace SaltyGame.PlayModeTests
                 var nextTick = run.Tick + 1;
                 beginTick.Invoke(progress, new object[] { nextTick });
                 observeHunt.Invoke(progress, new object[] { fox.EntityId, creature.EntityId });
-                completeTick.Invoke(progress, new object[] { run.Cells, next, preview.ActiveSpeciesRules, nextTick, null });
+                completeTick.Invoke(progress, new object[] { run.Cells, next, preview.ActiveSpeciesRules, nextTick, null, null });
                 AdvancePausedRun(run, next, preview.StepInterval);
                 yield return null;
                 if (elapsed == 0)
@@ -1077,17 +1077,20 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(fades.Count, Is.EqualTo(1));
                 var fade = fades[0];
                 Assert.That(fade.GetType().GetField("EntityId").GetValue(fade), Is.EqualTo(prey.EntityId));
-                var deadline = Time.realtimeSinceStartup + 0.5f;
-                Noesis.ImageBrush brush;
-                do
+                if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
                 {
-                    yield return null;
-                    brush = (Noesis.ImageBrush)fade.GetType().GetField("Brush").GetValue(fade);
-                } while ((brush == null || brush.Opacity > 0.7f) && Time.realtimeSinceStartup < deadline);
-                Assert.That(brush, Is.Not.Null);
-                Assert.That(brush.Opacity, Is.LessThan(0.85f));
-                if (output != null)
-                    yield return CaptureCamera(output, "camouflage-rabbit-fade", camera.GetComponent<Camera>(), settleFrames: 0);
+                    var deadline = Time.realtimeSinceStartup + 0.5f;
+                    Noesis.ImageBrush brush;
+                    do
+                    {
+                        yield return null;
+                        brush = (Noesis.ImageBrush)fade.GetType().GetField("Brush").GetValue(fade);
+                    } while ((brush == null || brush.Opacity > 0.7f) && Time.realtimeSinceStartup < deadline);
+                    Assert.That(brush, Is.Not.Null);
+                    Assert.That(brush.Opacity, Is.LessThan(0.85f));
+                    if (output != null)
+                        yield return CaptureCamera(output, "camouflage-rabbit-fade", camera.GetComponent<Camera>(), settleFrames: 0);
+                }
 
                 yield return new WaitForSecondsRealtime(0.7f);
                 Assert.That(fades.Count, Is.Zero);
@@ -1570,6 +1573,7 @@ namespace SaltyGame.PlayModeTests
             ExecuteCommand(GetProperty(desktop, "OpenDesktopIconCommand"), "Simulation");
             ExecuteCommand(GetProperty(shell, "ContinueLaunchSelectionCommand"));
             Assert.That(GetProperty(shell, "FieldDataTestRouteVisibility").ToString(), Is.EqualTo("Visible"));
+            UseRectangularScenarioFixture(preview);
             Assert.That(preview.TryApplyGlobalSettingsForTicksWithStartingPopulations(
                 "36", "20", "10100", "2000", "0", "2400", "0.1", "0", "0", "0", false,
                 "300", "3", "0", out var error), Is.True, error);

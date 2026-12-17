@@ -4,6 +4,8 @@ namespace SaltyGame
 {
     public static class ForestEdgeFlourishResolver
     {
+        public const int PlantedShrubSpriteIndex = 2;
+
         static readonly string[] Names =
         {
             "ForestEdge_Mushroom", "ForestEdge_Shrub_01", "ForestEdge_Shrub_02", "ForestEdge_Shrub_03",
