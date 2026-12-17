@@ -1,5 +1,20 @@
 # Working state
 
+[December 17 Forest Edge branch checkpoint](handoffs/2026-12-17-1144-codex-forest-edge-upgrade-systems-review-checkpoint.md)
+records the finished upgrade implementation, test evidence, and open reviews.
+
+**December 17 result readability, local BevBranch:** [M2-08](https://trello.com/c/DPPvzn9u)
+uses the actual simulation habitat name and distinguishes the final habitat's
+observations from the whole Journey. The report counts attacks that reached
+combat and names losses from combat, starvation,
+dehydration, crowding and population-limit deaths from recorded events. The
+result labels measured Rabbit Mutation effects separately from the loadout. A
+player-ended Journey has its own heading and identifies when the last habitat
+did not advance. The focused summary check, normal seed 10100 Buy and Pass
+finishes, seed 10101 extinction, and seed 10100 voluntary exit passed. Player
+comprehension review remains open. [Successful result](../artifacts/visual-evidence-20261217-112019/fe11-pass-settlement.png) ·
+[Extinction and early exit results](../artifacts/visual-evidence-20261217-111955/PlayMode-results.json)
+
 **December 17 terrain upgrade proof, local BevBranch:** [VS-A5](https://trello.com/c/5QZIUMoD)
 adds Shelter Shrubs as an authorable Forest Edge Rest Stop choice. The
 [authoring guide](TILE_AUTHORING_GUIDE.md#author-a-shelter-shrubs-upgrade) covers

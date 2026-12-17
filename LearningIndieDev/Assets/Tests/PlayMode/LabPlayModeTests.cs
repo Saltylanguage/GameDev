@@ -2820,6 +2820,10 @@ namespace SaltyGame.PlayModeTests
                 var results = preview.PermanentResults;
                 var receipt = results.Receipt;
                 Assert.That(receipt, Is.Not.Null, results.Error);
+                yield return null;
+                var observations = (string)GetProperty(shell, "JourneyResultSummaryText");
+                Assert.That(observations, Does.Contain("Habitat: BURROW STUDY").And.Contain("This habitat · rounds 7–12").And.Contain("Whole Journey")
+                    .And.Contain("Measured Mutation effects across the Journey").And.Contain("Escape Instinct:"));
                 var afterStop = buy ? 5 : 25;
                 var expectedWallet = afterStop + preview.Run.PhaseResults.Skip(6)
                     .Sum(phase => phase.ClosingPopulation.GetCount(rabbit));
@@ -2910,6 +2914,10 @@ namespace SaltyGame.PlayModeTests
             Assert.That(preview.Run.Metrics.DeathEvents.Last(death => death.IsCreature && death.Species.Value == "rabbit").Cause,
                 Is.EqualTo(SpeciesDeathCause.Combat));
             AssertNoFailureDeposit(preview, profile, before, forfeited: 0);
+            yield return null;
+            var extinctionObservations = (string)GetProperty(shell, "JourneyResultSummaryText");
+            Assert.That(extinctionObservations, Does.Contain("Whole Journey").And.Contain("Losses: 2 combat, 1 starvation.")
+                .And.Contain("Leading loss: combat.").And.Contain("Reproductive Drive:"));
             yield return CapturePermanentAcceptance(root, "fe11-natural-extinction", true);
 
             yield return OpenSecondWindRestStop(setupRabbitData: 67);
@@ -2930,6 +2938,11 @@ namespace SaltyGame.PlayModeTests
             ExecuteCommand(shell, "ConfirmEndCommand");
             Assert.That(preview.LastRunEndedEarly, Is.True);
             AssertNoFailureDeposit(preview, profile, before, forfeited: 25);
+            yield return null;
+            Assert.That(GetProperty(shell, "ResultsTitleText"), Is.EqualTo("Journey ended early"));
+            var exitObservations = (string)GetProperty(shell, "JourneyResultSummaryText");
+            Assert.That(exitObservations, Does.Contain("The Journey ended before this habitat advanced.")
+                .And.Contain("Whole Journey"));
             yield return CapturePermanentAcceptance(root, "fe11-early-exit-forfeits-25-fd", true);
         }
 

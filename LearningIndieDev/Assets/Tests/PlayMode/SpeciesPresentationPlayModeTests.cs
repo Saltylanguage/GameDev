@@ -58,15 +58,24 @@ namespace SaltyGame.PlayModeTests
 
             var windows = new ISpeciesSimulationMetricsView[] { metrics };
             var summary = (string)summarize.Invoke(null, new object[] { windows, rabbit });
-            Assert.That(summary, Does.Contain("RABBIT births: 3; deaths: 3. Predator encounters: 1; kills: 1."));
-            Assert.That(summary, Does.Contain("Losses: 2 combat, 1 starvation, 0 other. Leading loss: combat."));
+            Assert.That(summary, Does.Contain("RABBIT births: 3 · deaths: 3"));
+            Assert.That(summary, Does.Contain("Predator attacks: 1 · killed by predators: 1"));
+            Assert.That(summary, Does.Contain("Losses: 2 combat, 1 starvation.").And.Contain("Leading loss: combat."));
 
             var nextPhase = new SpeciesSimulationMetrics();
             recordDeath.Invoke(nextPhase, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Starvation, 0, false, default(SpeciesCell) });
             windows = new ISpeciesSimulationMetricsView[] { metrics, nextPhase };
             summary = (string)summarize.Invoke(null, new object[] { windows, rabbit });
-            Assert.That(summary, Does.Contain("RABBIT births: 3; deaths: 4."));
+            Assert.That(summary, Does.Contain("RABBIT births: 3 · deaths: 4"));
             Assert.That(summary, Does.Contain("Leading loss: mixed causes."));
+
+            for (var i = 0; i < 3; i++)
+                recordDeath.Invoke(nextPhase, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Dehydration, 0, false, default(SpeciesCell) });
+            recordDeath.Invoke(nextPhase, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.Crowding, 0, false, default(SpeciesCell) });
+            recordDeath.Invoke(nextPhase, new object[] { rabbitCell, 0, 0, SpeciesDeathCause.PopulationLimit, 0, false, default(SpeciesCell) });
+            summary = (string)summarize.Invoke(null, new object[] { windows, rabbit });
+            Assert.That(summary, Does.Contain("Losses: 2 combat, 2 starvation, 3 dehydration, 1 crowding, 1 population limit.")
+                .And.Contain("Leading loss: dehydration."));
 
             recordArgs[1] = 0;
             recordArgs[16] = 1;
@@ -1105,7 +1114,7 @@ namespace SaltyGame.PlayModeTests
             Assert.That(shell.GetType().GetProperty("JourneyResultsVisibility")?.GetValue(shell)?.ToString(),
                 Is.EqualTo("Visible"));
             Assert.That(shell.GetType().GetProperty("JourneyResultSummaryText")?.GetValue(shell)?.ToString(),
-                Does.Contain("RABBIT: 0").And.Contain("Losses:"));
+                Does.Contain("RABBIT: 0").And.Contain("Whole Journey").And.Contain("Losses:"));
             Assert.That(shell.GetType().GetProperty("PlayNextSimulationText")?.GetValue(shell)?.ToString(),
                 Is.EqualTo("START NEW JOURNEY"));
             Assert.That(failedSession.Ledger.Balance, Is.Zero);
@@ -1178,7 +1187,7 @@ namespace SaltyGame.PlayModeTests
             Assert.That(shell.GetType().GetProperty("JourneyResultsVisibility")?.GetValue(shell)?.ToString(),
                 Is.EqualTo("Visible"));
             Assert.That(shell.GetType().GetProperty("JourneyResultSummaryText")?.GetValue(shell)?.ToString(),
-                Does.Contain("RABBIT births:"));
+                Does.Contain("Whole Journey").And.Contain("RABBIT births:"));
             Assert.That(abandonedSession.FieldDataLostOnFailure, Is.GreaterThan(0));
             Assert.That(abandonedSession.Ledger.Balance, Is.Zero);
             AssertBankedProfilePreserved(bankedProfileBefore, profileSession.Current);

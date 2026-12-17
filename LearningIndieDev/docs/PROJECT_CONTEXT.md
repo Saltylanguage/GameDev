@@ -80,6 +80,12 @@ uncertainty or regression risk.
 
 ## Current game direction
 
+- **December 17, 2026 Journey upgrade terminology.** The three pillars are
+  Genome and map, Journey upgrades, and Trinkets. Mutations change the Rabbits
+  during a Journey. Shelter Shrubs is a Journey terrain upgrade selected at
+  Rest Stop for the next board. A permanent habitat unlock belongs to Genome
+  and map. See the [Forest Edge upgrade roadmap](Sprints/FOREST_EDGE_UPGRADE_ROADMAP_DRAFT.md#the-three-pillars).
+
 - **December 4, 2026 creature interaction tone:** Give major creature
   interactions a readable start, time to see what the animals are doing, and a
   distinct outcome. Use the expressive timing of classic woodland cartoons. A

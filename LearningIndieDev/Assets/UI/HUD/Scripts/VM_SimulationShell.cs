@@ -2454,7 +2454,8 @@ namespace SaltyGame
                     && (state == SpeciesPreviewState.JourneyDecision || state == SpeciesPreviewState.Results));
             Set(
                 ref resultsTitleText,
-                preview.PermanentResults?.IsPresented == true ? preview.PermanentResults.Title
+                preview.PermanentResults?.IsPresented == true
+                    ? preview.LastRunEndedEarly ? "Journey ended early" : preview.PermanentResults.Title
                 : preview.JourneyActive && state == SpeciesPreviewState.JourneyDecision
                     ? "Cycle complete"
                     : isContinuousRun
@@ -3776,24 +3777,43 @@ namespace SaltyGame
 
             var last = run.PhaseResults[run.PhaseResults.Count - 1];
             var summary = new StringBuilder();
-            summary.Append("Observed through phase ").Append(run.PhaseIndex)
-                .Append(" at tick ").Append(last.WindowEndTickInclusive);
+            summary.Append("Round ").Append(last.PhaseIndex)
+                .Append(" · tick ").Append(last.WindowEndTickInclusive);
             if (preview.FieldDataSession == null)
             {
                 summary.Append("  |  Mutations: ").Append(preview.PurchasedUpgradeCount);
             }
-            if (preview.ChosenJourneyNode != null)
+            if (preview.JourneyCurrentNode is { Kind: JourneyNodeKind.Simulation } habitat)
             {
-                summary.Append("\nHabitat condition: ").Append(preview.ChosenJourneyNodeDisplayName);
+                summary.Append("\nHabitat: ").Append(habitat.DisplayName);
             }
+            var roster = new List<string>();
             foreach (var species in preview.RosterSpecies)
             {
-                summary.Append("\n").Append(FormatSpeciesName(species)).Append(": ")
-                    .Append(last.ClosingPopulation.GetCount(species));
+                roster.Add($"{FormatSpeciesName(species)}: {last.ClosingPopulation.GetCount(species)}");
             }
+            if (roster.Count > 0) summary.Append('\n').Append(string.Join(" · ", roster));
+            var roundsPerHabitat = preview.FieldDataSession == null
+                ? SpeciesSimulationPreview.ContinuousExpeditionPhaseCount
+                : FieldDataJourneyDefinition.RoundsPerSimulation;
+            var firstHabitatRound = ((last.PhaseIndex - 1) / roundsPerHabitat) * roundsPerHabitat + 1;
             var phaseMetrics = new List<ISpeciesSimulationMetricsView>(run.PhaseResults.Count);
-            foreach (var phase in run.PhaseResults) phaseMetrics.Add(phase.Metrics);
-            summary.Append("\n").Append(BuildObservedOutcomeSummary(phaseMetrics, run.PlayerSpeciesId));
+            var habitatMetrics = new List<ISpeciesSimulationMetricsView>(roundsPerHabitat);
+            foreach (var phase in run.PhaseResults)
+            {
+                phaseMetrics.Add(phase.Metrics);
+                if (phase.PhaseIndex >= firstHabitatRound) habitatMetrics.Add(phase.Metrics);
+            }
+            if (habitatMetrics.Count < phaseMetrics.Count)
+            {
+                var singleRound = firstHabitatRound == last.PhaseIndex;
+                summary.Append("\n\nThis habitat · ").Append(singleRound ? $"round {last.PhaseIndex}"
+                    : $"rounds {firstHabitatRound}–{last.PhaseIndex}");
+                summary.Append('\n').Append(singleRound && last.WindowStartTickExclusive == last.WindowEndTickInclusive
+                    ? "The Journey ended before this habitat advanced."
+                    : BuildObservedOutcomeSummary(habitatMetrics, run.PlayerSpeciesId));
+            }
+            summary.Append("\n\nWhole Journey\n").Append(BuildObservedOutcomeSummary(phaseMetrics, run.PlayerSpeciesId));
             summary.Append(BuildMutationContributionSummary(run));
             return summary.ToString();
         }
@@ -3824,13 +3844,13 @@ namespace SaltyGame
                 survived += effects.DecisiveFullHealthHits;
                 changedRolls += effects.ChangedReproductionRolls;
             }
-            var summary = new StringBuilder("\nMeasured Mutation effects:");
+            var summary = new StringBuilder("\n\nMeasured Mutation effects across the Journey");
             if (escape) summary.Append("\nEscape Instinct: ").Append(avoided)
                 .Append(" predator contacts prevented by its added avoidance chance.");
             if (hide) summary.Append("\nTough Hide: ").Append(survived)
                 .Append(" full-health predator hits survived because of its added health.");
             if (drive) summary.Append("\nReproductive Drive: ").Append(changedRolls)
-                .Append(" reproduction chance rolls passed because of its added chance; later conditions can still prevent births.");
+                .Append(" reproduction chance rolls passed because of its added chance. Later conditions can still prevent births.");
             return summary.ToString();
         }
 
@@ -3839,47 +3859,67 @@ namespace SaltyGame
         {
             var births = 0;
             var deaths = 0;
-            var starvation = 0;
-            var combat = 0;
+            var losses = new Dictionary<SpeciesDeathCause, int>();
             var recordedDeaths = 0;
-            var encounters = 0;
+            var predatorAttacks = 0;
             var predatorKills = 0;
             foreach (var metrics in windows)
             {
                 var activity = metrics.GetActivity(species);
                 births += activity.Births;
                 deaths += activity.Deaths;
-                starvation += activity.StarvationDeaths;
-                encounters += metrics.GetHerbivoreEncounters(species);
+                predatorAttacks += metrics.GetHerbivoreEncounters(species);
                 predatorKills += metrics.GetHerbivorePreyed(species);
                 foreach (var death in metrics.DeathEvents)
                 {
                     if (death.Species != species || !death.IsCreature) continue;
                     recordedDeaths++;
-                    if (death.Cause == SpeciesDeathCause.Combat) combat++;
+                    losses.TryGetValue(death.Cause, out var count);
+                    losses[death.Cause] = count + 1;
                 }
             }
 
             var summary = new StringBuilder();
             summary.Append(FormatSpeciesName(species)).Append(" births: ").Append(births)
-                .Append("; deaths: ").Append(deaths)
-                .Append(". Predator encounters: ").Append(encounters)
-                .Append("; kills: ").Append(predatorKills).Append('.');
+                .Append(" · deaths: ").Append(deaths)
+                .Append(" · Predator attacks: ").Append(predatorAttacks)
+                .Append(" · killed by predators: ").Append(predatorKills);
             if (recordedDeaths != deaths)
             {
-                return summary.Append(" Cause detail unavailable.").ToString();
+                return summary.Append("\nCause detail unavailable.").ToString();
             }
+            if (deaths == 0) return summary.Append("\nLosses: none recorded.").ToString();
 
-            var other = deaths - combat - starvation;
-            summary.Append("\nLosses: ").Append(combat).Append(" combat, ")
-                .Append(starvation).Append(" starvation, ").Append(other).Append(" other.");
-            if (deaths > 0)
+            var causes = new[]
             {
-                var leading = combat > starvation && combat > other ? "combat"
-                    : starvation > combat && starvation > other ? "starvation"
-                    : other > combat && other > starvation ? "other causes" : "mixed causes";
-                summary.Append(" Leading loss: ").Append(leading).Append('.');
+                (Label: "combat", Count: losses.GetValueOrDefault(SpeciesDeathCause.Combat)),
+                (Label: "starvation", Count: losses.GetValueOrDefault(SpeciesDeathCause.Starvation)),
+                (Label: "dehydration", Count: losses.GetValueOrDefault(SpeciesDeathCause.Dehydration)),
+                (Label: "crowding", Count: losses.GetValueOrDefault(SpeciesDeathCause.Crowding)),
+                (Label: "population limit", Count: losses.GetValueOrDefault(SpeciesDeathCause.PopulationLimit)),
+            };
+            var unclassified = deaths;
+            var leadingCount = 0;
+            var leadingCause = string.Empty;
+            var tied = false;
+            var reasons = new List<string>();
+            foreach (var (label, count) in causes)
+            {
+                if (count == 0) continue;
+                unclassified -= count;
+                reasons.Add($"{count} {label}");
+                if (count > leadingCount)
+                {
+                    leadingCount = count;
+                    leadingCause = label;
+                    tied = false;
+                }
+                else if (count == leadingCount) tied = true;
             }
+            if (unclassified > 0) reasons.Add($"{unclassified} unclassified");
+            var leading = unclassified >= leadingCount ? "unclear" : tied ? "mixed causes" : leadingCause;
+            summary.Append("\nLeading loss: ").Append(leading).Append('.')
+                .Append(" Losses: ").Append(string.Join(", ", reasons)).Append('.');
             return summary.ToString();
         }
 
