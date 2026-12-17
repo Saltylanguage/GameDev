@@ -22,6 +22,46 @@ encode them as misleading numeric modifiers. All content and value changes
 follow
 [`SG-005 — Upgrade and Ecology Balance`](Studio%20Guidelines/SG-005-UPGRADE-AND-ECOLOGY-BALANCE.md).
 
+For a Rest Stop Trinket or [terrain upgrade](TILE_AUTHORING_GUIDE.md#author-a-shelter-shrubs-upgrade),
+select the Journey map and click **Validate Journey** in its Inspector. Each
+error links to the asset you need to fix. Use **Salty Game → Journey → Validate
+Production Journeys** to check all production Journey maps. Player builds run
+the same production check before packaging.
+
+## Validate species, scenarios and upgrades together
+
+Use **Salty Game → Simulation → Validate Authored Content** to check the
+production Mutation catalog, production Journey maps and their offers, and
+the species rosters in production scenarios and the Dev Lab authoring examples.
+The Console names the asset and the field or roster problem to fix. The Windows
+player build runs the same check and stops on an error.
+
+The examples under `Assets/Data/TestData/AuthoringExamples/` are for validating
+the workflow. Open `CellularAutomataPrototype` and find **Authoring Meadow** in
+**Scenario Options** on the **Cellular Automata Prototype Runtime** component.
+Set **Selected Scenario Index** to that entry's index (currently `4`) and enter
+Play Mode. The scenario starts with five **Meadow Rabbits**, 400 Plants and zero
+Foxes. **Meadow Rabbit** uses the stable ID `meadow-rabbit` and an authored
+Movement Speed of 2.6. Standard **ForestEdge** starts with three ordinary
+Rabbits at Movement Speed 2.2 and two Foxes.
+
+To make another example, duplicate a species asset and give the definition a
+unique ID. Duplicate a scenario and add that species to its roster with an
+explicit starting population. Include any species it targets for food. Assign
+the scenario to the **Scenario Options** list on the Dev Lab’s prototype host.
+Validate, then choose it before launching a run. Record the scenario, seed and
+rules fingerprint if you need to reproduce it. For authored upgrades, see the
+numeric Mutation example below and the [Shelter Shrubs terrain example](TILE_AUTHORING_GUIDE.md#author-a-shelter-shrubs-upgrade).
+
+For a standalone check, include a copy of `CellularAutomataPrototype` as the
+first scene in a Windows development build. In the copy, select **Authoring
+Meadow**, set **Seed** to `10100` on **Species Simulation Preview**, and turn off
+**Randomize Seed On Start**. To include **Larger Minimum Litter**, add it to
+**Authored Upgrade Catalog** on the same component. A scene reference includes
+an asset in the build. The build preflight also checks the authored assets in
+the folders listed above. Run the player and advance to **Phase 01 Complete**
+to see the Meadow Rabbit population and the phase payout.
+
 ## Current Mutation catalog
 
 The production catalog now contains two approved Rabbit Mutations:

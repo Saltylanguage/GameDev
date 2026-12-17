@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -12,6 +14,76 @@ namespace SaltyGame.PlayModeTests
     [Category("Graphics")]
     public sealed class CavePreviewPlayModeTests
     {
+        [UnityTest]
+        public IEnumerator DevLabSelectsAndReplaysTheAuthoredSpeciesAndScenario()
+        {
+            yield return SceneManager.LoadSceneAsync("CellularAutomataPrototype");
+            yield return null;
+            var preview = UnityEngine.Object.FindAnyObjectByType<CellularAutomataPrototypeRuntime>().SpeciesPreview;
+            preview.StopSimulation();
+            var options = preview.ScenarioOptions.ToList();
+            var forest = options.FindIndex(asset => asset != null && asset.name == "ForestEdge");
+            var meadow = options.FindIndex(asset => asset != null && asset.name == "Authoring Meadow");
+            Assert.That(forest, Is.GreaterThanOrEqualTo(0));
+            Assert.That(meadow, Is.GreaterThanOrEqualTo(0));
+            typeof(SpeciesSimulationPreview).GetField("seed", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(preview, 10100);
+            typeof(SpeciesSimulationPreview).GetField("randomizeSeedOnStart", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(preview, false);
+            var rabbit = new SpeciesId("rabbit");
+            var meadowRabbit = new SpeciesId("meadow-rabbit");
+            var fox = new SpeciesId("fox");
+
+            Assert.That(preview.TrySelectScenario(forest, out var message), Is.True, message);
+            Assert.That(preview.TrySetPlayerSpecies(rabbit.Value, out message), Is.True, message);
+            Assert.That(preview.ActiveSpeciesRules[rabbit].MovementSpeed, Is.EqualTo(2.2f));
+            preview.StartSimulation();
+            preview.PauseSimulation();
+            Assert.That(preview.Run.PopulationHistory[0].GetCount(rabbit), Is.EqualTo(3));
+            Assert.That(preview.Run.PopulationHistory[0].GetCount(fox), Is.EqualTo(2));
+            var forestFingerprint = preview.Run.RulesetFingerprint;
+            preview.StopSimulation();
+
+            string meadowFingerprint = null;
+            SpeciesId[] opening = null;
+            for (var replay = 0; replay < 2; replay++)
+            {
+                Assert.That(preview.TrySelectScenario(meadow, out message), Is.True, message);
+                Assert.That(preview.TrySetPlayerSpecies(meadowRabbit.Value, out message), Is.True, message);
+                Assert.That(preview.ActiveSpeciesRules[meadowRabbit].MovementSpeed, Is.EqualTo(2.6f));
+                Assert.That(preview.RunTicks, Is.EqualTo(100));
+                Assert.That(preview.TryApplyContinuousPhases(true, "20", out message), Is.True, message);
+                preview.StartSimulation();
+                preview.PauseSimulation();
+                var run = preview.Run;
+                Assert.That(run.Seed, Is.EqualTo(10100));
+                Assert.That(run.PopulationHistory[0].GetCount(meadowRabbit), Is.EqualTo(5));
+                Assert.That(run.PopulationHistory[0].GetCount(fox), Is.Zero);
+                Assert.That(run.RulesetFingerprint, Is.Not.Empty.And.Not.EqualTo(forestFingerprint));
+                var sites = run.Cells.Topology.PlayableCoordinates.Select(site => run.Cells.GetCell(site.x, site.y).SpeciesId).ToArray();
+                if (replay == 0)
+                {
+                    meadowFingerprint = run.RulesetFingerprint;
+                    opening = sites;
+                    if (TryGetVisualOutputDirectory(out var artifactDirectory))
+                        yield return CaptureScreenshot(artifactDirectory, "authoring-meadow-dev-lab");
+                }
+                else
+                {
+                    Assert.That(run.RulesetFingerprint, Is.EqualTo(meadowFingerprint));
+                    Assert.That(sites, Is.EqualTo(opening));
+                }
+                for (var tick = 0; tick < 20; tick++)
+                    Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True);
+                Assert.That(run.Status, Is.EqualTo(SimulationRunStatus.AwaitingDecision));
+                var checkpoint = run.CreateCheckpoint().Restore();
+                Assert.That(checkpoint.Seed, Is.EqualTo(run.Seed));
+                Assert.That(checkpoint.RulesetFingerprint, Is.EqualTo(run.RulesetFingerprint));
+                Assert.That(checkpoint.PopulationHistory[0].GetCount(meadowRabbit), Is.EqualTo(5));
+                preview.StopSimulation();
+            }
+        }
+
         [UnityTest]
         public IEnumerator CellularAutomataPrototypeCreatesAndAnimatesTheSpeciesPreview()
         {

@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -11,6 +13,128 @@ namespace SaltyGame.EditorTests
             "Assets/Data/ProductionData/CellularSimulation/Species/Journey/ForestEdgeJourney.asset";
         const string ScenarioPath =
             "Assets/Data/ProductionData/CellularSimulation/Scenarios/ForestEdge.asset";
+
+        static Type GetAuthoringValidationType() => Type.GetType(
+            "SaltyGame.EditorTools.JourneyAuthoringValidation, Assembly-CSharp-Editor", throwOnError: true);
+
+        [Test]
+        public void ProductionJourneysPassOfferPreflight()
+        {
+            var errors = (IReadOnlyList<string>)GetAuthoringValidationType()
+                .GetMethod("ProductionErrors").Invoke(null, null);
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+        }
+
+        [Test]
+        public void AuthoredContentBuildPreflightPassesAndReportsInvalidSpeciesAndRosterValues()
+        {
+            var authoring = Type.GetType("SaltyGame.EditorTools.ScenarioAuthoringValidation, Assembly-CSharp-Editor", true);
+            var buildErrors = (IReadOnlyList<string>)authoring.GetMethod("BuildErrors").Invoke(null, null);
+            Assert.That(buildErrors, Is.Empty, string.Join("\n", buildErrors));
+
+            var asset = AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(
+                "Assets/Data/TestData/AuthoringExamples/Authoring Meadow.asset");
+            var scenario = UnityEngine.Object.Instantiate(asset);
+            var species = UnityEngine.Object.Instantiate(asset.Species[1].Definition);
+            try
+            {
+                using var roster = new SerializedObject(scenario);
+                var entry = roster.FindProperty("species").GetArrayElementAtIndex(1);
+                entry.FindPropertyRelative("definition").objectReferenceValue = species;
+                entry.FindPropertyRelative("startingPopulation").intValue = -1;
+                roster.ApplyModifiedPropertiesWithoutUndo();
+                using var speciesFields = new SerializedObject(species);
+                speciesFields.FindProperty("movementSpeed").floatValue = -1;
+                speciesFields.ApplyModifiedPropertiesWithoutUndo();
+
+                var validate = authoring.GetMethod("Validate");
+                IReadOnlyList<string> Errors() => (IReadOnlyList<string>)validate.Invoke(null, new object[] { scenario });
+                Assert.That(Errors(), Has.Some.Contains("Authoring Meadow").And.Contains("Starting Population"));
+                Assert.That(Errors(), Has.Some.Contains("Meadow Rabbit").And.Contains("Movement speed cannot be negative"));
+
+                entry.FindPropertyRelative("startingPopulation").intValue = 5;
+                roster.ApplyModifiedPropertiesWithoutUndo();
+                speciesFields.FindProperty("movementSpeed").floatValue = 2.6f;
+                speciesFields.ApplyModifiedPropertiesWithoutUndo();
+                Assert.That(Errors(), Is.Empty);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(scenario);
+                UnityEngine.Object.DestroyImmediate(species);
+            }
+        }
+
+        [Test]
+        public void AuthoringPreflightIdentifiesTheBrokenOfferAndClearsAfterItIsFixed()
+        {
+            var production = AssetDatabase.LoadAssetAtPath<JourneyMapAsset>(MapPath);
+            var map = UnityEngine.ScriptableObject.CreateInstance<JourneyMapAsset>();
+            var restStop = UnityEngine.Object.Instantiate(production.GetNode("rest-stop"));
+            var terrain = UnityEngine.ScriptableObject.CreateInstance<TerrainUpgradeAsset>();
+            var trinket = UnityEngine.ScriptableObject.CreateInstance<TrinketDefinitionAsset>();
+            try
+            {
+                using var mapFields = new SerializedObject(map);
+                mapFields.FindProperty("startNode").objectReferenceValue = restStop;
+                var nodes = mapFields.FindProperty("nodes");
+                nodes.arraySize = 1;
+                nodes.GetArrayElementAtIndex(0).objectReferenceValue = restStop;
+                var placements = mapFields.FindProperty("nodePlacements");
+                placements.arraySize = 1;
+                var placement = placements.GetArrayElementAtIndex(0);
+                placement.FindPropertyRelative("node").objectReferenceValue = restStop;
+                mapFields.ApplyModifiedPropertiesWithoutUndo();
+
+                using var nodeFields = new SerializedObject(restStop);
+                nodeFields.FindProperty("nextNodes").arraySize = 0;
+                nodeFields.FindProperty("terrainUpgrade").objectReferenceValue = terrain;
+                nodeFields.FindProperty("trinketOffer").objectReferenceValue = trinket;
+                nodeFields.FindProperty("additionalTrinketOffers").arraySize = 0;
+                nodeFields.FindProperty("trinketPrice").intValue = 0;
+                nodeFields.ApplyModifiedPropertiesWithoutUndo();
+
+                using var terrainFields = new SerializedObject(terrain);
+                terrainFields.FindProperty("upgradeId").stringValue = "test-cover";
+                terrainFields.FindProperty("displayName").stringValue = "Test Cover";
+                terrainFields.FindProperty("shrubCount").intValue = 0;
+                terrainFields.ApplyModifiedPropertiesWithoutUndo();
+
+                using var trinketFields = new SerializedObject(trinket);
+                trinketFields.FindProperty("trinketId").stringValue = "test-wind";
+                trinketFields.FindProperty("displayName").stringValue = "Test Wind";
+                trinketFields.FindProperty("effect").intValue = (int)JourneyTrinketEffect.EnergyOnEscape;
+                trinketFields.ApplyModifiedPropertiesWithoutUndo();
+
+                var validate = GetAuthoringValidationType().GetMethod("Validate");
+                object[] Issues() => ((IEnumerable)validate.Invoke(null, new object[] { map })).Cast<object>().ToArray();
+                void CheckIssue(UnityEngine.Object asset, string expected)
+                {
+                    var issue = Issues().Single();
+                    Assert.That(issue.GetType().GetProperty("Asset").GetValue(issue), Is.SameAs(asset));
+                    Assert.That(issue.GetType().GetProperty("Message").GetValue(issue), Does.Contain(expected));
+                }
+
+                CheckIssue(terrain, "Set Shrub Count between 1 and 6");
+                terrainFields.FindProperty("shrubCount").intValue = 2;
+                terrainFields.ApplyModifiedPropertiesWithoutUndo();
+                CheckIssue(restStop, "Set a positive price for 'Test Wind' at 'rest-stop'");
+                nodeFields.FindProperty("trinketPrice").intValue = 10;
+                nodeFields.FindProperty("kind").intValue = (int)JourneyNodeKind.Event;
+                nodeFields.ApplyModifiedPropertiesWithoutUndo();
+                CheckIssue(restStop, "belong on a Refresh node");
+                nodeFields.FindProperty("kind").intValue = (int)JourneyNodeKind.Refresh;
+                nodeFields.ApplyModifiedPropertiesWithoutUndo();
+                Assert.That(Issues(), Is.Empty);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(map);
+                UnityEngine.Object.DestroyImmediate(restStop);
+                UnityEngine.Object.DestroyImmediate(terrain);
+                UnityEngine.Object.DestroyImmediate(trinket);
+            }
+        }
 
         [Test]
         public void ForestEdgeJourneyHasConnectedAuthoredConditionsAndVisibleFutureNodes()

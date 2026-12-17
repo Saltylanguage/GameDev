@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 30a9d289a2854be9bf7f1f3c2839d814, type: 3}
+  m_Name: Authoring Meadow
+  m_EditorClassIdentifier: SaltyGame.Runtime::SaltyGame.ScenarioDefinitionAsset
+  mapLayout:
+    shape: 8
+    mapSeed: 12312314
+    edgeRoughness: 64
+    mainlandRadiusPercent: 94
+    keepOuterWaterRim: 1
+    interiorHole: 1
+    detachedIsland: 0
+    explicitLayout: 0
+    rectangle: 0
+    cells: []
+    connections: []
+    generationInputs: authored-map-v1
+  width: 46
+  height: 29
+  runDurationSeconds: 20
+  stepInterval: 0.2
+  runTicks: 100
+  maxPopulation: 0
+  minPopulation: 0
+  wrapEdges: 1
+  species:
+  - definition: {fileID: 11400000, guid: 337318e6bb33d374da67b1618389f443, type: 2}
+    startingProbability: 0
+    startingPopulation: 400
+  - definition: {fileID: 11400000, guid: ee03c1e94b3ed084f8829ca5e3d39f75, type: 2}
+    startingProbability: 0
+    startingPopulation: 5

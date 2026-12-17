@@ -79,10 +79,12 @@ It changes the next board. Mutations are the Journey choices that change the Rab
 1. In Unity, choose **Assets → Create → Salty Game → Journey → Terrain Upgrade**.
    Give the asset a stable **Upgrade Id**, a **Display Name**, and a **Shrub Count**
    from one to six. The Forest Edge proof asset requests three shrubs.
-2. Assign it to **Terrain Upgrade** on the Forest Edge **Rest Stop** asset. Start
-   a new Forest Edge Journey to pick up asset edits. Finish the first cycle,
-   choose the terrain upgrade at **Rest Stop**, resolve the Trinket offer, and
-   enter **Burrow Study**.
+2. Assign it to **Terrain Upgrade** on the Forest Edge **Rest Stop** asset.
+   Select **ForestEdgeJourney** in Unity and click **Validate Journey** in the
+   Inspector. If it finds a problem, click **Select** beside the message to
+   open the relevant asset. Start a new Forest Edge Journey to pick up edits.
+   Finish the first cycle, choose the terrain upgrade at **Rest Stop**, resolve
+   the Trinket offer, and enter **Burrow Study**.
 3. On the new board, look for the larger shrubs near the center. Select the
    upgrade in **Field Updates** to inspect the first planted tile. Planted shrubs
    use the existing cover rule for their own tiles and adjacent dry, passable

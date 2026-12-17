@@ -1,5 +1,24 @@
 # Working state
 
+**December 17 data-driven authoring proof on BevBranch.** The
+[authoring ticket](https://trello.com/c/EOmpcq81) now has a numeric Mutation,
+Shelter Shrubs, a Meadow Rabbit species variant, and an Authoring Meadow
+scenario. **Validate Authored Content** runs the same checks as the player-build
+preflight. **Validate Journey** also lets authors select the asset named by a
+Journey error. Seven authoring EditMode tests, four Mutation catalog EditMode
+tests, and the seed 10100 Dev Lab PlayMode test passed. The scenario replay
+reproduced the opening and restored a checkpoint.
+A Windows build rejected a negative Starting Population and named the asset
+and roster slot. The valid proof build included all four examples and ran
+Authoring Meadow to phase completion with five Meadow Rabbits and 5 Field Data.
+[Authoring guide](UPGRADE_AUTHORING_GUIDE.md#validate-species-scenarios-and-upgrades-together) ·
+[EditMode results](../artifacts/unity-tests-20261217-163550/EditMode-results.json) ·
+[Mutation catalog results](../artifacts/journey-authoring-build-20261217-163744/numeric-mutation-editmode.json) ·
+[Dev Lab PlayMode result](../artifacts/visual-evidence-20261217-163733/PlayMode-results.json) ·
+[Build rejection and recovery](../artifacts/journey-authoring-build-20261217-163744/build-verification.txt) ·
+[Proof build report](../artifacts/journey-authoring-build-20261217-163744/meadow-player-build.txt) ·
+[Authoring handoff](handoffs/2026-12-17-1701-codex-data-driven-authoring-and-windows-validation.md)
+
 [December 17 Forest Edge branch checkpoint](handoffs/2026-12-17-1144-codex-forest-edge-upgrade-systems-review-checkpoint.md)
 records the finished upgrade implementation, test evidence, and open reviews.
 
