@@ -83,6 +83,8 @@
                  UriSource="GalapagOS/Art/Icons/SimulationEvents/LevelUp.png" />
     <BitmapImage x:Key="GalapagOS.Image.Simulation.Event.Escape"
                  UriSource="GalapagOS/Art/Icons/SimulationEvents/Escape.png" />
+    <BitmapImage x:Key="GalapagOS.Image.Simulation.Event.SecondWind"
+                 UriSource="GalapagOS/Art/Icons/SimulationEvents/SecondWind.png" />
     <BitmapImage x:Key="GalapagOS.Image.Simulation.Event.Alert"
                  UriSource="GalapagOS/Art/Icons/SimulationEvents/Alert.png" />
     <BitmapImage x:Key="GalapagOS.Image.Simulation.Event.Hit"

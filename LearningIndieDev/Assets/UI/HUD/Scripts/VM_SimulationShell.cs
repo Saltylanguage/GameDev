@@ -244,18 +244,20 @@ namespace SaltyGame
 
     public sealed class JourneyRewardChoiceItem
     {
-        public JourneyRewardChoiceItem(string label, Action choose, bool canChoose = true)
+        public JourneyRewardChoiceItem(string label, Action choose, bool canChoose = true, string trinketId = null)
         {
             var lineBreak = label.IndexOf('\n');
             Title = lineBreak < 0 ? label : label.Substring(0, lineBreak);
             Description = lineBreak < 0 ? string.Empty : label.Substring(lineBreak + 1);
             CanChoose = canChoose;
+            TrinketId = trinketId;
             ChooseCommand = new DelegateCommand(() => { if (CanChoose) choose(); });
         }
 
         public string Title { get; }
         public string Description { get; }
         public bool CanChoose { get; }
+        public string TrinketId { get; }
         public DelegateCommand ChooseCommand { get; }
     }
 
@@ -3491,7 +3493,8 @@ namespace SaltyGame
                     };
                     choices.Add(new JourneyRewardChoiceItem(
                         $"{title}\n{effect}",
-                        () => RefreshAfterJourneyReward(preview.ResolveJourneyTrinketOffer(trinketOffer, item)), shortfall <= 0));
+                        () => RefreshAfterJourneyReward(preview.ResolveJourneyTrinketOffer(trinketOffer, item)),
+                        shortfall <= 0, item.Id));
                 }
                 choices.Add(new JourneyRewardChoiceItem("PASS\nKeep your Field Data and leave the slot empty.",
                     () => RefreshAfterJourneyReward(preview.ResolveJourneyTrinketOffer(trinketOffer, null))));

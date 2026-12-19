@@ -1246,18 +1246,18 @@ namespace SaltyGame
             var bottom = Math.Max(top, top + snapshot.Height * cellSize - size);
             foreach (var pin in board.EventIcons)
             {
-                if (pin.Icon == SimulationIcon.SecondWind)
-                {
-                    DrawSecondWindBadge(context, pin, left, top, cellSize);
-                    continue;
-                }
-
                 if (!feedbackImages.TryGetValue(pin.Icon, out var image))
                 {
                     image = TryFindResource($"GalapagOS.Image.Simulation.Event.{pin.Icon}") as ImageSource;
-                    if (image == null) continue;
-                    feedbackImages.Add(pin.Icon, image);
+                    if (image != null) feedbackImages.Add(pin.Icon, image);
                 }
+
+                if (pin.Icon == SimulationIcon.SecondWind)
+                {
+                    DrawSecondWindBadge(context, pin, image, left, top, cellSize);
+                    continue;
+                }
+                if (image == null) continue;
 
                 var x = Mathf.Clamp(left + (pin.X + 0.53f) * cellSize, left, right);
                 var y = Mathf.Clamp(top + (snapshot.Height - 1 - pin.Y) * cellSize - size * 0.45f, top, bottom);
@@ -1296,16 +1296,20 @@ namespace SaltyGame
             }
         }
 
-        void DrawSecondWindBadge(DrawingContext context, SimulationIconPin pin, float left, float top, float cellSize)
+        void DrawSecondWindBadge(DrawingContext context, SimulationIconPin pin, ImageSource image, float left, float top, float cellSize)
         {
-            const float width = 156f;
             const float height = 22f;
             const float padding = 6f;
+            const float iconSize = 18f;
+            const float iconGap = 4f;
+            const float textWidth = 144f;
+            var textOffset = image == null ? padding : padding + iconSize + iconGap;
+            var width = textOffset + textWidth + padding;
             if (!secondWindLabels.TryGetValue(pin.EnergyGained, out var label))
             {
                 var font = TryFindResource("GalapagOS.FontFamily.Monospace") as FontFamily ?? new FontFamily("Arial");
                 label = new FormattedText($"Escaped · +{pin.EnergyGained} energy", font, FontWeight.Bold, FontStretch.Normal,
-                    Noesis.FontStyle.Normal, 11f, Brushes.White, FlowDirection.LeftToRight, width - 2 * padding, height, 0f,
+                    Noesis.FontStyle.Normal, 11f, Brushes.White, FlowDirection.LeftToRight, textWidth, height, 0f,
                     Noesis.TextAlignment.Center);
                 secondWindLabels.Add(pin.EnergyGained, label);
             }
@@ -1315,7 +1319,9 @@ namespace SaltyGame
             var x = Mathf.Clamp(center - width * 0.5f, left, Math.Max(left, left + snapshot.Width * cellSize - width));
             var y = Math.Max(top, cellTop - height - 2f);
             context.DrawRoundedRectangle(secondWindBadge, null, new NoesisRect(x, y, width, height), 4f, 4f);
-            context.DrawText(label, new NoesisRect(x + padding, y - 1.5f, width - 2 * padding, height));
+            if (image != null)
+                context.DrawImage(image, new NoesisRect(x + padding, y + (height - iconSize) * 0.5f, iconSize, iconSize));
+            context.DrawText(label, new NoesisRect(x + textOffset, y - 1.5f, textWidth, height));
         }
 
         void DrawBirthSparkle(DrawingContext context, int x, int y,

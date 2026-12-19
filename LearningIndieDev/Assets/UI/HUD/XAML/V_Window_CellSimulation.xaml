@@ -106,7 +106,7 @@
                         <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Rabbit.64}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Kind}" Value="SecondWind">
-                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Icon.Sprout}" />
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.SecondWind}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Kind}" Value="LitterTrinket">
                         <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Birth}" />
@@ -540,7 +540,8 @@
                                                                     </Style.Triggers>
                                                                 </Style>
                                                             </Border.Style>
-                                                            <Image Width="22" Height="22" Style="{StaticResource Simulation.FieldUpdateIcon}" />
+                                                            <Image x:Name="FieldUpdateIcon" Width="22" Height="22"
+                                                                   Style="{StaticResource Simulation.FieldUpdateIcon}" />
                                                         </Border>
                                                         <StackPanel>
                                                             <DockPanel>
@@ -2551,13 +2552,29 @@
                                                 Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
                                                 HorizontalAlignment="Stretch" Height="70"
                                                 Padding="10,3" Margin="0,0,0,6">
-                                            <StackPanel Margin="6,0">
-                                                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold"
-                                                           TextWrapping="Wrap" TextAlignment="Center" />
-                                                <TextBlock Text="{Binding Description}" FontSize="11"
-                                                           TextWrapping="Wrap" TextAlignment="Center"
-                                                           Margin="0,4,0,0" />
-                                            </StackPanel>
+                                            <DockPanel Margin="6,0">
+                                                <Image x:Name="SecondWindOfferIcon" DockPanel.Dock="Left" Width="26" Height="26"
+                                                       Margin="0,0,8,0" VerticalAlignment="Center" Stretch="Uniform">
+                                                    <Image.Style>
+                                                        <Style TargetType="Image">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding TrinketId}" Value="second-wind">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                    <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.SecondWind}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Image.Style>
+                                                </Image>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Bold"
+                                                               TextWrapping="Wrap" TextAlignment="Center" />
+                                                    <TextBlock Text="{Binding Description}" FontSize="11"
+                                                               TextWrapping="Wrap" TextAlignment="Center"
+                                                               Margin="0,4,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
                                         </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

@@ -2327,6 +2327,7 @@ namespace SaltyGame.PlayModeTests
         {
             const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
             const string motionKey = "GalapagOS.ReducedMotion";
+            const string secondWindIconKey = "GalapagOS.Image.Simulation.Event.SecondWind";
             var hadMotion = PlayerPrefs.HasKey(motionKey);
             var oldMotion = PlayerPrefs.GetInt(motionKey);
             try
@@ -2344,6 +2345,18 @@ namespace SaltyGame.PlayModeTests
                 var choices = (IList)GetProperty(shell, "JourneyRewardItems");
                 Execute(GetProperty(choices[2], "ChooseCommand"));
                 choices = (IList)GetProperty(shell, "JourneyRewardItems");
+                yield return null;
+                yield return null;
+                var camera = GameObject.Find("GalapagOS Simulation View");
+                var content = camera.GetComponent<NoesisView>().Content;
+                var shopIcon = FindGeneControl<Noesis.Image>(content, image => image.Name == "SecondWindOfferIcon"
+                    && image.Visibility == Noesis.Visibility.Visible);
+                Assert.That(shopIcon, Is.Not.Null, "The Second Wind offer renders its icon.");
+                var secondWindIcon = shopIcon.TryFindResource(secondWindIconKey);
+                Assert.That(secondWindIcon, Is.InstanceOf<Noesis.BitmapImage>());
+                Assert.That(shopIcon.Source, Is.SameAs(secondWindIcon));
+                Assert.That(shopIcon.DataContext, Is.SameAs(choices[0]));
+                yield return CapturePermanentAcceptance(root, "fe-art-01-second-wind-shop", true);
                 Execute(GetProperty(choices[0], "ChooseCommand"));
                 Assert.That(preview.Progression.Currency, Is.EqualTo(5));
                 ChooseSecondWindMapNode(shell, "burrow-study");
@@ -2386,8 +2399,6 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(GetProperty(pin, "X"), Is.EqualTo(refund.Location.x));
                 Assert.That(GetProperty(pin, "Y"), Is.EqualTo(refund.Location.y));
 
-                var camera = GameObject.Find("GalapagOS Simulation View");
-                var content = camera.GetComponent<NoesisView>().Content;
                 var feed = FindGeneControl<Noesis.ListBox>(content, control => control.Name == "HabitatFieldUpdates");
                 var board = FindGeneControl<Noesis.FrameworkElement>(content, control => control.Name == "SimulationBoard");
                 Assert.That(feed, Is.Not.Null);
@@ -2395,6 +2406,10 @@ namespace SaltyGame.PlayModeTests
                 feed.SelectedItem = update;
                 feed.ScrollIntoView(update);
                 yield return null;
+                var updateIcon = FindGeneControl<Noesis.Image>(feed, image => image.Name == "FieldUpdateIcon"
+                    && ReferenceEquals(image.DataContext, update));
+                Assert.That(updateIcon, Is.Not.Null, "The selected refund row renders an icon.");
+                Assert.That(updateIcon.Source, Is.SameAs(secondWindIcon));
                 Assert.That(GetProperty(boardModel, "SelectedX"), Is.EqualTo(refund.Location.x));
                 Assert.That(GetProperty(boardModel, "SelectedY"), Is.EqualTo(refund.Location.y));
                 yield return CapturePermanentAcceptance(root, "second-wind-board-and-field-update", true);
@@ -2408,6 +2423,9 @@ namespace SaltyGame.PlayModeTests
                 {
                     var labels = (IDictionary)board.GetType().GetField("secondWindLabels", privateInstance).GetValue(board);
                     Assert.That(labels.Contains(refund.EnergyGained), Is.True, "The rendered board formats the actual receipt amount.");
+                    var images = (IDictionary)board.GetType().GetField("feedbackImages", privateInstance).GetValue(board);
+                    var badgeIcon = images.Keys.Cast<object>().Single(key => key.ToString() == "SecondWind");
+                    Assert.That(images[badgeIcon], Is.SameAs(secondWindIcon), "The board badge uses the shared Second Wind icon.");
                 }
 
                 AdvanceSecondWindJourney(preview, refund.Tick + 24);
