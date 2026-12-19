@@ -2967,6 +2967,7 @@ namespace SaltyGame.PlayModeTests
         {
             foreach (var (balance, choice, expectedTrinket) in new[]
             {
+                (40, 0, "second-wind"),
                 (20, 0, "second-wind"),
                 (19, 2, (string)null),
                 (10, 1, "litter-trinket"),
@@ -2977,7 +2978,10 @@ namespace SaltyGame.PlayModeTests
                 var root = GameObject.Find("GalapagOS Desktop Test Camera");
                 var shell = root.GetComponent("SaltyGame.VM_SimulationShell");
                 var preview = root.GetComponent<SpeciesSimulationPreview>();
-                Assert.That(preview.Progression.TrySpend(25 - balance), Is.True);
+                if (balance > 25)
+                    preview.Progression.AddCurrency(balance - 25);
+                else
+                    Assert.That(preview.Progression.TrySpend(25 - balance), Is.True);
                 Assert.That(preview.ClaimJourneyNodeReward(0), Is.True);
                 var afterRefresh = preview.Run.PopulationHistory.Last().GetCount(new SpeciesId("rabbit"));
                 ExecuteCommand(shell, "CancelJourneyRewardCommand");
@@ -3002,7 +3006,8 @@ namespace SaltyGame.PlayModeTests
                     yield return CapturePermanentAcceptance(root, $"trinket-shortfall-{balance}-fd", true);
 
                 Execute(GetProperty(offer[choice], "ChooseCommand"));
-                var afterChoice = expectedTrinket == null ? balance : 0;
+                var price = expectedTrinket switch { "second-wind" => 20, "litter-trinket" => 10, _ => 0 };
+                var afterChoice = balance - price;
                 Assert.That(preview.Progression.Currency, Is.EqualTo(afterChoice));
                 Assert.That(preview.EquippedJourneyTrinket?.Id, Is.EqualTo(expectedTrinket));
                 ChooseSecondWindMapNode(shell, "burrow-study");

@@ -84,6 +84,18 @@ namespace SaltyGame.Tests
             return session.TrySettleFieldDataJourney(profileId, id, state, rabbit, leftover, level, out receipt, out error);
         }
 
+        [TestCase(60, 6)]
+        [TestCase(80, 8)]
+        public void BaseConversionPaysFromTheFinalWallet(long fieldData, long rabbitData)
+        {
+            var baseProfile = session.CreateProfile("Base conversion");
+            Assert.That(session.TrySettleFieldDataJourney(baseProfile.ProfileId, "base-wallet",
+                FieldDataJourneyFlowState.Succeeded, rabbit, fieldData, out var receipt, out var error), Is.True, error);
+            Assert.That(receipt.LeftoverFieldData, Is.EqualTo(fieldData));
+            Assert.That(receipt.SpeciesDataDeposit, Is.EqualTo(rabbitData));
+            Assert.That(receipt.ResearchDataBonus, Is.EqualTo(10));
+        }
+
         [Test]
         public void VersionNineRabbitRenamePreservesWalletGenomeAndSettlement()
         {
