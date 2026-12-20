@@ -2472,9 +2472,34 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(GetProperty(desktop, "PlannerExtraStartingFox"), Is.EqualTo(extraFox));
                 Assert.That(GetProperty(desktop, "PlannerScenarioId"), Is.EqualTo("ForestEdge"));
                 yield return CapturePermanentAcceptance(root, extraFox ? "fe16-planner-extra-fox" : "fe16-planner-standard");
-                ExecuteCommand(desktop, "ContinuePlannerCommand");
-                ExecuteCommand(desktop, "ContinuePlannerCommand");
-                ExecuteCommand(desktop, "LaunchPlannerCommand");
+
+                var continueCommand = GetProperty(desktop, "ContinuePlannerCommand");
+                var launchCommand = GetProperty(desktop, "LaunchPlannerCommand");
+                var backCommand = GetProperty(desktop, "BackPlannerCommand");
+                var continueButton = FindGeneControl<Noesis.Button>(content, candidate => object.ReferenceEquals(candidate.Command, continueCommand));
+                var launchButton = FindGeneControl<Noesis.Button>(content, candidate => object.ReferenceEquals(candidate.Command, launchCommand));
+                var backButton = FindGeneControl<Noesis.Button>(content, candidate => object.ReferenceEquals(candidate.Command, backCommand));
+                Assert.That(continueButton, Is.Not.Null);
+                Assert.That(launchButton, Is.Not.Null);
+                Assert.That(backButton, Is.Not.Null);
+                Assert.That(continueButton.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+                Assert.That(launchButton.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed));
+
+                continueButton.Command.Execute(continueButton.CommandParameter);
+                continueButton.Command.Execute(continueButton.CommandParameter);
+                yield return null;
+                Assert.That(continueButton.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed), "Continue is hidden on the options step.");
+                Assert.That(launchButton.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+
+                backButton.Command.Execute(backButton.CommandParameter);
+                yield return null;
+                Assert.That(continueButton.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+                Assert.That(launchButton.Visibility, Is.EqualTo(Noesis.Visibility.Collapsed));
+                continueButton.Command.Execute(continueButton.CommandParameter);
+                yield return null;
+                Assert.That(launchButton.Visibility, Is.EqualTo(Noesis.Visibility.Visible));
+                Assert.That(launchButton.IsEnabled, Is.True);
+                launchButton.Command.Execute(launchButton.CommandParameter);
                 ChooseSecondWindMapNode(shell, "forest-edge-start");
                 var rewards = (IList)GetProperty(shell, "JourneyRewardItems");
                 Execute(GetProperty(rewards[0], "ChooseCommand"));

@@ -278,6 +278,8 @@ namespace SaltyGame
             OnPropertyChanged(nameof(PlannerScenarioStepVisibility));
             OnPropertyChanged(nameof(PlannerSpeciesStepVisibility));
             OnPropertyChanged(nameof(PlannerOptionsStepVisibility));
+            OnPropertyChanged(nameof(PlannerContinueVisibility));
+            OnPropertyChanged(nameof(PlannerLaunchVisibility));
         }
 
         void NotifyPlannerSelectionChanged()
