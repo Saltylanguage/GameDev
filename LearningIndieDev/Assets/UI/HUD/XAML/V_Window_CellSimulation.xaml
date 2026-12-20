@@ -109,7 +109,7 @@
                         <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.SecondWind}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Kind}" Value="LitterTrinket">
-                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.Birth}" />
+                        <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.LitterTrinket}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Kind}" Value="TerrainUpgrade">
                         <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Icon.Sprout}" />
@@ -2551,9 +2551,10 @@
                                                             IsEnabled="{Binding CanChoose}"
                                                 Style="{StaticResource GalapagOS.Button.SecondaryPaper}"
                                                 HorizontalAlignment="Stretch" Height="70"
+                                                HorizontalContentAlignment="Stretch"
                                                 Padding="10,3" Margin="0,0,0,6">
                                             <DockPanel Margin="6,0">
-                                                <Image x:Name="SecondWindOfferIcon" DockPanel.Dock="Left" Width="26" Height="26"
+                                                <Image x:Name="JourneyTrinketOfferIcon" DockPanel.Dock="Left" Width="26" Height="26"
                                                        Margin="0,0,8,0" VerticalAlignment="Center" Stretch="Uniform">
                                                     <Image.Style>
                                                         <Style TargetType="Image">
@@ -2562,6 +2563,10 @@
                                                                 <DataTrigger Binding="{Binding TrinketId}" Value="second-wind">
                                                                     <Setter Property="Visibility" Value="Visible" />
                                                                     <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.SecondWind}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding TrinketId}" Value="litter-trinket">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                    <Setter Property="Source" Value="{StaticResource GalapagOS.Image.Simulation.Event.LitterTrinket}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>

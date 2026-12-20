@@ -2349,8 +2349,8 @@ namespace SaltyGame.PlayModeTests
                 yield return null;
                 var camera = GameObject.Find("GalapagOS Simulation View");
                 var content = camera.GetComponent<NoesisView>().Content;
-                var shopIcon = FindGeneControl<Noesis.Image>(content, image => image.Name == "SecondWindOfferIcon"
-                    && image.Visibility == Noesis.Visibility.Visible);
+                var shopIcon = FindGeneControl<Noesis.Image>(content, image => image.Name == "JourneyTrinketOfferIcon"
+                    && ReferenceEquals(image.DataContext, choices[0]) && image.Visibility == Noesis.Visibility.Visible);
                 Assert.That(shopIcon, Is.Not.Null, "The Second Wind offer renders its icon.");
                 var secondWindIcon = shopIcon.TryFindResource(secondWindIconKey);
                 Assert.That(secondWindIcon, Is.InstanceOf<Noesis.BitmapImage>());
@@ -2682,6 +2682,7 @@ namespace SaltyGame.PlayModeTests
         [UnityTest]
         public IEnumerator LitterTrinketPurchaseCreditsTheNormalJourneyWalletAndSettlesItOnce()
         {
+            const string iconKey = "GalapagOS.Image.Simulation.Event.LitterTrinket";
             yield return OpenSecondWindRestStop(setupRabbitData: 67);
             var root = GameObject.Find("GalapagOS Desktop Test Camera");
             var preview = root.GetComponent<SpeciesSimulationPreview>();
@@ -2694,6 +2695,17 @@ namespace SaltyGame.PlayModeTests
             Assert.That(GetProperty(choices[0], "Title"), Is.EqualTo("Second Wind · BUY & EQUIP · 20 FD"));
             Assert.That(GetProperty(choices[1], "Title"), Is.EqualTo("Litter Trinket · BUY & EQUIP · 10 FD"));
             Assert.That(GetProperty(choices[1], "Description"), Does.Contain("+5 FD"));
+            yield return null;
+            yield return null;
+            var content = GameObject.Find("GalapagOS Simulation View").GetComponent<NoesisView>().Content;
+            var shopIcon = FindGeneControl<Noesis.Image>(content, image => image.Name == "JourneyTrinketOfferIcon"
+                && ReferenceEquals(image.DataContext, choices[1]) && image.Visibility == Noesis.Visibility.Visible);
+            Assert.That(shopIcon, Is.Not.Null, "The Litter Trinket offer renders its icon.");
+            var litterIcon = shopIcon.TryFindResource(iconKey);
+            Assert.That(litterIcon, Is.InstanceOf<Noesis.BitmapImage>());
+            Assert.That(shopIcon.Source, Is.SameAs(litterIcon));
+            Assert.That(litterIcon, Is.Not.SameAs(shopIcon.TryFindResource("GalapagOS.Image.Simulation.Event.Birth")));
+            Assert.That(litterIcon, Is.Not.SameAs(shopIcon.TryFindResource("GalapagOS.Image.Simulation.Event.SecondWind")));
             yield return CapturePermanentAcceptance(root, "fe18-two-trinkets-and-pass", true);
 
             var secondWind = GetProperty(choices[0], "ChooseCommand");
@@ -2730,6 +2742,11 @@ namespace SaltyGame.PlayModeTests
             Assert.That(GetProperty(update, "Message"), Does.Contain("+5 FD"));
             Assert.That(GetProperty(shell, "CurrencyText"), Is.EqualTo("20 FD"));
             shell.GetType().GetProperty("SelectedFieldUpdate").SetValue(shell, update);
+            yield return null;
+            var payoutIcon = FindGeneControl<Noesis.Image>(content, image => image.Name == "FieldUpdateIcon"
+                && ReferenceEquals(image.DataContext, update));
+            Assert.That(payoutIcon, Is.Not.Null, "The selected litter payout renders an icon.");
+            Assert.That(payoutIcon.Source, Is.SameAs(litterIcon));
             yield return CapturePermanentAcceptance(root, "fe18-litter-wallet-and-field-update", true);
 
             AdvanceSecondWindJourney(preview, 1200);

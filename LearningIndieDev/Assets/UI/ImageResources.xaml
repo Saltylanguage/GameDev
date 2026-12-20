@@ -79,6 +79,8 @@
                  UriSource="GalapagOS/Art/Icons/SimulationEvents/Death.png" />
     <BitmapImage x:Key="GalapagOS.Image.Simulation.Event.Birth"
                  UriSource="GalapagOS/Art/Icons/SimulationEvents/Birth.png" />
+    <BitmapImage x:Key="GalapagOS.Image.Simulation.Event.LitterTrinket"
+                 UriSource="GalapagOS/Art/Icons/SimulationEvents/LitterTrinket.png" />
     <BitmapImage x:Key="GalapagOS.Image.Simulation.Event.LevelUp"
                  UriSource="GalapagOS/Art/Icons/SimulationEvents/LevelUp.png" />
     <BitmapImage x:Key="GalapagOS.Image.Simulation.Event.Escape"
