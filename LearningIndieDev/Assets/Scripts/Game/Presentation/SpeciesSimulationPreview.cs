@@ -461,6 +461,11 @@ namespace SaltyGame
         const string LegacyDefaultSettingsKey = "SaltyGame.SpeciesSimulationPreview.DefaultSettings.v3";
 
         public SimulationRunState Run => simulationHelper?.Run ?? simulationManager?.Run;
+        void ExportRunDiagnostics()
+        {
+            var manager = simulationHelper != null ? simulationHelper.Manager : simulationManager;
+            RunDiagnostics.Export(runCompletionId, SelectedScenario?.name, manager?.Runner);
+        }
         public FieldDataJourneySession FieldDataSession => fieldDataJourneySession;
         public FieldDataPermanentResults PermanentResults => permanentResults;
         public bool CanLeavePermanentResults => permanentResults?.CanLeave != false;
@@ -1343,6 +1348,7 @@ namespace SaltyGame
                 }
                 sessionStarted = true;
                 previewState = SpeciesPreviewState.Running;
+                ExportRunDiagnostics();
             }
         }
 
@@ -1431,6 +1437,7 @@ namespace SaltyGame
             {
                 case FieldDataJourneyFlowState.Running:
                     previewState = SpeciesPreviewState.Running;
+                    ExportRunDiagnostics();
                     break;
                 case FieldDataJourneyFlowState.RoundDecision:
                     previewState = SpeciesPreviewState.FieldDataRoundDecision;
@@ -2279,6 +2286,7 @@ namespace SaltyGame
             selectedUpgrade = null;
             selectedUpgradeSnapshot = authoredUpgrade;
             selectedUpgradeAppliedToCurrentRun = true;
+            ExportRunDiagnostics();
             phaseDecisionCommitted = true;
             previewState = SpeciesPreviewState.Running;
             rewardMessage = string.Empty;

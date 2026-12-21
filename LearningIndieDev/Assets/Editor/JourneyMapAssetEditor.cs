@@ -59,8 +59,8 @@ namespace SaltyGame.EditorTools
             var terrainField = fields.FindProperty("terrainUpgrade");
             var primaryTrinket = fields.FindProperty("trinketOffer");
             var extraTrinkets = fields.FindProperty("additionalTrinketOffers");
-            var hasOffers = terrainField.objectReferenceInstanceIDValue != 0
-                || primaryTrinket.objectReferenceInstanceIDValue != 0 || extraTrinkets.arraySize > 0;
+            var hasOffers = terrainField.objectReferenceEntityIdValue != EntityId.None
+                || primaryTrinket.objectReferenceEntityIdValue != EntityId.None || extraTrinkets.arraySize > 0;
             if (hasOffers && node.Kind != JourneyNodeKind.Refresh)
             {
                 issues.Add(new Issue(node, "Terrain Upgrade and Trinket Offers belong on a Refresh node. Move these offers to a Rest Stop."));
@@ -76,7 +76,7 @@ namespace SaltyGame.EditorTools
                 else
                     issues.Add(new Issue(terrain, error));
             }
-            else if (terrainField.objectReferenceInstanceIDValue != 0)
+            else if (terrainField.objectReferenceEntityIdValue != EntityId.None)
                 issues.Add(new Issue(node, "Terrain Upgrade references a missing asset. Assign an asset or clear the field."));
 
             CheckTrinket(primaryTrinket, "Trinket Offer", required: false);
@@ -105,7 +105,7 @@ namespace SaltyGame.EditorTools
                     else
                         issues.Add(new Issue(trinket, error));
                 }
-                else if (required || field.objectReferenceInstanceIDValue != 0)
+                else if (required || field.objectReferenceEntityIdValue != EntityId.None)
                     issues.Add(new Issue(node, $"{label} has no Trinket asset. Assign an asset or remove the empty reference."));
             }
         }

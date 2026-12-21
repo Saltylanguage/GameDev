@@ -88,6 +88,10 @@ namespace SaltyGame
 
         public SimulationRunState Run { get; }
         public float StepSeconds => stepSeconds;
+        internal SpeciesExperimentalOptions ExperimentalOptions => experimentalOptions;
+        internal SpeciesCombatResolutionMode CombatResolutionMode => combatResolutionMode;
+        internal SpeciesAttackOpportunityMode AttackOpportunityMode => attackOpportunityMode;
+        internal bool StopOnPlayerExtinction => stopOnPlayerExtinction;
         public bool TryGetCurrentRules(SpeciesId species, out SpeciesRules currentRules)
         {
             if (rules != null && rules.TryGetValue(species, out currentRules)) return true;
