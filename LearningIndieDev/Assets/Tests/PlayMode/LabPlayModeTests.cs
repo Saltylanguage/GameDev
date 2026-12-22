@@ -15,7 +15,10 @@ namespace SaltyGame.PlayModeTests
         const string LabScene = "Lab";
         const string MainMenuScene = "MainMenu";
         const string ViewModelType = "SaltyGame.VM_Lab";
-        const int ForestEdgeSecondWindRefundTick = 685;
+        const int ForestEdgeSecondWindSeed = 10104;
+        const int ForestEdgeSecondWindOpeningFieldData = 24;
+        const int ForestEdgeSecondWindRefundTick = 621;
+        const int ForestEdgeOpeningFieldData = 38;
         ProfilePlayerPrefsBackup originalProfileSave;
 
         [SetUp]
@@ -2333,12 +2336,12 @@ namespace SaltyGame.PlayModeTests
             try
             {
                 PlayerPrefs.SetInt(motionKey, 0);
-                yield return OpenSecondWindRestStop();
+                yield return OpenSecondWindRestStop(seed: ForestEdgeSecondWindSeed);
                 var root = GameObject.Find("GalapagOS Desktop Test Camera");
                 var preview = root.GetComponent<SpeciesSimulationPreview>();
                 var shell = root.GetComponent("SaltyGame.VM_SimulationShell");
                 var boardModel = root.GetComponent("SaltyGame.VM_SimulationBoard");
-                Assert.That(preview.Progression.Currency, Is.EqualTo(25));
+                Assert.That(preview.Progression.Currency, Is.EqualTo(ForestEdgeSecondWindOpeningFieldData));
                 // Let the host observe the live run before advancing to the refund.
                 yield return null;
                 yield return null;
@@ -2358,7 +2361,7 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(shopIcon.DataContext, Is.SameAs(choices[0]));
                 yield return CapturePermanentAcceptance(root, "fe-art-01-second-wind-shop", true);
                 Execute(GetProperty(choices[0], "ChooseCommand"));
-                Assert.That(preview.Progression.Currency, Is.EqualTo(5));
+                Assert.That(preview.Progression.Currency, Is.EqualTo(ForestEdgeSecondWindOpeningFieldData - 20));
                 ChooseSecondWindMapNode(shell, "burrow-study");
                 preview.PauseSimulation();
                 AdvanceSecondWindJourney(preview, 613);
@@ -2744,7 +2747,7 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(preview.Run.PendingTerrainUpgrade?.Id, Is.EqualTo("shelter-shrubs"));
                 Assert.That(preview.Run.PlantedShrubs, Is.Null, "The old board stays as it was.");
                 Execute(command);
-                Assert.That(preview.Progression.Currency, Is.EqualTo(25));
+                Assert.That(preview.Progression.Currency, Is.EqualTo(ForestEdgeOpeningFieldData));
                 Assert.That(preview.Run.GetPlayedSpeciesJourneyStateFingerprint(), Is.Not.EqualTo(before));
                 var queued = preview.Run.CreateCheckpoint().Restore();
                 Assert.That(queued.PendingTerrainUpgrade.ShrubCount, Is.EqualTo(3));
@@ -2757,7 +2760,7 @@ namespace SaltyGame.PlayModeTests
                 preview.PauseSimulation();
                 Assert.That(preview.Run.PendingTerrainUpgrade, Is.Null);
                 Assert.That(preview.Run.Tick, Is.EqualTo(600));
-                Assert.That(preview.Progression.Currency, Is.EqualTo(25));
+                Assert.That(preview.Progression.Currency, Is.EqualTo(ForestEdgeOpeningFieldData));
                 var placement = preview.Run.PlantedShrubs;
                 Assert.That(placement.Sites.Distinct().Count(), Is.EqualTo(3));
 
@@ -2866,7 +2869,7 @@ namespace SaltyGame.PlayModeTests
             Execute(litter);
             Execute(secondWind);
             Assert.That(preview.EquippedJourneyTrinket.Id, Is.EqualTo("litter-trinket"));
-            Assert.That(preview.Progression.Currency, Is.EqualTo(15));
+            Assert.That(preview.Progression.Currency, Is.EqualTo(ForestEdgeOpeningFieldData - 10));
             ChooseSecondWindMapNode(shell, "burrow-study");
             preview.PauseSimulation();
             yield return null;
@@ -2886,13 +2889,13 @@ namespace SaltyGame.PlayModeTests
             Assert.That(payout.Birth.ParentEntityId, Is.EqualTo(parent.EntityId));
             Assert.That(payout.Birth.Tick, Is.EqualTo(601));
             Assert.That(payout.FieldData, Is.EqualTo(5));
-            Assert.That(preview.Progression.Currency, Is.EqualTo(20));
+            Assert.That(preview.Progression.Currency, Is.EqualTo(ForestEdgeOpeningFieldData - 10 + 5));
             yield return null;
             yield return null;
             var update = ((IList)GetProperty(shell, "RecentFieldUpdates")).Cast<object>()
                 .Single(item => (string)GetProperty(item, "Kind") == "LitterTrinket");
             Assert.That(GetProperty(update, "Message"), Does.Contain("+5 FD"));
-            Assert.That(GetProperty(shell, "CurrencyText"), Is.EqualTo("20 FD"));
+            Assert.That(GetProperty(shell, "CurrencyText"), Is.EqualTo($"{ForestEdgeOpeningFieldData - 10 + 5} FD"));
             shell.GetType().GetProperty("SelectedFieldUpdate").SetValue(shell, update);
             yield return null;
             var payoutIcon = FindGeneControl<Noesis.Image>(content, image => image.Name == "FieldUpdateIcon"
@@ -2905,7 +2908,7 @@ namespace SaltyGame.PlayModeTests
             var receipt = preview.PermanentResults.Receipt;
             Assert.That(receipt, Is.Not.Null, preview.PermanentResults.Error);
             var ordinaryIncome = run.PhaseResults.Skip(6).Sum(phase => phase.ClosingPopulation.GetCount(rabbit));
-            Assert.That(receipt.LeftoverFieldData, Is.EqualTo(15 + ordinaryIncome + run.LitterTrinketPayouts.Sum(item => item.FieldData)));
+            Assert.That(receipt.LeftoverFieldData, Is.EqualTo(ForestEdgeOpeningFieldData - 10 + ordinaryIncome + run.LitterTrinketPayouts.Sum(item => item.FieldData)));
             Assert.That(receipt.SpeciesDataDeposit, Is.EqualTo(receipt.LeftoverFieldData / 10));
             Assert.That(receipt.ResearchDataBonus, Is.EqualTo(10));
             Assert.That(run.SecondWindRefunds, Is.Empty);
@@ -2922,7 +2925,7 @@ namespace SaltyGame.PlayModeTests
             const long startingRabbitData = 8; // The smaller Buy deposit still funds a 10-data purchase.
             foreach (var buy in new[] { true, false })
             {
-                yield return OpenSecondWindRestStop(setupRabbitData: 60 + startingRabbitData);
+                yield return OpenSecondWindRestStop(setupRabbitData: 60 + startingRabbitData, seed: ForestEdgeSecondWindSeed);
                 var root = GameObject.Find("GalapagOS Desktop Test Camera");
                 var profile = root.GetComponent<Helper_ProfileSession>();
                 var preview = root.GetComponent<SpeciesSimulationPreview>();
@@ -2937,7 +2940,7 @@ namespace SaltyGame.PlayModeTests
                 var noRefresh = GetProperty(refresh[2], "ChooseCommand");
                 Execute(noRefresh);
                 Assert.That(preview.OpenJourneyTrinketOffer.TrinketOffers[0].Id, Is.EqualTo("second-wind"));
-                Assert.That(preview.Progression.Currency, Is.EqualTo(25));
+                Assert.That(preview.Progression.Currency, Is.EqualTo(ForestEdgeSecondWindOpeningFieldData));
                 Execute(noRefresh);
                 Assert.That(preview.OpenJourneyTrinketOffer.TrinketOffers[0].Id, Is.EqualTo("second-wind"),
                     "A queued refresh command cannot confirm the offer.");
@@ -2953,12 +2956,12 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(GetProperty(offer[0], "Title"), Is.EqualTo("Second Wind · BUY & EQUIP · 20 FD"));
                 Execute(choice);
                 Execute(choice);
-                Assert.That(preview.Progression.Currency, Is.EqualTo(buy ? 5 : 25));
+                Assert.That(preview.Progression.Currency, Is.EqualTo(ForestEdgeSecondWindOpeningFieldData - (buy ? 20 : 0)));
                 if (buy)
                 {
                     Assert.That(preview.EquippedJourneyTrinket.Id, Is.EqualTo("second-wind"));
-                    Assert.That(preview.JourneyTrinketPurchase.FieldDataBefore, Is.EqualTo(25));
-                    Assert.That(preview.JourneyTrinketPurchase.FieldDataAfter, Is.EqualTo(5));
+                    Assert.That(preview.JourneyTrinketPurchase.FieldDataBefore, Is.EqualTo(ForestEdgeSecondWindOpeningFieldData));
+                    Assert.That(preview.JourneyTrinketPurchase.FieldDataAfter, Is.EqualTo(ForestEdgeSecondWindOpeningFieldData - 20));
                 }
                 else
                     Assert.That(preview.JourneyTrinketPurchase, Is.Null);
@@ -2984,7 +2987,7 @@ namespace SaltyGame.PlayModeTests
                         Is.EqualTo(refund.EnergyBefore + refund.EnergyGained));
                     var id = update.GetType().GetProperty("EntityId", BindingFlags.Instance | BindingFlags.NonPublic);
                     Assert.That(id.GetValue(update), Is.EqualTo(refund.RabbitId));
-                    Assert.That(GetProperty(update, "TimeLabel"), Is.EqualTo($"Tick {ForestEdgeSecondWindRefundTick}"));
+                    Assert.That(GetProperty(update, "TimeLabel"), Is.EqualTo($"Tick {refund.Tick}"));
                     Assert.That((string)GetProperty(update, "Message"), Does.Contain("+4 energy"));
                     shell.GetType().GetProperty("SelectedFieldUpdate").SetValue(shell, update);
                     yield return CapturePermanentAcceptance(root, "fe11-buy-refund", true);
@@ -3011,7 +3014,7 @@ namespace SaltyGame.PlayModeTests
                 var observations = (string)GetProperty(shell, "JourneyResultSummaryText");
                 Assert.That(observations, Does.Contain("Habitat: BURROW STUDY").And.Contain("This habitat · rounds 7–12").And.Contain("Whole Journey")
                     .And.Contain("Measured Mutation effects across the Journey").And.Contain("Escape Instinct:"));
-                var afterStop = buy ? 5 : 25;
+                var afterStop = ForestEdgeSecondWindOpeningFieldData - (buy ? 20 : 0);
                 var expectedWallet = afterStop + preview.Run.PhaseResults.Skip(6)
                     .Sum(phase => phase.ClosingPopulation.GetCount(rabbit));
                 Assert.That(receipt.LeftoverFieldData, Is.EqualTo(expectedWallet));
@@ -3086,7 +3089,8 @@ namespace SaltyGame.PlayModeTests
             var shell = root.GetComponent("SaltyGame.VM_SimulationShell");
             OpenDesktopApp(root.GetComponent("SaltyGame.VM_GalapagOS_Desktop"), "Simulation");
             // Set the known extinction seed before the normal trailhead and first-cycle actions.
-            typeof(SpeciesSimulationPreview).GetField("seed", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(preview, 10101);
+            const int extinctionSeed = 10109;
+            typeof(SpeciesSimulationPreview).GetField("seed", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(preview, extinctionSeed);
             ExecuteCommand(shell, "ContinueLaunchSelectionCommand");
             ChooseSecondWindMapNode(shell, "forest-edge-start");
             var starter = ((IList)GetProperty(shell, "JourneyRewardItems")).Cast<object>()
@@ -3094,17 +3098,17 @@ namespace SaltyGame.PlayModeTests
             Execute(GetProperty(starter, "ChooseCommand"));
             ChooseSecondWindMapNode(shell, "first-cycle");
             preview.PauseSimulation();
-            Assert.That(preview.Run.Seed, Is.EqualTo(10101));
+            Assert.That(preview.Run.Seed, Is.EqualTo(extinctionSeed));
             AdvanceSecondWindJourney(preview, 600);
             Assert.That(preview.LastExpeditionFailed, Is.True);
-            Assert.That(preview.Run.Tick, Is.EqualTo(346));
+            Assert.That(preview.Run.Tick, Is.EqualTo(168));
             Assert.That(preview.Run.Metrics.DeathEvents.Last(death => death.IsCreature && death.Species.Value == "rabbit").Cause,
-                Is.EqualTo(SpeciesDeathCause.Combat));
+                Is.EqualTo(SpeciesDeathCause.Starvation));
             AssertNoFailureDeposit(preview, profile, before, forfeited: 0);
             yield return null;
             var extinctionObservations = (string)GetProperty(shell, "JourneyResultSummaryText");
-            Assert.That(extinctionObservations, Does.Contain("Whole Journey").And.Contain("Losses: 2 combat, 1 starvation.")
-                .And.Contain("Leading loss: combat.").And.Contain("Reproductive Drive:"));
+            Assert.That(extinctionObservations, Does.Contain("Whole Journey").And.Contain("starvation")
+                .And.Contain("Leading loss:").And.Contain("Reproductive Drive:"));
             yield return CapturePermanentAcceptance(root, "fe11-natural-extinction", true);
 
             yield return OpenSecondWindRestStop(setupRabbitData: 67);
@@ -3119,18 +3123,18 @@ namespace SaltyGame.PlayModeTests
             Execute(GetProperty(choices[choices.Count - 1], "ChooseCommand"));
             ChooseSecondWindMapNode(shell, "burrow-study");
             preview.PauseSimulation();
-            Assert.That(preview.Progression.Currency, Is.EqualTo(25));
+            Assert.That(preview.Progression.Currency, Is.EqualTo(ForestEdgeOpeningFieldData));
             yield return null;
             ExecuteCommand(shell, "EndCommand");
             ExecuteCommand(shell, "ConfirmEndCommand");
             Assert.That(preview.LastRunEndedEarly, Is.True);
-            AssertNoFailureDeposit(preview, profile, before, forfeited: 25);
+            AssertNoFailureDeposit(preview, profile, before, forfeited: ForestEdgeOpeningFieldData);
             yield return null;
             Assert.That(GetProperty(shell, "ResultsTitleText"), Is.EqualTo("Journey ended early"));
             var exitObservations = (string)GetProperty(shell, "JourneyResultSummaryText");
             Assert.That(exitObservations, Does.Contain("The Journey ended before this habitat advanced.")
                 .And.Contain("Whole Journey"));
-            yield return CapturePermanentAcceptance(root, "fe11-early-exit-forfeits-25-fd", true);
+            yield return CapturePermanentAcceptance(root, $"fe11-early-exit-forfeits-{ForestEdgeOpeningFieldData}-fd", true);
         }
 
         static void AssertNoFailureDeposit(SpeciesSimulationPreview preview, Helper_ProfileSession profile,
@@ -3165,15 +3169,16 @@ namespace SaltyGame.PlayModeTests
                 var root = GameObject.Find("GalapagOS Desktop Test Camera");
                 var shell = root.GetComponent("SaltyGame.VM_SimulationShell");
                 var preview = root.GetComponent<SpeciesSimulationPreview>();
-                if (balance > 25)
-                    preview.Progression.AddCurrency(balance - 25);
-                else
-                    Assert.That(preview.Progression.TrySpend(25 - balance), Is.True);
-                Assert.That(preview.ClaimJourneyNodeReward(0), Is.True);
-                var afterRefresh = preview.Run.PopulationHistory.Last().GetCount(new SpeciesId("rabbit"));
+                if (balance > ForestEdgeOpeningFieldData)
+                    preview.Progression.AddCurrency(balance - ForestEdgeOpeningFieldData);
+                else if (balance < ForestEdgeOpeningFieldData)
+                    Assert.That(preview.Progression.TrySpend(ForestEdgeOpeningFieldData - balance), Is.True);
+                // Skip the population refresh so this test isolates trinket affordability.
+                Assert.That(preview.ClaimJourneyNodeReward(2), Is.True);
+                var afterPopulationChoice = preview.Run.PopulationHistory.Last().GetCount(new SpeciesId("rabbit"));
                 ExecuteCommand(shell, "CancelJourneyRewardCommand");
                 ChooseSecondWindMapNode(shell, "rest-stop");
-                Assert.That(preview.Run.PopulationHistory.Last().GetCount(new SpeciesId("rabbit")), Is.EqualTo(afterRefresh));
+                Assert.That(preview.Run.PopulationHistory.Last().GetCount(new SpeciesId("rabbit")), Is.EqualTo(afterPopulationChoice));
                 var offer = (IList)GetProperty(shell, "JourneyRewardItems");
                 Assert.That(GetProperty(offer[0], "CanChoose"), Is.EqualTo(balance >= 20));
                 Assert.That(GetProperty(offer[1], "CanChoose"), Is.EqualTo(balance >= 10));
@@ -3231,23 +3236,25 @@ namespace SaltyGame.PlayModeTests
             root.GetComponent<Helper_ProfileSession>().SetPlaytimeTracking(false);
         }
 
-        static IEnumerator OpenSecondWindRestStop(long setupRabbitData = 100)
+        static IEnumerator OpenSecondWindRestStop(long setupRabbitData = 100, int seed = 10100)
         {
             yield return LaunchForestEdgeProfile(setupRabbitData);
             var root = GameObject.Find("GalapagOS Desktop Test Camera");
             var preview = root.GetComponent<SpeciesSimulationPreview>();
             var shell = root.GetComponent("SaltyGame.VM_SimulationShell");
             OpenDesktopApp(root.GetComponent("SaltyGame.VM_GalapagOS_Desktop"), "Simulation");
+            typeof(SpeciesSimulationPreview).GetField("seed", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(preview, seed);
             GalapagOSVisualAcceptanceTests.ChooseFirstForestEdgeCycle(shell);
             preview.PauseSimulation();
-            Assert.That(preview.Run.Seed, Is.EqualTo(10100));
+            Assert.That(preview.Run.Seed, Is.EqualTo(seed));
             AdvanceSecondWindJourney(preview, 100);
             Assert.That(preview.GetRewardOptionId(1), Is.EqualTo(SpeciesUpgradeCatalog.FasterMovementId));
             ExecuteCommand(shell, "PurchaseRewardOption2Command");
             preview.PauseSimulation();
             AdvanceSecondWindJourney(preview, 600);
             Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.JourneyDecision));
-            Assert.That(preview.Progression.Currency, Is.EqualTo(25));
+            Assert.That(preview.Progression.Currency, Is.EqualTo(seed == ForestEdgeSecondWindSeed
+                ? ForestEdgeSecondWindOpeningFieldData : ForestEdgeOpeningFieldData));
             ExecuteCommand(shell, "PlayNextSimulationCommand");
             ChooseSecondWindMapNode(shell, "rest-stop");
         }

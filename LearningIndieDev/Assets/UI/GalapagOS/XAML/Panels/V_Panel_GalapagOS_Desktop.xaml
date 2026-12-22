@@ -1250,7 +1250,7 @@
                 <Border Background="{DynamicResource Chrono_Lime}" BorderBrush="{DynamicResource Chrono_Olive}" BorderThickness="2" CornerRadius="6" Padding="8">
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBlock Text="EXPEDITION PLANNER  ·  SCENARIO  →  SPECIES  →  TEST OPTIONS" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" VerticalAlignment="Center" />
+                    <TextBlock Text="EXPEDITION PLANNER  ·  SCENARIO  →  SPECIES  →  WATER &amp; OPTIONS" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding Settings.PlannerStepLabel}" FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Chrono_Olive}" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
@@ -1311,26 +1311,66 @@
                 <Grid Grid.Row="1" Margin="0,10,0,10" Visibility="{Binding Settings.PlannerOptionsStepVisibility}">
                   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                   <StackPanel>
-                    <TextBlock Text="OPTIONAL TEST INJECTIONS" FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" />
+                    <TextBlock Text="WATER &amp; LAUNCH OPTIONS" FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" />
                     <TextBlock Text="{Binding Settings.PlannerOptionsTitleText}" Margin="0,4,0,0" FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}" FontSize="13" Foreground="{DynamicResource Chrono_Olive}" />
                   </StackPanel>
                   <Grid Grid.Row="1" Margin="0,12,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <Border Background="{DynamicResource Chrono_LightCream}" BorderBrush="{DynamicResource Chrono_Sand}" BorderThickness="2" CornerRadius="6" Padding="12">
-                      <StackPanel VerticalAlignment="Center"><CheckBox Content="Inject a test Mutation" IsChecked="{Binding Settings.UseTestMutation, Mode=TwoWay}" FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" /><TextBlock Text="Adds a small +0.25 movement speed boost to the selected species for this run." Margin="0,8,0,0" FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}" FontSize="13" Foreground="{DynamicResource Chrono_TreeBark}" TextWrapping="Wrap" /></StackPanel>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Settings.PlannerWaterChoiceLabel}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" />
+                        <Grid Margin="0,6,0,4">
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                          <Button Content="SCENARIO" Margin="2" Command="{Binding Settings.SelectPlannerWaterCommand}" CommandParameter="Scenario" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                          <Button Grid.Column="1" Content="DRY" Margin="2" Command="{Binding Settings.SelectPlannerWaterCommand}" CommandParameter="Dry" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                          <Button Grid.Column="2" Content="POND" Margin="2" Command="{Binding Settings.SelectPlannerWaterCommand}" CommandParameter="Pond" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                          <Button Grid.Row="1" Content="LAKE" Margin="2" Command="{Binding Settings.SelectPlannerWaterCommand}" CommandParameter="Lake" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                          <Button Grid.Row="1" Grid.Column="1" Content="RIVER" Margin="2" Command="{Binding Settings.SelectPlannerWaterCommand}" CommandParameter="River" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                          <Button Grid.Row="1" Grid.Column="2" Content="ISLAND" Margin="2" Command="{Binding Settings.SelectPlannerWaterCommand}" CommandParameter="Island" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0" Visibility="{Binding Settings.PlannerWaterSizeVisibility}">
+                          <TextBlock Text="{Binding Settings.PlannerWaterSizeText}" Width="145" VerticalAlignment="Center" Foreground="{DynamicResource Chrono_TreeBark}" />
+                          <Button Content="LESS" Width="85" Command="{Binding Settings.AdjustPlannerWaterSizeCommand}" CommandParameter="-5" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                          <Button Content="MORE" Width="85" Command="{Binding Settings.AdjustPlannerWaterSizeCommand}" CommandParameter="5" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,6,0,0" Visibility="{Binding Settings.PlannerRiverVisibility}">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Settings.PlannerRiverWidthText}" Width="145" VerticalAlignment="Center" Foreground="{DynamicResource Chrono_TreeBark}" />
+                            <Button Content="NARROW" Width="130" Command="{Binding Settings.AdjustPlannerRiverWidthCommand}" CommandParameter="-1" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                            <Button Content="WIDER" Width="120" Command="{Binding Settings.AdjustPlannerRiverWidthCommand}" CommandParameter="1" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                          </StackPanel>
+                          <CheckBox Content="Run river vertically" IsChecked="{Binding Settings.PlannerRiverVertical, Mode=TwoWay}" Foreground="{DynamicResource Chrono_TreeBark}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                          <TextBlock Text="Journey seed" Width="145" VerticalAlignment="Center" Foreground="{DynamicResource Chrono_TreeBark}" />
+                          <TextBox Width="150" Text="{Binding Settings.PlannerSeedText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                          <Button Content="REROLL" Margin="8,0,0,0" Command="{Binding Settings.RerollPlannerSeedCommand}" Style="{StaticResource GalapagOS.Button.Secondary}" />
+                        </StackPanel>
+                        <TextBlock Text="The scenario sets its edges. Islands require a bounded scenario." Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Chrono_Olive}" />
+                      </StackPanel>
                     </Border>
                     <Border Grid.Column="2" Background="{DynamicResource Chrono_LightCream}" BorderBrush="{DynamicResource Chrono_Sand}" BorderThickness="2" CornerRadius="6" Padding="12">
-                      <StackPanel VerticalAlignment="Center"><CheckBox Content="Inject a test Genome node" IsChecked="{Binding Settings.UseTestGenome, Mode=TwoWay}" FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" /><TextBlock Text="Adds a small +1 vision range Genome effect to that species in the active population." Margin="0,8,0,0" FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}" FontSize="13" Foreground="{DynamicResource Chrono_TreeBark}" TextWrapping="Wrap" /></StackPanel>
+                      <StackPanel>
+                        <TextBlock Text="OPENING MAP PREVIEW" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" />
+                        <Border Margin="0,6,0,0" Height="250" Background="{DynamicResource Chrono_AzureSky}" BorderBrush="{DynamicResource Chrono_Olive}" BorderThickness="1">
+                          <Image Source="{Binding Settings.PlannerWaterPreview}" Stretch="Uniform" />
+                        </Border>
+                        <TextBlock Text="Green · land    Sand · shore    Blue · water" Margin="0,4,0,0" FontSize="15" Foreground="{DynamicResource Chrono_Olive}" />
+                        <TextBlock Text="{Binding Settings.PlannerWaterStatus}" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Chrono_TreeBark}" />
+                        <CheckBox Content="Inject a test Mutation" Margin="0,8,0,0" IsChecked="{Binding Settings.UseTestMutation, Mode=TwoWay}" Foreground="{DynamicResource Chrono_TreeBark}" />
+                        <CheckBox Content="Inject a test Genome node" IsChecked="{Binding Settings.UseTestGenome, Mode=TwoWay}" Foreground="{DynamicResource Chrono_TreeBark}" />
+                      </StackPanel>
                     </Border>
                   </Grid>
-                  <Border Grid.Row="2" Background="{DynamicResource Chrono_Lime}" BorderBrush="{DynamicResource Chrono_Olive}" BorderThickness="1" CornerRadius="5" Padding="8"><TextBlock Text="Test injections apply only to the launched run. They do not unlock or purchase profile upgrades." FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" TextWrapping="Wrap" /></Border>
+                  <Border Grid.Row="2" Background="{DynamicResource Chrono_Lime}" BorderBrush="{DynamicResource Chrono_Olive}" BorderThickness="1" CornerRadius="5" Padding="8"><TextBlock Text="The seed and water settings define the opening map. Test injections apply to this run only." FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Chrono_TreeBark}" TextWrapping="Wrap" /></Border>
                 </Grid>
 
                 <Grid Grid.Row="2" Margin="0,0,0,0">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                   <Button Content="BACK" Command="{Binding Settings.BackPlannerCommand}" Width="120" Height="34" Style="{StaticResource GalapagOS.Button.Secondary}" />
                   <Button Grid.Column="2" Content="CONTINUE" Visibility="{Binding Settings.PlannerContinueVisibility}" Command="{Binding Settings.ContinuePlannerCommand}" Width="150" Height="34" Style="{StaticResource GalapagOS.Button.Primary}" />
-                  <Button Grid.Column="2" Content="LAUNCH EXPEDITION" Visibility="{Binding Settings.PlannerLaunchVisibility}" Command="{Binding Settings.LaunchPlannerCommand}" Width="210" Height="34" Style="{StaticResource GalapagOS.Button.Primary}" />
+                  <Button Grid.Column="2" Content="LAUNCH EXPEDITION" Visibility="{Binding Settings.PlannerLaunchVisibility}" Command="{Binding Settings.LaunchPlannerCommand}" Width="280" Height="42" Style="{StaticResource GalapagOS.Button.Primary}" />
                 </Grid>
               </Grid>
 

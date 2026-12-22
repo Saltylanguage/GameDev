@@ -29,12 +29,12 @@ namespace SaltyGame
                 var x = position.x;
                 var y = position.y;
                 var cell = cells.GetCell(x, y);
-                if (!cell.IsPassable || cell.TerrainId != TerrainIds.Grass)
+                if (!cell.IsPassable || (cell.TerrainId != TerrainIds.Grass && cell.TerrainId != TerrainIds.Shore))
                     continue;
                 var hash = CoordinateHash(x, y);
                 if (hash % 29u != 0 && hash % 30u != 0)
                     continue;
-                var terrainMask = TerrainTileResolver.ResolveTerrainMask(cells, x, y, TerrainIds.Grass);
+                var terrainMask = TerrainTileResolver.ResolveTerrainMask(cells, x, y, cell.TerrainId);
                 if (ResolveFlourishIndex(hash, terrainMask) is < 1 or > 3)
                     continue;
 

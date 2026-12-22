@@ -1222,6 +1222,82 @@ namespace SaltyGame.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator PlannerWaterRiverUsesThePreviewedSeed() => VerifyPlannerWater(WaterMapPreset.River);
+
+        [UnityTest]
+        public IEnumerator PlannerWaterIslandUsesBoundedEdges() => VerifyPlannerWater(WaterMapPreset.Island);
+
+        static IEnumerator VerifyPlannerWater(WaterMapPreset preset)
+        {
+            yield return SceneManager.LoadSceneAsync(SceneName);
+            yield return null;
+            var desktop = GameObject.Find(DesktopCameraName);
+            var preview = desktop.GetComponent<SpeciesSimulationPreview>();
+            var planner = desktop.GetComponent("SaltyGame.VM_GalapagOS_Desktop");
+            ExecuteCommand(GetProperty(planner, "OpenDesktopIconCommand"), "Expedition Planner / Launchpad");
+            ExecuteCommand(GetProperty(planner, "ContinuePlannerCommand"));
+            ExecuteCommand(GetProperty(planner, "ContinuePlannerCommand"));
+            ExecuteCommand(GetProperty(planner, "SelectPlannerWaterCommand"), preset.ToString());
+            if (preset == WaterMapPreset.Island)
+            {
+                Assert.That(GetProperty(planner, "CanLaunchPlannerWater"), Is.False);
+                Assert.That(GetProperty(planner, "PlannerWaterStatus").ToString(), Does.Contain("bounded scenario"));
+                ExecuteCommand(GetProperty(planner, "SelectPlannerScenarioCommand"), "FiveSpeciesSandbox");
+            }
+            planner.GetType().GetProperty("PlannerSeedText").SetValue(planner, "invalid");
+            var launchCommand = GetProperty(planner, "LaunchPlannerCommand");
+            Assert.That((bool)launchCommand.GetType().GetMethod("CanExecute").Invoke(launchCommand, new object[] { null }), Is.False);
+            planner.GetType().GetProperty("PlannerSeedText").SetValue(planner, "10114");
+            ExecuteCommand(GetProperty(planner, "RerollPlannerSeedCommand"));
+            Assert.That(GetProperty(planner, "PlannerSeed"), Is.EqualTo(10115));
+            if (preset == WaterMapPreset.River)
+            {
+                ExecuteCommand(GetProperty(planner, "AdjustPlannerRiverWidthCommand"), "1");
+                planner.GetType().GetProperty("PlannerRiverVertical").SetValue(planner, true);
+            }
+            else ExecuteCommand(GetProperty(planner, "AdjustPlannerWaterSizeCommand"), "-5");
+
+            var output = TryGetVisualOutputDirectory();
+            if (output != null)
+            {
+                Assert.That(GetProperty(planner, "PlannerWaterPreview"), Is.Not.Null,
+                    "Preview status: " + GetProperty(planner, "PlannerWaterStatus"));
+                yield return CaptureCamera(output, "planner-water-" + preset.ToString().ToLowerInvariant(),
+                    desktop.GetComponent<Camera>());
+            }
+            ExecuteCommand(launchCommand);
+            var data = preview.SelectedScenario.CreateRuntimeData().WithLaunchWater(
+                new ProceduralWaterSettings(preset, preset == WaterMapPreset.Island ? 85 : 60,
+                    preset == WaterMapPreset.River ? 3 : 2, preset == WaterMapPreset.River));
+            var expected = ProceduralWaterGenerator.Generate(data.Topology, data.ProceduralWater, 10115);
+            Assert.That(preview.BaseSeed, Is.EqualTo(10115));
+            Assert.That(preview.Run.Seed, Is.EqualTo(10115));
+            Assert.That(preview.Run.Cells.WrapEdges, Is.EqualTo(preset == WaterMapPreset.River));
+            foreach (var position in data.Topology.PlayableCoordinates)
+            {
+                var cell = preview.Run.Cells.GetCell(position.x, position.y);
+                var expectedCell = expected.GetCell(position.x, position.y);
+                if (expectedCell == WaterMapCell.Water) Assert.That(cell.TerrainId, Is.EqualTo(TerrainIds.Water));
+                else if (expectedCell == WaterMapCell.Shore) Assert.That(cell.TerrainId, Is.EqualTo(TerrainIds.Shore));
+                else Assert.That(cell.TerrainId, Is.Not.EqualTo(TerrainIds.Water).And.Not.EqualTo(TerrainIds.Shore));
+            }
+            if (output != null)
+            {
+                var shell = desktop.GetComponent("SaltyGame.VM_SimulationShell");
+                var shoreTiles = shell.GetType().GetProperty("ShoreTerrainTiles", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(shell);
+                Assert.That(shoreTiles, Is.Not.Null, "The packed shore family must load for the board.");
+                if (preset == WaterMapPreset.River)
+                    ChooseFirstForestEdgeCycle(shell);
+                else if (preview.Run.Status == SimulationRunStatus.Ready)
+                    preview.StartSimulation();
+                preview.PauseSimulation();
+                yield return null;
+                yield return CaptureCamera(output, "shore-board-" + preset.ToString().ToLowerInvariant(),
+                    GameObject.Find(SimulationCameraName).GetComponent<Camera>());
+            }
+        }
+
+        [UnityTest]
         public IEnumerator PlannerSandboxPresentsEachSelectedSpecies()
         {
             var output = TryGetVisualOutputDirectory();

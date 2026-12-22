@@ -1,12 +1,75 @@
 # Working state
 
+**December 22 WTR-01 thinner shore bands, local BevBranch.** Inland banks use
+one cell along shared water edges. The outer coast uses two cells on straight
+stretches and can use three at diagonal corners. The second ocean band grows
+across edges only. Narrow landmasses retain planting space. Generator version 4
+changes seeded terrain and fingerprints. Forest Edge seed 10100 now opens with
+38 FD. The Second Wind effect check uses seed 10104 and a 24 FD opening.
+EditMode passed 961 tests with 1 skipped. PlayMode passed 139 with 7 skipped.
+Both suites had zero failures. Graphical Planner checks passed 2/2 at 1080p.
+[River](../artifacts/visual-evidence-20261222-141813/shore-board-river.png) ·
+[Island](../artifacts/visual-evidence-20261222-141813/shore-board-island.png).
+[Handoff](handoffs/2026-12-22-wtr-01-shore-width.md).
+
+**December 22 WTR-01 continuous coast, local BevBranch.** The shoreline now
+has no deliberately omitted cells. Inland water uses a one-cell band and the
+outer ocean uses two cells where the landmass has an interior. Narrow
+landmasses retain room for plants. Shaped maps receive their outer coast even
+without a water preset. Drinking requires adjacent water. Focused shoreline
+tests and shaped-map population checks passed. Full Unity suites passed 960
+EditMode and 139 PlayMode tests with zero failures and 1 and 7 skipped.
+Graphical Planner checks passed 2/2 at 1080p.
+[River](../artifacts/visual-evidence-20261222-135251/shore-board-river.png) ·
+[Island](../artifacts/visual-evidence-20261222-135251/shore-board-island.png) ·
+[Handoff](handoffs/2026-12-22-wtr-01-continuous-coast.md). Forest Edge seed
+10100 now opens with 27 FD. The Second Wind effect check uses seed 10103.
+Final visual approval remains open.
+
+**December 22 WTR-01 shoreline refinement, local BevBranch.** The second pass
+softens the sand, adds sparse water-edge highlights and seeded contour variation,
+and selects roughly 75% of water-facing land cells as shore. Adjacent grass
+still permits drinking. The clean suites passed 956 EditMode and 139 PlayMode
+tests with zero failures and 1 and 7 skipped. Graphical planner checks passed
+2/2 at 1080p. [River](../artifacts/visual-evidence-20261222-125215/shore-board-river.png) ·
+[Island](../artifacts/visual-evidence-20261222-125215/shore-board-island.png) ·
+[Handoff](handoffs/2026-12-22-wtr-01-shore-refinement.md). Visual approval at
+play scale remains open. The previous pass is preserved in the local refinement
+artifacts for comparison.
+
+**December 22 WTR-01 shore art, local BevBranch.** The first shore pass uses
+the recovered Desert sand texture and 47 overlays shaped from the current
+Grass transitions. The board draws shore above grass and below water. A
+graphical Forest Edge river and bounded island were inspected at 1080p.
+[River](../artifacts/visual-evidence-20261222-121200/shore-board-river.png) ·
+[Island](../artifacts/visual-evidence-20261222-121200/shore-board-island.png) ·
+[Regeneration guide](TILE_AUTHORING_GUIDE.md#regenerate-the-shore-overlays).
+The clean suites passed 950 EditMode and 139 PlayMode tests with zero failures
+and 1 and 7 skipped. [Handoff](handoffs/2026-12-22-1214-codex-wtr-01-recovered-sand-shore-art.md)
+records validation and the remaining visual review.
+Final visual approval and palette tuning remain open.
+
+**December 21 WTR-01 planner controls, local BevBranch.** Expedition Planner
+now previews the actual seeded water map and lets players choose the scenario
+default, dry terrain, pond, lake, river, or island. The controls expose size,
+river width and direction, and the Journey seed. Launch validation explains
+invalid choices and population capacity. Scenario wrapping stays in force,
+and islands require a bounded scenario. Shaped maps can route rivers between
+their playable coasts. [Guide](PROCEDURAL_WATER_DESIGN.md) ·
+[Planner evidence](../artifacts/visual-evidence-20261221-203347/PlayMode-results.xml).
+The clean suites passed 947 EditMode and 139 PlayMode tests with zero failures
+and 1 and 7 skipped. The [handoff](handoffs/2026-12-21-2035-codex-wtr-01-planner-water-controls.md)
+includes the results and remaining art review.
+The shore art proof is recorded above. Final transition review remains open.
+
 **December 21 WTR-01 procedural water proof, local BevBranch.** Scenario authors
 can select a pond, lake, river, or bounded island and preview the seeded map in
 Unity. Rivers are checked against actual playable cells and seam connections.
 Water blocks movement and shore provides drinking access. Existing scenarios
 retain their defaults. [Authoring guide](PROCEDURAL_WATER_DESIGN.md) ·
 [Handoff and validation](handoffs/2026-12-21-1844-codex-wtr-01-procedural-water-proof.md).
-Player-facing start controls and dedicated shore art remain open.
+The planner now provides player-facing start controls. The first shore art pass
+is recorded above.
 
 **December 21 VS-A1 topology decision, local BevBranch.** The user selected
 scenario-owned wrapping and bounded island maps. Forest Edge retains its

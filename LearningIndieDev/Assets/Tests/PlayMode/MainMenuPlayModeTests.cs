@@ -500,6 +500,64 @@ namespace SaltyGame.PlayModeTests
         public IEnumerator ProceduralIslandLaunchesFromMainMenuWithBoundedCoast() =>
             LaunchRabbitJourney(waterPreset: WaterMapPreset.Island);
 
+        [UnityTest]
+        public IEnumerator PlannerWaterSurvivesProfileJourneyLaunch()
+        {
+            ClearProfiles();
+            try
+            {
+                yield return LoadMainMenu();
+                var menu = FindViewModel();
+                SetProperty(menu, "ProfileNameInput", "Water preview proof");
+                ExecuteCommand(menu, "OpenProfileSelectionCommand");
+                ExecuteCommand(menu, "CreateInitialProfileCommand");
+                var profileId = GameObject.Find("Main Camera").GetComponent<Helper_ProfileSession>().Current.ProfileId;
+                ExecuteCommand(menu, "ContinueCommand");
+                var deadline = Time.realtimeSinceStartup + 5f;
+                while (SceneManager.GetActiveScene().name != DesktopScene && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(DesktopScene));
+                var desktop = GameObject.Find("GalapagOS Desktop Test Camera");
+                var session = desktop.GetComponent<Helper_ProfileSession>();
+                session.SetPlaytimeTracking(false);
+                Assert.That(session.Current.ProfileId, Is.EqualTo(profileId));
+                var planner = desktop.GetComponent("SaltyGame.VM_GalapagOS_Desktop");
+                SendPlannerCommand(planner, "OpenDesktopIconCommand", "Expedition Planner / Launchpad");
+                ExecuteCommand(planner, "ContinuePlannerCommand");
+                ExecuteCommand(planner, "ContinuePlannerCommand");
+                SendPlannerCommand(planner, "SelectPlannerWaterCommand", "River");
+                SetProperty(planner, "PlannerSeedText", "10115");
+                ExecuteCommand(planner, "LaunchPlannerCommand");
+                GalapagOSVisualAcceptanceTests.ChooseFirstForestEdgeCycle(desktop.GetComponent("SaltyGame.VM_SimulationShell"));
+                var preview = desktop.GetComponent<SpeciesSimulationPreview>();
+                preview.PauseSimulation();
+                Assert.That(preview.Run.Seed, Is.EqualTo(10115));
+                Assert.That(preview.Run.Cells.WrapEdges, Is.True);
+                var data = preview.SelectedScenario.CreateRuntimeData().WithLaunchWater(
+                    new ProceduralWaterSettings(WaterMapPreset.River));
+                var expected = ProceduralWaterGenerator.Generate(data.Topology, data.ProceduralWater, 10115);
+                foreach (var p in data.Topology.PlayableCoordinates)
+                {
+                    var actual = preview.Run.Cells.GetCell(p.x, p.y).TerrainId;
+                    var kind = expected.GetCell(p.x, p.y);
+                    if (kind == WaterMapCell.Water) Assert.That(actual, Is.EqualTo(TerrainIds.Water));
+                    else if (kind == WaterMapCell.Shore) Assert.That(actual, Is.EqualTo(TerrainIds.Shore));
+                    else Assert.That(actual, Is.Not.EqualTo(TerrainIds.Water).And.Not.EqualTo(TerrainIds.Shore));
+                }
+                var output = GalapagOSVisualAcceptanceTests.TryGetVisualOutputDirectory();
+                if (output != null)
+                    yield return GalapagOSVisualAcceptanceTests.CaptureCamera(output, "planner-river-journey",
+                        GameObject.Find("GalapagOS Simulation View").GetComponent<Camera>());
+            }
+            finally { ClearProfiles(); }
+        }
+
+        static void SendPlannerCommand(Component planner, string property, string argument)
+        {
+            var command = GetCommand(planner, property);
+            Assert.That((bool)command.GetType().GetMethod("CanExecute").Invoke(command, new object[] { argument }), Is.True);
+            command.GetType().GetMethod("Execute").Invoke(command, new object[] { argument });
+        }
+
         private static IEnumerator LaunchRabbitJourney(MapTopologyDefinition.FixedShape? shape = null,
             WaterMapPreset? waterPreset = null)
         {

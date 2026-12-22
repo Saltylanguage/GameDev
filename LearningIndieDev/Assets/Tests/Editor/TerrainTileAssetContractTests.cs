@@ -18,6 +18,7 @@ namespace SaltyGame.EditorTests
 
         [TestCase(TerrainVisualFamily.Grass)]
         [TestCase(TerrainVisualFamily.Water)]
+        [TestCase(TerrainVisualFamily.Shore)]
         public void SharedVertexTilesPreserveEveryCompatibleEdge(TerrainVisualFamily family)
         {
             var masks = Enumerable.Range(0, 16).Select(state =>
@@ -32,12 +33,13 @@ namespace SaltyGame.EditorTests
             Assert.That(masks.Distinct().Count(), Is.EqualTo(16));
             var textures = new System.Collections.Generic.Dictionary<int, Texture2D>();
             var isWater = family == TerrainVisualFamily.Water;
-            var atlas = isWater ? AssetDatabase.LoadAssetAtPath<SpriteAtlas>(AtlasPath) : null;
+            var isOverlay = isWater || family == TerrainVisualFamily.Shore;
+            var atlas = isOverlay ? AssetDatabase.LoadAssetAtPath<SpriteAtlas>(AtlasPath) : null;
             bool IsCovered(int mask, int x, int y)
             {
                 if (!textures.TryGetValue(mask, out var texture)) return false;
                 var color = texture.GetPixel(x, y);
-                return isWater ? color.a > 0f : IsGrass(color);
+                return isOverlay ? color.a > 0f : IsGrass(color);
             }
 
             try
@@ -47,12 +49,12 @@ namespace SaltyGame.EditorTests
                     if (isWater && mask == 0) continue;
                     var name = TerrainTileResolver.GetTerrainSpriteName(family, mask);
                     var path = $"{TileRoot}/{family}/{name}.png";
-                    if (isWater)
+                    if (isOverlay)
                     {
                         AssertTile(path);
                         Assert.That(AssetDatabase.GetLabels(AssetImporter.GetAtPath(path)), Does.Contain("Noesis"));
                         var sprite = atlas.GetSprite(name);
-                        Assert.That(sprite, Is.Not.Null, $"Missing packed water tile '{name}'.");
+                        Assert.That(sprite, Is.Not.Null, $"Missing packed {family} tile '{name}'.");
                         UnityEngine.Object.DestroyImmediate(sprite);
                     }
                     var texture = new Texture2D(64, 64);
@@ -87,6 +89,12 @@ namespace SaltyGame.EditorTests
         public void GrassTilesMatchTheRuntimeMaskContract()
         {
             AssertFamily(TerrainVisualFamily.Grass);
+        }
+
+        [Test]
+        public void ShoreTilesMatchTheRuntimeMaskContract()
+        {
+            AssertFamily(TerrainVisualFamily.Shore);
         }
 
         [Test]

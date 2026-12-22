@@ -6,6 +6,26 @@ namespace SaltyGame.Tests
     public sealed class ForestEdgeFlourishResolverTests
     {
         [Test]
+        public void ShoreOnlyShowsShrubFlourishes()
+        {
+            var shore = SpeciesCell.FromTerrain(TerrainDefaults.Shore);
+            var edge = SimulationCellSnapshot.Create(shore, 127);
+            var full = SimulationCellSnapshot.Create(shore, TerrainTileResolver.FullMask);
+            var shrubs = 0;
+            for (var y = 0; y < 64; y++)
+            for (var x = 0; x < 64; x++)
+            {
+                foreach (var cell in new[] { edge, full })
+                {
+                    var index = ForestEdgeFlourishResolver.Resolve(cell, x, y);
+                    Assert.That(index == -1 || (index >= 1 && index <= 3), Is.True);
+                    if (index >= 0) shrubs++;
+                }
+            }
+            Assert.That(shrubs, Is.GreaterThan(0));
+        }
+
+        [Test]
         public void ShrubsCanCoverGrassEdgesAndFlourishesRemainStableUnderAnimals()
         {
             var grass = SpeciesCell.Grass(96);

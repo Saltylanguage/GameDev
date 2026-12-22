@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using UnityEngine;
 
 namespace SaltyGame
 {
@@ -49,22 +50,29 @@ namespace SaltyGame
                 var x = position.x;
                 var y = position.y;
                 var cell = cells.GetCell(x, y);
-                var shore = cell.IsPassable && (cell.TerrainId == TerrainIds.Shore
-                    || IsWater(x - 1, y) || IsWater(x + 1, y) || IsWater(x, y - 1) || IsWater(x, y + 1));
+                // The inland half of a wide beach remains walkable, but drinking requires
+                // an actual neighboring water cell. Diagonal contacts close the coast corners.
+                var shore = cell.IsPassable && (IsWater(x, y, Vector2Int.left) || IsWater(x, y, Vector2Int.right)
+                    || IsWater(x, y, Vector2Int.down) || IsWater(x, y, Vector2Int.up)
+                    || IsWater(x, y, new Vector2Int(-1, -1)) || IsWater(x, y, new Vector2Int(-1, 1))
+                    || IsWater(x, y, new Vector2Int(1, -1)) || IsWater(x, y, new Vector2Int(1, 1)));
                 shores[x + y * cells.Width] = shore;
                 hasWater |= shore;
             }
 
-            bool IsWater(int x, int y)
+            bool IsWater(int x, int y, Vector2Int direction)
             {
-                if (!cells.IsInBounds(x, y))
+                if (cells.Topology.TryResolveOffset(x, y, direction, out var neighbor))
+                    return cells.GetCell(neighbor.x, neighbor.y).TerrainId == TerrainIds.Water;
+                x += direction.x;
+                y += direction.y;
+                if (!cells.IsInBounds(x, y) && cells.WrapEdges)
                 {
-                    if (!cells.WrapEdges) return false;
-                    // Water can border a shore across a wrapped screen edge even when
-                    // the water cell itself is outside the playable land topology.
                     x = (x % cells.Width + cells.Width) % cells.Width;
                     y = (y % cells.Height + cells.Height) % cells.Height;
                 }
+                if (!cells.IsInBounds(x, y)) return false;
+                // Non-playable space also borders the coast on shaped maps.
                 return !cells.IsPlayableCell(x, y) || cells.GetCell(x, y).TerrainId == TerrainIds.Water;
             }
         }

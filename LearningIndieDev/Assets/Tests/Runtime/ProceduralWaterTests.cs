@@ -12,6 +12,15 @@ namespace SaltyGame.Tests
         static readonly Vector2Int[] Directions =
             { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down };
 
+        static bool HasWaterWithin(ProceduralWaterMap map, IGridTopology topology, int x, int y, int radius)
+        {
+            for (var dy = -radius; dy <= radius; dy++)
+            for (var dx = -radius; dx <= radius; dx++)
+                if ((dx != 0 || dy != 0) && topology.TryResolveOffset(x, y, new Vector2Int(dx, dy), out var neighbor)
+                    && map.GetCell(neighbor.x, neighbor.y) == WaterMapCell.Water) return true;
+            return false;
+        }
+
         static CellularSimData Data(ProceduralWaterSettings water, bool wrap = false)
         {
             return new CellularSimData(40, 24, new Dictionary<SpeciesId, float>(),
@@ -46,19 +55,120 @@ namespace SaltyGame.Tests
                 if (cell == WaterMapCell.Water) water++;
                 if (cell == WaterMapCell.Shore) shore++;
                 if (cell != WaterMapCell.Shore) continue;
-                var touchesWater = false;
-                foreach (var direction in Directions)
-                {
-                    var nx = x + direction.x;
-                    var ny = y + direction.y;
-                    if (nx >= 0 && nx < first.Width && ny >= 0 && ny < first.Height)
-                        touchesWater |= first.GetCell(nx, ny) == WaterMapCell.Water;
-                }
-                Assert.That(touchesWater, Is.True);
+                Assert.That(HasWaterWithin(first, topology, x, y, ProceduralWaterGenerator.OceanShoreWidth), Is.True);
             }
             Assert.That(water, Is.GreaterThan(0));
             Assert.That(shore, Is.GreaterThan(0));
             Assert.That(differences, Is.GreaterThan(0));
+        }
+
+        [TestCase(WaterMapPreset.Pond, false)]
+        [TestCase(WaterMapPreset.Lake, false)]
+        [TestCase(WaterMapPreset.River, false)]
+        [TestCase(WaterMapPreset.River, true)]
+        public void InlandShoreIsCompleteAndOneCellWide(WaterMapPreset preset, bool wrap)
+        {
+            var topology = new RectangularGridTopology(40, 24, wrap);
+            var settings = new ProceduralWaterSettings(preset);
+            for (var seed = 10100; seed < 10112; seed++)
+            {
+                var map = ProceduralWaterGenerator.Generate(topology, settings, seed);
+                var shore = 0;
+                foreach (var position in topology.PlayableCoordinates)
+                {
+                    var cell = map.GetCell(position.x, position.y);
+                    if (cell == WaterMapCell.Water) continue;
+                    var touchesWater = Directions.Any(direction => topology.TryResolveOffset(position.x, position.y, direction, out var neighbor)
+                        && map.GetCell(neighbor.x, neighbor.y) == WaterMapCell.Water);
+                    Assert.That(cell == WaterMapCell.Shore, Is.EqualTo(touchesWater),
+                        $"Seed {seed}, cell {position}");
+                    if (cell == WaterMapCell.Shore) shore++;
+                }
+                Assert.That(shore, Is.GreaterThan(0), $"Seed {seed}");
+            }
+        }
+
+        [Test]
+        public void IslandHasACompleteTwoCellOceanCoast()
+        {
+            var topology = new RectangularGridTopology(40, 24, false);
+            var map = ProceduralWaterGenerator.Generate(topology, new ProceduralWaterSettings(WaterMapPreset.Island), 10100);
+            var secondBand = 0;
+            var interior = 0;
+            foreach (var position in topology.PlayableCoordinates)
+            {
+                var cell = map.GetCell(position.x, position.y);
+                if (cell == WaterMapCell.Water) continue;
+                var adjacent = HasWaterWithin(map, topology, position.x, position.y, 1);
+                var near = adjacent || Directions.Any(direction => topology.TryResolveOffset(position.x, position.y, direction, out var neighbor)
+                    && map.GetCell(neighbor.x, neighbor.y) != WaterMapCell.Water
+                    && HasWaterWithin(map, topology, neighbor.x, neighbor.y, 1));
+                Assert.That(cell == WaterMapCell.Shore, Is.EqualTo(near), $"Cell {position}");
+                if (near && !adjacent) secondBand++;
+                if (!near) interior++;
+            }
+            Assert.That(secondBand, Is.GreaterThan(0));
+            Assert.That(interior, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void ShapedMapHasWideOuterCoastAndNarrowInteriorWaterEvenWithoutAPreset()
+        {
+            var positions = new List<Vector2Int>();
+            for (var y = 2; y <= 14; y++)
+            for (var x = 2; x <= 14; x++)
+                if (x != 8 || y != 8) positions.Add(new Vector2Int(x, y));
+            var topology = new MapTopology(17, 17, positions, wrapEdges: false);
+            var map = ProceduralWaterGenerator.Generate(topology, new ProceduralWaterSettings(WaterMapPreset.None), 10100);
+            Assert.That(map.GetCell(2, 8), Is.EqualTo(WaterMapCell.Shore));
+            Assert.That(map.GetCell(3, 8), Is.EqualTo(WaterMapCell.Shore));
+            Assert.That(map.GetCell(4, 8), Is.EqualTo(WaterMapCell.Land));
+            Assert.That(map.GetCell(8, 8), Is.EqualTo(WaterMapCell.Water));
+            Assert.That(map.GetCell(7, 8), Is.EqualTo(WaterMapCell.Shore));
+            Assert.That(map.GetCell(7, 7), Is.EqualTo(WaterMapCell.Land));
+            Assert.That(map.GetCell(6, 6), Is.EqualTo(WaterMapCell.Land));
+
+            var data = new CellularSimData(17, 17, new Dictionary<SpeciesId, float>(), SpeciesRuleDefaults.Create(), 30f, 0.1f,
+                startingPopulations: new Dictionary<SpeciesId, int> { [SpeciesIds.Herbivore] = 40 }, topology: topology);
+            var grid = SpeciesInitialGridFactory.Create(data, 10100);
+            var shoreCreatures = 0;
+            foreach (var position in topology.PlayableCoordinates)
+            {
+                if (map.GetCell(position.x, position.y) != WaterMapCell.Shore) continue;
+                var cell = grid.GetCell(position.x, position.y);
+                Assert.That(cell.TerrainId, Is.EqualTo(TerrainIds.Shore));
+                if (cell.IsCreature) shoreCreatures++;
+            }
+            Assert.That(shoreCreatures, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void NarrowLandmassKeepsInteriorForPlants()
+        {
+            var positions = new List<Vector2Int>();
+            for (var y = 2; y <= 4; y++)
+            for (var x = 2; x <= 10; x++)
+                positions.Add(new Vector2Int(x, y));
+            var topology = new MapTopology(13, 7, positions, wrapEdges: false);
+            var map = ProceduralWaterGenerator.Generate(topology, new ProceduralWaterSettings(WaterMapPreset.None), 10100);
+            Assert.That(map.GetCell(6, 2), Is.EqualTo(WaterMapCell.Shore));
+            Assert.That(map.GetCell(6, 4), Is.EqualTo(WaterMapCell.Shore));
+            Assert.That(map.GetCell(6, 3), Is.EqualTo(WaterMapCell.Land));
+        }
+
+        [Test]
+        public void DiagonalOceanCoastDoesNotGrowASecondDiagonalBand()
+        {
+            var positions = new List<Vector2Int>();
+            for (var y = 0; y < 15; y++)
+            for (var x = 0; x < 15; x++)
+                if (x + y >= 12) positions.Add(new Vector2Int(x, y));
+            var topology = new MapTopology(15, 15, positions, wrapEdges: false);
+            var map = ProceduralWaterGenerator.Generate(topology, new ProceduralWaterSettings(WaterMapPreset.None), 10100);
+            Assert.That(map.GetCell(6, 6), Is.EqualTo(WaterMapCell.Shore));
+            Assert.That(map.GetCell(7, 6), Is.EqualTo(WaterMapCell.Shore));
+            Assert.That(map.GetCell(7, 7), Is.EqualTo(WaterMapCell.Shore));
+            Assert.That(map.GetCell(8, 7), Is.EqualTo(WaterMapCell.Land));
         }
 
         [Test]
@@ -165,6 +275,41 @@ namespace SaltyGame.Tests
             }
         }
 
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void RiverFollowsPlayableCoastsAroundHoles(bool wrap, bool vertical)
+        {
+            var cells = new List<Vector2Int>();
+            for (var y = 1; y < 23; y++)
+            for (var x = 1; x < 39; x++)
+                if (x < 17 || x > 22 || y < 9 || y > 14) cells.Add(new Vector2Int(x, y));
+            var topology = new MapTopology(40, 24, cells, wrapEdges: wrap);
+            var settings = new ProceduralWaterSettings(WaterMapPreset.River, riverWidth: 3, riverRunsVertically: vertical);
+            for (var seed = 10100; seed < 10110; seed++)
+            {
+                var map = ProceduralWaterGenerator.Generate(topology, settings, seed);
+                var repeat = ProceduralWaterGenerator.Generate(topology, settings, seed);
+                var water = new HashSet<Vector2Int>(cells.Where(p => map.GetCell(p.x, p.y) == WaterMapCell.Water));
+                Assert.That(water, Is.Not.Empty);
+                Assert.That(water.Any(p => (vertical ? p.y : p.x) == 1), Is.True);
+                Assert.That(water.Any(p => (vertical ? p.y : p.x) == (vertical ? 22 : 38)), Is.True);
+                foreach (var p in cells) Assert.That(repeat.GetCell(p.x, p.y), Is.EqualTo(map.GetCell(p.x, p.y)));
+                var visited = new HashSet<Vector2Int>();
+                var queue = new Queue<Vector2Int>();
+                queue.Enqueue(water.First());
+                while (queue.Count > 0)
+                {
+                    var p = queue.Dequeue();
+                    if (!visited.Add(p)) continue;
+                    foreach (var direction in Directions)
+                        if (topology.TryResolveOffset(p.x, p.y, direction, out var next) && water.Contains(next)) queue.Enqueue(next);
+                }
+                Assert.That(visited.Count, Is.EqualTo(water.Count), $"Disconnected river at seed {seed}");
+            }
+        }
+
         [Test]
         public void GeneratedTerrainIsUsedForPlacementMovementRenderingAndReplay()
         {
@@ -227,6 +372,26 @@ namespace SaltyGame.Tests
             Assert.That(Data(null).ProceduralWater, Is.Null);
         }
 
+        [Test]
+        public void LaunchWaterOverridesPreserveTheScenarioAndBoundIslands()
+        {
+            var scenario = Data(null, false);
+            var island = new ProceduralWaterSettings(WaterMapPreset.Island, sizePercent: 55);
+            var launch = new SimulationLaunchRequest("profile", "scenario", "rabbit", 10100,
+                proceduralWaterOverride: island);
+            var bounded = scenario.WithLaunchWater(launch.ProceduralWaterOverride);
+            Assert.That(scenario.WrapEdges, Is.False);
+            Assert.That(scenario.ProceduralWater, Is.Null);
+            Assert.That(bounded.WrapEdges, Is.False);
+            Assert.That(bounded.ProceduralWater.Preset, Is.EqualTo(WaterMapPreset.Island));
+            Assert.That(bounded.ProceduralWater.SizePercent, Is.EqualTo(55));
+            Assert.That(bounded.Copy().Fingerprint, Is.EqualTo(bounded.Fingerprint));
+            Assert.That(bounded.WithLaunchWater(new ProceduralWaterSettings(WaterMapPreset.None)).ProceduralWater, Is.Null);
+            var wrapped = Data(null, true);
+            Assert.Throws<ArgumentException>(() => wrapped.WithLaunchWater(island));
+            Assert.That(wrapped.WithLaunchWater(new ProceduralWaterSettings(WaterMapPreset.River)).WrapEdges, Is.True);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void CreaturesCanEnterShoreButCannotEnterWater(bool shore)
@@ -247,8 +412,9 @@ namespace SaltyGame.Tests
             Assert.That(next.GetCell(0, 0).IsCreature, Is.EqualTo(!shore));
         }
 
-        [Test]
-        public void AuthoredShoreProvidesDrinkingAtARemappedSeam()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ShoreAndWaterFacingGrassProvideDrinkingAtARemappedSeam(bool useShore)
         {
             var positions = new List<Vector2Int>();
             for (var y = 0; y < 6; y++)
@@ -259,7 +425,7 @@ namespace SaltyGame.Tests
                 new MapBoundaryConnection(new Vector2Int(0, 3), Vector2Int.left, new Vector2Int(9, 4)),
             }, wrapEdges: true, useSavedConnections: true);
             var cells = new Grid<SpeciesCell>(10, 6, topology);
-            var shore = SpeciesCell.FromTerrain(TerrainDefaults.Shore);
+            var shore = SpeciesCell.FromTerrain(useShore ? TerrainDefaults.Shore : TerrainDefaults.Grass);
             cells.SetCell(0, 3, shore.WithEntity(SpeciesIds.Herbivore, 10, 20, 0, 0, 0f));
             cells.SetCell(9, 4, SpeciesCell.FromTerrain(TerrainDefaults.Water));
             var none = new GridPattern(Array.Empty<Vector2Int>());
@@ -278,6 +444,29 @@ namespace SaltyGame.Tests
             while (run.Tick < 146) Assert.That(runner.AdvanceOneTick(), Is.True);
             Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out needs), Is.True);
             Assert.That(needs.TicksWithoutWater, Is.LessThan(4));
+        }
+
+        [Test]
+        public void InnerOceanShoreDoesNotAllowDrinkingThroughTheOuterBand()
+        {
+            var cells = new Grid<SpeciesCell>(5, 3, wrapEdges: false);
+            cells.SetCell(0, 1, SpeciesCell.FromTerrain(TerrainDefaults.Water));
+            cells.SetCell(1, 1, SpeciesCell.FromTerrain(TerrainDefaults.Shore));
+            cells.SetCell(2, 1, SpeciesCell.FromTerrain(TerrainDefaults.Shore)
+                .WithEntity(SpeciesIds.Herbivore, 10, 20, 0, 0, 0f));
+            var none = new GridPattern(Array.Empty<Vector2Int>());
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [SpeciesIds.Herbivore] = new SpeciesRules(0f, none, none, 0, none, 0, none, null,
+                    none, 0, 0f, metabolism: 0),
+            };
+            var run = new SimulationRunState(cells, SpeciesIds.Herbivore, 10100, 30f, enableSurvivalNeeds: true);
+            var runner = new SpeciesSimulationRunner(run, rules, 0.1f);
+            while (run.Tick < 145) Assert.That(runner.AdvanceOneTick(), Is.True);
+            var animal = run.Cells.GetCell(2, 1);
+            Assert.That(animal.BehaviorState, Is.EqualTo(SpeciesBehaviorState.SeekingWater));
+            Assert.That(run.TryGetCreatureNeeds(animal.EntityId, out var needs), Is.True);
+            Assert.That(needs.TicksWithoutWater, Is.GreaterThanOrEqualTo(140));
         }
     }
 }

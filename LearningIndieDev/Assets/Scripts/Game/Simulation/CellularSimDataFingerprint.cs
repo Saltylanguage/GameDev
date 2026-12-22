@@ -39,6 +39,11 @@ namespace SaltyGame
                 Append(canonical, water.RiverRunsVertically);
                 Append(canonical, water.SeedOffset);
             }
+            else if (data.Topology.CellCount < checked(data.Width * data.Height))
+            {
+                canonical.Append("outerShore|");
+                Append(canonical, ProceduralWaterGenerator.Version);
+            }
 
             canonical.Append("probabilities[");
             foreach (var entry in Sort(data.StartingProbabilities))

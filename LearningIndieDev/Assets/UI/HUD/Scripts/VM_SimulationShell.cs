@@ -308,7 +308,7 @@ namespace SaltyGame
 
         static string[] CreateTerrainSpriteNames()
         {
-            var names = new string[TerrainTileResolver.AllValidMasks.Count * 3];
+            var names = new string[TerrainTileResolver.AllValidMasks.Count * 4];
             for (var index = 0; index < TerrainTileResolver.AllValidMasks.Count; index++)
             {
                 var mask = TerrainTileResolver.AllValidMasks[index];
@@ -317,6 +317,8 @@ namespace SaltyGame
                     TerrainTileResolver.GetTerrainSpriteName(TerrainVisualFamily.Desert, mask);
                 names[index + TerrainTileResolver.AllValidMasks.Count * 2] =
                     TerrainTileResolver.GetTerrainSpriteName(TerrainVisualFamily.Water, mask);
+                names[index + TerrainTileResolver.AllValidMasks.Count * 3] =
+                    TerrainTileResolver.GetTerrainSpriteName(TerrainVisualFamily.Shore, mask);
             }
 
             return names;
@@ -336,6 +338,7 @@ namespace SaltyGame
         CroppedBitmap[] grassTerrainTiles;
         CroppedBitmap[] desertTerrainTiles;
         CroppedBitmap[] waterTerrainTiles;
+        CroppedBitmap[] shoreTerrainTiles;
         CroppedBitmap[] forestEdgeFlourishes;
         bool warnedMissingAtlases;
         SpeciesPreviewState lastState;
@@ -1071,6 +1074,7 @@ namespace SaltyGame
             ? forestEdgeFlourishes : null;
         internal CroppedBitmap[] DesertTerrainTiles => desertTerrainTiles;
         internal CroppedBitmap[] WaterTerrainTiles => waterTerrainTiles;
+        internal CroppedBitmap[] ShoreTerrainTiles => shoreTerrainTiles;
 
         public void Initialize(
             SpeciesSimulationPreview simulationPreview,
@@ -1154,6 +1158,7 @@ namespace SaltyGame
             grassTerrainTiles = null;
             desertTerrainTiles = null;
             waterTerrainTiles = null;
+            shoreTerrainTiles = null;
             forestEdgeFlourishes = null;
             warnedMissingAtlases = false;
             PrepareSpriteVisuals();
@@ -1188,6 +1193,8 @@ namespace SaltyGame
                 desertTerrainTiles = SliceTerrainTiles(allTerrainTiles, TerrainTileResolver.AllValidMasks.Count);
                 var waterTiles = SliceTerrainTiles(allTerrainTiles, TerrainTileResolver.AllValidMasks.Count * 2);
                 waterTerrainTiles = waterTiles[TerrainTileResolver.FullMask] != null ? waterTiles : null;
+                var shoreTiles = SliceTerrainTiles(allTerrainTiles, TerrainTileResolver.AllValidMasks.Count * 3);
+                shoreTerrainTiles = HasAllGrassTiles(shoreTiles) ? shoreTiles : null;
             }
 
             var hasAllGrassTiles = HasAllGrassTiles(grassTerrainTiles);

@@ -15,9 +15,10 @@ namespace SaltyGame
 
             var random = new Random(runSeed);
             var grid = new Grid<SpeciesCell>(data.Width, data.Height, data.Topology);
-            if (data.ProceduralWater != null)
+            if (data.ProceduralWater != null || data.Topology.CellCount < checked(data.Width * data.Height))
             {
-                var waterMap = ProceduralWaterGenerator.Generate(data.Topology, data.ProceduralWater, runSeed);
+                var settings = data.ProceduralWater ?? new ProceduralWaterSettings(WaterMapPreset.None);
+                var waterMap = ProceduralWaterGenerator.Generate(data.Topology, settings, runSeed);
                 foreach (var position in data.Topology.PlayableCoordinates)
                 {
                     var kind = waterMap.GetCell(position.x, position.y);
@@ -268,7 +269,8 @@ namespace SaltyGame
         static SpeciesCell CreateCell(CellularSimData data, SpeciesId species, SpeciesCell ground)
         {
             var rules = data.SpeciesRules[species];
-            if (data.ProceduralWater != null && !rules.IsPlant && species != SpeciesIds.Plant)
+            if ((data.ProceduralWater != null || ground.TerrainId == TerrainIds.Shore)
+                && !rules.IsPlant && species != SpeciesIds.Plant)
             {
                 var energy = rules.MaximumEnergy > 0
                     ? Math.Min(rules.MaximumEnergy, rules.StartingEnergy)

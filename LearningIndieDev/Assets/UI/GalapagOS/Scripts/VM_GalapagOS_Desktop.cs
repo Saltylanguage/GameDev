@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace SaltyGame
 {
-    public sealed class VM_GalapagOS_Desktop : MonoBehaviour, INotifyPropertyChanged
+    public sealed partial class VM_GalapagOS_Desktop : MonoBehaviour, INotifyPropertyChanged
     {
         const string VolumePreference = "GalapagOS.MasterVolume";
         const string MutePreference = "GalapagOS.Muted";
@@ -106,7 +106,7 @@ namespace SaltyGame
         public Visibility PlannerFoxVisibility => PlannerExtraStartingFox ? Visibility.Collapsed : Visibility.Visible;
         public Visibility PlannerDeerVisibility => PlannerOwlVisibility;
         public Visibility PlannerWolfVisibility => PlannerOwlVisibility;
-        public string PlannerStepLabel => plannerStep == 0 ? "1 / 3 · SCENARIO" : plannerStep == 1 ? "2 / 3 · PLAYER SPECIES" : "3 / 3 · TEST OPTIONS";
+        public string PlannerStepLabel => plannerStep == 0 ? "1 / 3 · SCENARIO" : plannerStep == 1 ? "2 / 3 · PLAYER SPECIES" : "3 / 3 · WATER & OPTIONS";
         public bool UseTestMutation
         {
             get => useTestMutation;
@@ -148,6 +148,7 @@ namespace SaltyGame
 
         void OnDestroy()
         {
+            ReleasePlannerWaterPreview();
             if (profileSession != null)
                 profileSession.SnapshotChanged -= HandleProfileSnapshotChanged;
         }
@@ -173,9 +174,10 @@ namespace SaltyGame
             SetGameSpeedCommand = new DelegateCommand(SetGameSpeed);
             SelectPlannerScenarioCommand = new DelegateCommand(SelectPlannerScenario);
             SelectPlannerSpeciesCommand = new DelegateCommand(SelectPlannerSpecies);
+            InitializePlannerWaterCommands();
             ContinuePlannerCommand = new DelegateCommand(() => SetPlannerStep(Math.Min(2, plannerStep + 1)));
             BackPlannerCommand = new DelegateCommand(() => SetPlannerStep(Math.Max(0, plannerStep - 1)));
-            LaunchPlannerCommand = new DelegateCommand(() => simulationLauncher?.Invoke(true));
+            LaunchPlannerCommand = new DelegateCommand(() => simulationLauncher?.Invoke(true), () => CanLaunchPlannerWater);
             AudioListener.volume = SavedAudioVolume;
         }
 
@@ -284,6 +286,7 @@ namespace SaltyGame
 
         void NotifyPlannerSelectionChanged()
         {
+            RefreshPlannerWaterPreview();
             OnPropertyChanged(nameof(PlannerScenarioId));
             OnPropertyChanged(nameof(PlannerExtraStartingFox));
             OnPropertyChanged(nameof(PlannerScenarioChoiceId));
@@ -597,7 +600,7 @@ namespace SaltyGame
                         ? Mathf.Clamp(Screen.width - 120f, 1120f, 1480f)
                         : isSettings
                             ? Mathf.Clamp(Screen.width - 220f, 1000f, 1280f)
-                : isExpeditionPlanner ? 840f : 620f;
+                : isExpeditionPlanner ? 1200f : 620f;
             Height = isGeneLab
                 ? 820f
                 : isFieldGuide
@@ -606,14 +609,16 @@ namespace SaltyGame
                         ? Mathf.Clamp(Screen.height - 148f, 620f, 840f)
                         : isSettings
                             ? Mathf.Clamp(Screen.height - 180f, 560f, 760f)
-                : isExpeditionPlanner ? 460f : 300f;
+                : isExpeditionPlanner ? 760f : 300f;
             Left = isGeneLab
                 ? 235f
+                : isExpeditionPlanner ? (1920f - Width) * 0.5f
                 : isFieldGuide || isSettings || isSpeciesCollection
                 ? Mathf.Max(24f, (Screen.width - Width) * 0.5f)
                 : left;
             Top = isGeneLab
                 ? 92f
+                : isExpeditionPlanner ? 110f
                 : isFieldGuide || isSettings || isSpeciesCollection
                 ? Mathf.Max(24f, (Screen.height - 76f - Height) * 0.5f)
                 : top;

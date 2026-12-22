@@ -8,15 +8,22 @@ namespace SaltyGame
         Desert,
         Grass,
         Water,
+        Shore,
     }
 
     public static class TerrainVisualFamilies
     {
         public static bool TryGet(TerrainId terrainId, out TerrainVisualFamily family)
         {
-            if (terrainId == TerrainIds.Grass || terrainId == TerrainIds.Shore)
+            if (terrainId == TerrainIds.Grass)
             {
                 family = TerrainVisualFamily.Grass;
+                return true;
+            }
+
+            if (terrainId == TerrainIds.Shore)
+            {
+                family = TerrainVisualFamily.Shore;
                 return true;
             }
 
@@ -194,6 +201,8 @@ namespace SaltyGame
         {
             var isPlayable = cells.TryGetCell(x, y, out var cell);
             if (family == TerrainVisualFamily.Water) return !isPlayable || cell.TerrainId == TerrainIds.Water;
+            // Shore overlays the existing grass base, so missing shore art retains a visible land surface.
+            if (family == TerrainVisualFamily.Grass && isPlayable && cell.TerrainId == TerrainIds.Shore) return true;
 
             return isPlayable
                 && TerrainVisualFamilies.TryGet(cell.TerrainId, out var cellFamily)

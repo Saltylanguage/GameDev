@@ -112,6 +112,7 @@ namespace SaltyGame
         CroppedBitmap[] grassTerrainTiles;
         CroppedBitmap[] desertTerrainTiles;
         CroppedBitmap[] waterTerrainTiles;
+        CroppedBitmap[] shoreTerrainTiles;
         CroppedBitmap[] forestEdgeFlourishes;
         SpeciesId playerSpecies;
         float zoom = 1f;
@@ -407,12 +408,13 @@ namespace SaltyGame
         }
 
         public void SetSpriteVisuals(CroppedBitmap[] animals, CroppedBitmap[] grassTerrain,
-            CroppedBitmap[] desertTerrain, CroppedBitmap[] waterTerrain)
+            CroppedBitmap[] desertTerrain, CroppedBitmap[] waterTerrain, CroppedBitmap[] shoreTerrain = null)
         {
             if (ReferenceEquals(animalSprites, animals)
                 && ReferenceEquals(grassTerrainTiles, grassTerrain)
                 && ReferenceEquals(desertTerrainTiles, desertTerrain)
-                && ReferenceEquals(waterTerrainTiles, waterTerrain))
+                && ReferenceEquals(waterTerrainTiles, waterTerrain)
+                && ReferenceEquals(shoreTerrainTiles, shoreTerrain))
             {
                 return;
             }
@@ -421,6 +423,7 @@ namespace SaltyGame
             grassTerrainTiles = grassTerrain;
             desertTerrainTiles = desertTerrain;
             waterTerrainTiles = waterTerrain;
+            shoreTerrainTiles = shoreTerrain;
             InvalidateVisual();
         }
 
@@ -1475,6 +1478,7 @@ namespace SaltyGame
                 context.DrawRectangle(Brushes.SaddleBrown, null, bounds);
                 DrawTerrainFamily(context, grassTerrainTiles, TerrainVisualFamily.Grass, terrainColumns, terrainRows, drawWater);
                 DrawTerrainFamily(context, desertTerrainTiles, TerrainVisualFamily.Desert, terrainColumns, terrainRows, drawWater);
+                DrawTerrainFamily(context, shoreTerrainTiles, TerrainVisualFamily.Shore, terrainColumns, terrainRows, drawWater);
                 if (drawWater)
                 {
                     DrawTerrainFamily(context, waterTerrainTiles, TerrainVisualFamily.Water, terrainColumns, terrainRows, drawWater);

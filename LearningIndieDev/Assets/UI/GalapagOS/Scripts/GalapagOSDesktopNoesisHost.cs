@@ -85,6 +85,7 @@ namespace SaltyGame
 
             view.Content.DataContext = viewModel;
             viewModel.BindSimulationLauncher(OpenSimulation);
+            viewModel.BindPlannerWaterScenarios(simulationPreview?.ScenarioOptions);
             var hasProfileRoute = Helper_SceneTransition.TryConsumeDesktopProfile(out var profileId);
             viewModel.BindProfileSession(profileSession, permanentEconomy: hasProfileRoute);
             if (hasProfileRoute
@@ -287,7 +288,8 @@ namespace SaltyGame
                 simulationViewModel.AnimalSprites,
                 simulationViewModel.GrassTerrainTiles,
                 simulationViewModel.DesertTerrainTiles,
-                simulationViewModel.WaterTerrainTiles);
+                simulationViewModel.WaterTerrainTiles,
+                simulationViewModel.ShoreTerrainTiles);
             simulationBoard.CellSelected += HandleCellSelected;
             simulationBoard.DataContext = simulationBoardViewModel;
             simulationView.Content.DataContext = simulationViewModel;
@@ -387,11 +389,12 @@ namespace SaltyGame
                 profileId,
                 viewModel.PlannerScenarioId,
                 speciesId,
-                VM_ExpeditionSetup.DefaultSeed,
+                viewModel.PlannerSeed,
                 orderedUpgradeSnapshots: mutations,
                 activeGenomeSnapshot: genome,
-                extraStartingFox: viewModel.PlannerExtraStartingFox);
-            signature = $"{profileId}|{launch.ScenarioId}|{launch.ExtraStartingFox}|{speciesId}|{genome.Fingerprint}|{string.Join(",", launch.OrderedUpgradeIds)}";
+                extraStartingFox: viewModel.PlannerExtraStartingFox,
+                proceduralWaterOverride: viewModel.CreatePlannerWaterOverride());
+            signature = $"{profileId}|{launch.ScenarioId}|{launch.ExtraStartingFox}|{speciesId}|{launch.Seed}|{viewModel.PlannerWaterSignature}|{genome.Fingerprint}|{string.Join(",", launch.OrderedUpgradeIds)}";
             return true;
         }
 

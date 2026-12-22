@@ -133,8 +133,15 @@ uncertainty or regression risk.
   same landmass. Replays preserve the original topology and generation inputs.
   The [WTR-01 proof](PROCEDURAL_WATER_DESIGN.md) now generates seeded water on
   scenario layouts and validates river continuity through the actual topology.
-  Islands require bounded scenarios. Player-facing start controls and dedicated
-  shore art remain open for review.
+  Islands require bounded scenarios. Expedition Planner now previews and selects
+  launch-only water settings while preserving scenario wrapping. The shore
+  uses softened historical Desert sand with current Grass transition shapes.
+  Inland shore follows shared water edges for one cell. The outer coast uses
+  up to two cells, with diagonal contact on the first band to close corners.
+  Narrow landmasses retain planting space.
+  Shaped scenarios also receive the outer coast
+  without a water preset. Drinking requires neighboring water. River banks
+  and basin contours have seeded variation. Final visual approval remains open.
   See the [VS-A1 handoff](handoffs/2026-12-21-1524-codex-vs-a1-scenario-owned-water-topology.md).
 
 - **December 2, 2026 shoreline wrapping:** Inland lakes and outer coastlines

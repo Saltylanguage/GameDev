@@ -22,7 +22,8 @@ namespace SaltyGame
             string rulesetFingerprint = "",
             IEnumerable<SpeciesUpgradeSnapshot> orderedUpgradeSnapshots = null,
             GenomeSimulationSnapshot activeGenomeSnapshot = null,
-            bool extraStartingFox = false)
+            bool extraStartingFox = false,
+            ProceduralWaterSettings proceduralWaterOverride = null)
         {
             if (string.IsNullOrWhiteSpace(profileId))
             {
@@ -44,6 +45,7 @@ namespace SaltyGame
             PlayerSpeciesId = playerSpeciesId.Trim();
             Seed = seed;
             ExtraStartingFox = extraStartingFox;
+            ProceduralWaterOverride = proceduralWaterOverride?.Copy();
             RulesetFingerprint = rulesetFingerprint ?? string.Empty;
             ActiveGenomeSnapshot = activeGenomeSnapshot ?? GenomeSimulationSnapshot.Empty;
 
@@ -111,6 +113,7 @@ namespace SaltyGame
         public string PlayerSpeciesId { get; }
         public int Seed { get; }
         public bool ExtraStartingFox { get; }
+        public ProceduralWaterSettings ProceduralWaterOverride { get; }
         public IReadOnlyList<string> OrderedUpgradeIds => orderedUpgradeIds;
         public IReadOnlyList<SpeciesUpgradeSnapshot> OrderedUpgradeSnapshots => orderedUpgradeSnapshots;
         public string RulesetFingerprint { get; }

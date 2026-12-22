@@ -17,12 +17,13 @@ namespace SaltyGame
 
         public static int Resolve(SimulationCellSnapshot cell, int x, int y)
         {
-            if (!cell.IsPassable || cell.TerrainId != TerrainIds.Grass)
+            if (!cell.IsPassable || (cell.TerrainId != TerrainIds.Grass && cell.TerrainId != TerrainIds.Shore))
             {
                 return -1;
             }
 
-            return HabitatCover.ResolveFlourishIndex(x, y, cell.TerrainVariantMask);
+            var index = HabitatCover.ResolveFlourishIndex(x, y, cell.TerrainVariantMask);
+            return cell.TerrainId == TerrainIds.Shore && (index < 1 || index > 3) ? -1 : index;
         }
     }
 }

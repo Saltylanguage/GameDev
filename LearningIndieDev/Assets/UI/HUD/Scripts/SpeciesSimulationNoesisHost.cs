@@ -102,7 +102,8 @@ namespace SaltyGame
                 viewModel.AnimalSprites,
                 viewModel.GrassTerrainTiles,
                 viewModel.DesertTerrainTiles,
-                viewModel.WaterTerrainTiles);
+                viewModel.WaterTerrainTiles,
+                viewModel.ShoreTerrainTiles);
             boardViewModel.PropertyChanged += HandleBoardPropertyChanged;
             viewModel.PropertyChanged += HandleViewModelPropertyChanged;
             ApplyBoardSnapshot();

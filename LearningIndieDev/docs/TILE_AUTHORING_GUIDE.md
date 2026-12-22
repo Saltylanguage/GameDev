@@ -94,3 +94,79 @@ Placement uses the seeded board and a stable board order. It keeps existing
 creatures and terrain resources and only uses suitable unoccupied grass, so a
 board can fit fewer shrubs than the requested count. This proof uses the existing
 Forest Edge shrub sprites. The Rest Stop terrain choice is free for this test.
+
+## Regenerate the shore overlays
+
+The 64px `Shore` sprites use the existing Grass transition shapes and the
+recovered [Desert full texture](../Assets/Art/Terrain/Source/Desert_Full.png).
+The original 128px Desert masks use a different transparent-mask convention.
+The shore overlays retain the current shared-vertex shape contract and draw
+between the grass base and water in the board renderer. The generator softens
+the recovered yellow sand while retaining its grain. The simulation uses a
+one-cell band along the shared edges of inland water and up to a two-cell band
+beside the outer ocean. Ocean corners include diagonal contact, and the second
+band grows across edges. Narrow landmasses retain space for plants.
+
+Generate candidates outside `Assets` from the project directory.
+
+```powershell
+.\tools\Build-ShoreTerrainTiles.ps1 `
+  -SourceSand .\Assets\Art\Terrain\Source\Desert_Full.png `
+  -OutputDirectory .\artifacts\shore-art-review
+```
+
+Inspect the river and pond previews at native scale and in the Unity board.
+After accepting changes, copy the 47 candidates into `Blob/64/Shore` while
+preserving the existing `.meta` GUIDs. Run `TerrainTileAssetContractTests`
+and the graphical `PlannerWater` checks to verify atlas packing, shared edges,
+and the live board. The original sand source stays outside the packed atlas.
+
+Water-edge highlights are generated from the preserved
+[water base sprites](../tools/ArtSources/WaterBase). Generate candidates with
+
+```powershell
+.\tools\Build-WaterEdgeDetails.ps1 `
+  -SourceDirectory .\tools\ArtSources\WaterBase `
+  -OutputDirectory .\artifacts\water-edge-review
+```
+
+The helper keeps the silhouette and the outer four pixels unchanged. Review
+the candidates with the shore and water at play scale, then copy accepted PNGs
+into `Blob/64/Water` while preserving their `.meta` files.
+
+### Edit the shore in LibreSprite
+
+Open [the editable shore sheet](../tools/ArtSources/Shore/Shore_64.ase) in
+LibreSprite. The sheet has 64×64 cells and a transparent background. Keep its
+dimensions and cell positions unchanged. The accompanying
+[manifest](../tools/ArtSources/Shore/Shore_64.json) maps each cell to its tile
+name. A [PNG preview](../tools/ArtSources/Shore/Shore_64.png) is also included.
+
+Save an edited copy outside `Assets`, then split it into candidate tiles from
+the project directory. On this machine LibreSprite is installed at
+`E:\LibreSprite\libresprite.exe`.
+
+```powershell
+.\tools\Review-ShoreInLibreSprite.ps1 -Import `
+  -Sheet .\tools\ArtSources\Shore\Shore_64.ase `
+  -Manifest .\tools\ArtSources\Shore\Shore_64.json `
+  -OutputDirectory .\artifacts\shore-edited-candidates `
+  -LibreSprite 'E:\LibreSprite\libresprite.exe'
+```
+
+Point `-Sheet` at the edited copy when importing changes. The script writes
+PNGs to a fresh candidate directory and leaves Unity `.meta` files alone.
+Review the candidates, copy accepted PNGs over the corresponding files in
+`Assets/Art/Terrain/Blob/64/Shore`, and run the terrain and graphical planner
+checks described above. Preserve shared edges when painting. The generator
+produces the original pass again if run, so keep the edited sheet and accepted
+tiles together when adopting hand edits.
+
+To make a new editable sheet from the current tiles, export to a fresh folder.
+
+```powershell
+.\tools\Review-ShoreInLibreSprite.ps1 -Export `
+  -TilesDirectory .\Assets\Art\Terrain\Blob\64\Shore `
+  -OutputDirectory .\artifacts\shore-sheet-export `
+  -LibreSprite 'E:\LibreSprite\libresprite.exe'
+```

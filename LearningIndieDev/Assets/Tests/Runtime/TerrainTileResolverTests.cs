@@ -144,6 +144,18 @@ namespace SaltyGame.Tests
         }
 
         [Test]
+        public void ShoreOwnsAnOverlayAndRetainsTheGrassBase()
+        {
+            var cells = new Grid<SpeciesCell>(2, 2, (_, _) => SpeciesCell.Empty);
+            cells.SetCell(0, 1, SpeciesCell.Grass(1f));
+            cells.SetCell(1, 1, SpeciesCell.FromTerrain(TerrainDefaults.Shore));
+            Assert.That(TerrainVisualFamilies.Get(TerrainIds.Shore), Is.EqualTo(TerrainVisualFamily.Shore));
+            Assert.That(TerrainTileResolver.GetTerrainSpriteName(TerrainIds.Shore, 255), Is.EqualTo("Shore_255"));
+            Assert.That(TerrainTileResolver.ResolveVertexMask(cells, 1, 1, TerrainVisualFamily.Shore), Is.EqualTo(7));
+            Assert.That(TerrainTileResolver.ResolveVertexMask(cells, 1, 1, TerrainVisualFamily.Grass), Is.EqualTo(199));
+        }
+
+        [Test]
         public void BareUsesGrassNeighborMaskWithoutOwningVisualFamily()
         {
             Assert.That(TerrainVisualFamilies.TryGet(TerrainIds.Bare, out _), Is.False);

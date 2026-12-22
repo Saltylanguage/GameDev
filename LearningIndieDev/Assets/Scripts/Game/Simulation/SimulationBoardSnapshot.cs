@@ -12,6 +12,7 @@ namespace SaltyGame
         readonly int[] grassVertices;
         readonly int[] desertVertices;
         readonly int[] waterVertices;
+        readonly int[] shoreVertices;
         readonly HashSet<int> burrowCellIndices;
         readonly HashSet<int> plantedShrubCellIndices;
         readonly IReadOnlyDictionary<SpeciesId, SpeciesRole> speciesRoles;
@@ -29,6 +30,7 @@ namespace SaltyGame
             int[] grassVertices,
             int[] desertVertices,
             int[] waterVertices,
+            int[] shoreVertices,
             int[] burrowCellIndices,
             TerrainUpgradePlacement plantedShrubs,
             IReadOnlyDictionary<SpeciesId, SpeciesRole> speciesRoles,
@@ -46,6 +48,7 @@ namespace SaltyGame
             this.grassVertices = grassVertices;
             this.desertVertices = desertVertices;
             this.waterVertices = waterVertices;
+            this.shoreVertices = shoreVertices;
             this.burrowCellIndices = new HashSet<int>(burrowCellIndices);
             if (plantedShrubs != null)
             {
@@ -69,6 +72,7 @@ namespace SaltyGame
 
             var cells = new SimulationCellSnapshot[run.Cells.StorageCount];
             var waterTileCount = run.Cells.StorageCount - run.Cells.Count;
+            var hasShore = false;
             for (var y = 0; y < run.Cells.Height; y++)
             {
                 for (var x = 0; x < run.Cells.Width; x++)
@@ -76,6 +80,7 @@ namespace SaltyGame
                     if (!run.Cells.IsPlayableCell(x, y)) continue;
                     var cell = run.Cells.GetCell(x, y);
                     if (cell.TerrainId == TerrainIds.Water) waterTileCount++;
+                    if (cell.TerrainId == TerrainIds.Shore) hasShore = true;
                     var terrainMask = TerrainTileResolver.ResolveTerrainMask(run.Cells, x, y, cell.TerrainId);
                     var cues = cell.IsCreature ? run.GetCreatureBoardCues(cell.EntityId) : CreatureBoardCue.None;
                     var hasTrackingTarget = cell.IsCreature && cell.TrackingTargetEntityId > 0 && cell.TrackingTicksRemaining > 0
@@ -89,6 +94,7 @@ namespace SaltyGame
             var grassVertices = new int[vertexWidth * (run.Cells.Height + 1)];
             var desertVertices = new int[grassVertices.Length];
             var waterVertices = waterTileCount > 0 ? new int[grassVertices.Length] : null;
+            var shoreVertices = hasShore ? new int[grassVertices.Length] : null;
             for (var y = 0; y <= run.Cells.Height; y++)
             for (var x = 0; x <= run.Cells.Width; x++)
             {
@@ -99,6 +105,8 @@ namespace SaltyGame
                 {
                     waterVertices[index] = TerrainTileResolver.ResolveVertexMask(run.Cells, x, y, TerrainVisualFamily.Water);
                 }
+                if (shoreVertices != null)
+                    shoreVertices[index] = TerrainTileResolver.ResolveVertexMask(run.Cells, x, y, TerrainVisualFamily.Shore);
             }
 
             var speciesRoles = new Dictionary<SpeciesId, SpeciesRole>();
@@ -128,6 +136,7 @@ namespace SaltyGame
                 grassVertices,
                 desertVertices,
                 waterVertices,
+                shoreVertices,
                 run.CopyRabbitBurrowCellIndices(),
                 run.PlantedShrubs,
                 speciesRoles,
@@ -173,6 +182,7 @@ namespace SaltyGame
             {
                 TerrainVisualFamily.Grass => grassVertices[index],
                 TerrainVisualFamily.Water => waterVertices?[index] ?? 0,
+                TerrainVisualFamily.Shore => shoreVertices?[index] ?? 0,
                 _ => desertVertices[index],
             };
         }

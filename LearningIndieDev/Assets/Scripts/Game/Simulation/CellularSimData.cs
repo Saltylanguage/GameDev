@@ -222,6 +222,9 @@ namespace SaltyGame
             if (ProceduralWater != null)
             {
                 AddWaterTerrain(TerrainDefaults.Water);
+            }
+            if (ProceduralWater != null || Topology.CellCount < checked(width * height))
+            {
                 AddWaterTerrain(TerrainDefaults.Shore);
             }
 
@@ -493,6 +496,15 @@ namespace SaltyGame
             return new CellularSimData(Width, Height, startingProbabilities, speciesRules,
                 RunDurationSeconds, StepInterval, MaxPopulation, MinPopulation,
                 terrainDefinitions, alphaOffspringRules, startingPopulations, topology: topology, proceduralWater: ProceduralWater);
+        }
+
+        /// <summary>Apply the launch choice without changing the authored scenario.</summary>
+        public CellularSimData WithLaunchWater(ProceduralWaterSettings water)
+        {
+            if (water == null) return Copy();
+            return new CellularSimData(Width, Height, startingProbabilities, speciesRules,
+                RunDurationSeconds, StepInterval, MaxPopulation, MinPopulation,
+                terrainDefinitions, alphaOffspringRules, startingPopulations, topology: Topology, proceduralWater: water);
         }
 
         IGridTopology TopologyForSize(int width, int height)

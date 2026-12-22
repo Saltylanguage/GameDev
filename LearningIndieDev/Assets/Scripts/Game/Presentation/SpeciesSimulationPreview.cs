@@ -443,6 +443,7 @@ namespace SaltyGame
         string rewardMessage;
         Dictionary<SpeciesId, SpeciesRuleDraft> ruleDrafts;
         int runNumber;
+        ProceduralWaterSettings launchWaterOverride;
         bool extraStartingFox;
         bool rewardGranted;
         bool sessionStarted;
@@ -758,6 +759,7 @@ namespace SaltyGame
 
             randomizeSeedOnStart = false;
             seed = launch.Seed;
+            launchWaterOverride = null;
 
             var scenarioIndex = -1;
             for (var index = 0; index < scenarioOptions.Count; index++)
@@ -780,6 +782,21 @@ namespace SaltyGame
 
             if (!TrySelectScenario(scenarioIndex, out validationMessage))
             {
+                return false;
+            }
+
+            try
+            {
+                var waterData = SelectedScenario.CreateRuntimeData().WithLaunchWater(launch.ProceduralWaterOverride);
+                if (waterData.ProceduralWater != null)
+                    ProceduralWaterGenerator.Generate(waterData.Topology, waterData.ProceduralWater, launch.Seed);
+                launchWaterOverride = launch.ProceduralWaterOverride?.Copy();
+                wrapEdges = waterData.WrapEdges;
+            }
+            catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException)
+            {
+                validationMessage = $"The water selection could not be generated: {exception.Message}";
+                settingsMessage = validationMessage;
                 return false;
             }
 
@@ -1001,6 +1018,7 @@ namespace SaltyGame
             }
 
             extraStartingFox = false;
+            launchWaterOverride = null;
             selectedScenarioIndex = scenarioIndex;
             ApplySelectedScenario();
             UseJourneyCadenceForMappedScenario();
@@ -1268,10 +1286,10 @@ namespace SaltyGame
             {
                 var refreshProfileGenome = !sessionStarted && genomeLaunchSource != null;
                 if (!sessionStarted
-                    && (refreshProfileGenome || !(journeyActive && journeyCurrentNode?.Kind == JourneyNodeKind.Simulation
+                    && (refreshProfileGenome || launchWaterOverride != null || !(journeyActive && journeyCurrentNode?.Kind == JourneyNodeKind.Simulation
                         && journeyCurrentNode.Row == 1)))
                 {
-                    var openingJourneyNode = refreshProfileGenome && journeyActive && journeyCurrentNode?.Row == 1
+                    var openingJourneyNode = (refreshProfileGenome || launchWaterOverride != null) && journeyActive && journeyCurrentNode?.Row == 1
                         ? journeyCurrentNode : null;
                     var openingVisitedNodes = openingJourneyNode == null ? null : journeyVisitedNodeIds.ToArray();
                     if (refreshProfileGenome)
@@ -3157,7 +3175,7 @@ namespace SaltyGame
                 ? (float)(targetTicks * (double)simulationData.StepInterval)
                 : simulationData.RunDurationSeconds;
 
-            var runSeed = seed + runNumber;
+            var runSeed = unchecked(seed + (launchWaterOverride != null && !sessionStarted ? 0 : runNumber));
             var initialCells = SpeciesInitialGridFactory.Create(simulationData, runSeed);
             var fox = new SpeciesId("fox");
             var hasExtraFox = false;
@@ -3840,7 +3858,7 @@ namespace SaltyGame
                 {
                     authoredData = authoredData.WithSpeciesRules(entry.Key, entry.Value);
                 }
-                return authoredData;
+                return launchWaterOverride == null ? authoredData : authoredData.WithLaunchWater(launchWaterOverride);
             }
 
             return new CellularSimData(
