@@ -28,6 +28,17 @@ namespace SaltyGame
             Append(canonical, data.StepInterval);
             Append(canonical, data.MaxPopulation);
             Append(canonical, data.MinPopulation);
+            if (data.ProceduralWater != null)
+            {
+                var water = data.ProceduralWater;
+                canonical.Append("proceduralWater|");
+                Append(canonical, ProceduralWaterGenerator.Version);
+                Append(canonical, (int)water.Preset);
+                Append(canonical, water.SizePercent);
+                Append(canonical, water.RiverWidth);
+                Append(canonical, water.RiverRunsVertically);
+                Append(canonical, water.SeedOffset);
+            }
 
             canonical.Append("probabilities[");
             foreach (var entry in Sort(data.StartingProbabilities))

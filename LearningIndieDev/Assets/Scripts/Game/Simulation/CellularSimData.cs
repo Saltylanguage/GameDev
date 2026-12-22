@@ -25,7 +25,8 @@ namespace SaltyGame
             IReadOnlyDictionary<SpeciesId, AlphaOffspringRule> alphaOffspringRules = null,
             IReadOnlyDictionary<SpeciesId, int> startingPopulations = null,
             bool wrapEdges = true,
-            IGridTopology topology = null)
+            IGridTopology topology = null,
+            ProceduralWaterSettings proceduralWater = null)
         {
             if (width <= 0)
             {
@@ -72,6 +73,15 @@ namespace SaltyGame
             Topology = topology ?? new RectangularGridTopology(width, height, wrapEdges);
             if (Topology.Width != width || Topology.Height != height)
                 throw new ArgumentException("Topology dimensions must match the simulation dimensions.", nameof(topology));
+            var waterSettings = proceduralWater?.Copy();
+            if (waterSettings != null && waterSettings.Preset != WaterMapPreset.None)
+            {
+                if (waterSettings.Preset == WaterMapPreset.Island && Topology.WrapEdges)
+                    throw new ArgumentException("Island water presets require a bounded scenario.", nameof(proceduralWater));
+                if (width < 5 || height < 5)
+                    throw new ArgumentException("Procedural water requires a map at least 5 by 5 cells.", nameof(proceduralWater));
+                ProceduralWater = waterSettings;
+            }
 
             var copiedProbabilities = new Dictionary<SpeciesId, float>(startingProbabilities.Count);
             foreach (var entry in startingProbabilities)
@@ -209,6 +219,11 @@ namespace SaltyGame
                     "Terrain definitions must include the bare and grass terrain ids.",
                     nameof(terrainDefinitions));
             }
+            if (ProceduralWater != null)
+            {
+                AddWaterTerrain(TerrainDefaults.Water);
+                AddWaterTerrain(TerrainDefaults.Shore);
+            }
 
             var copiedAlphaOffspringRules = new Dictionary<SpeciesId, AlphaOffspringRule>();
             if (alphaOffspringRules != null)
@@ -240,6 +255,17 @@ namespace SaltyGame
             MaxPopulation = maxPopulation;
             MinPopulation = minPopulation;
             Fingerprint = CellularSimDataFingerprint.Create(this);
+
+            void AddWaterTerrain(TerrainDefinition definition)
+            {
+                if (copiedTerrainDefinitions.TryGetValue(definition.Id, out var existing))
+                {
+                    if (existing.IsPassable != definition.IsPassable || existing.ProvidesResource)
+                        throw new ArgumentException($"Terrain {definition.Id} conflicts with procedural water rules.", nameof(terrainDefinitions));
+                    return;
+                }
+                copiedTerrainDefinitions.Add(definition.Id, definition);
+            }
         }
 
         [Obsolete("Use the SpeciesId-keyed constructor instead.")]
@@ -294,6 +320,7 @@ namespace SaltyGame
         public int Height { get; }
         public IGridTopology Topology { get; }
         public bool WrapEdges => Topology.WrapEdges;
+        public ProceduralWaterSettings ProceduralWater { get; }
         public float RunDurationSeconds { get; }
         public float StepInterval { get; }
         public int RunTicks => CalculateRunTicks(RunDurationSeconds, StepInterval);
@@ -419,7 +446,7 @@ namespace SaltyGame
                 MinPopulation,
                 terrainDefinitions,
                 alphaOffspringRules,
-                startingPopulations, WrapEdges, Topology);
+                startingPopulations, WrapEdges, Topology, ProceduralWater);
         }
 
         public CellularSimData WithRunTicks(int runTicks, float stepInterval)
@@ -465,7 +492,7 @@ namespace SaltyGame
             if (topology == null) throw new ArgumentNullException(nameof(topology));
             return new CellularSimData(Width, Height, startingProbabilities, speciesRules,
                 RunDurationSeconds, StepInterval, MaxPopulation, MinPopulation,
-                terrainDefinitions, alphaOffspringRules, startingPopulations, topology: topology);
+                terrainDefinitions, alphaOffspringRules, startingPopulations, topology: topology, proceduralWater: ProceduralWater);
         }
 
         IGridTopology TopologyForSize(int width, int height)
@@ -501,7 +528,7 @@ namespace SaltyGame
                 MinPopulation,
                 terrainDefinitions,
                 alphaOffspringRules,
-                startingPopulations, WrapEdges, TopologyForSize(width, height));
+                startingPopulations, WrapEdges, TopologyForSize(width, height), ProceduralWater);
         }
 
         public CellularSimData WithGridSizeAndStartingPopulations(
@@ -520,7 +547,7 @@ namespace SaltyGame
                 MinPopulation,
                 terrainDefinitions,
                 alphaOffspringRules,
-                populations, WrapEdges, TopologyForSize(width, height));
+                populations, WrapEdges, TopologyForSize(width, height), ProceduralWater);
         }
 
         CellularSimData CreateUpdated(
@@ -540,7 +567,7 @@ namespace SaltyGame
                 MinPopulation,
                 terrainDefinitions,
                 updatedAlphaOffspringRules,
-                updatedStartingPopulations, WrapEdges, Topology);
+                updatedStartingPopulations, WrapEdges, Topology, ProceduralWater);
         }
 
         static Dictionary<SpeciesId, TValue> Copy<TValue>(

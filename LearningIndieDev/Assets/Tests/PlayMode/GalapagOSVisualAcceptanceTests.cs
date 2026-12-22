@@ -1222,6 +1222,114 @@ namespace SaltyGame.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator PlannerSandboxPresentsEachSelectedSpecies()
+        {
+            var output = TryGetVisualOutputDirectory();
+            foreach (var (speciesId, portraitKey) in new[]
+            {
+                ("rabbit", "GalapagOS.Image.Simulation.Rabbit.64"),
+                ("fox", "GalapagOS.Image.Species.Fox.64"),
+                ("owl", "GalapagOS.Image.Species.Owl.64"),
+                ("deer", "GalapagOS.Image.Species.Deer.64"),
+                ("wolf", "GalapagOS.Image.Species.Wolf.64"),
+            })
+            {
+                yield return SceneManager.LoadSceneAsync(SceneName);
+                yield return null;
+                var desktop = GameObject.Find(DesktopCameraName);
+                var preview = desktop.GetComponent<SpeciesSimulationPreview>();
+                var planner = desktop.GetComponent("SaltyGame.VM_GalapagOS_Desktop");
+                ExecuteCommand(GetProperty(planner, "SelectPlannerScenarioCommand"), "FiveSpeciesSandbox");
+                ExecuteCommand(GetProperty(planner, "SelectPlannerSpeciesCommand"), speciesId);
+                ExecuteCommand(GetProperty(planner, "LaunchPlannerCommand"));
+                if (preview.Run.Status == SimulationRunStatus.Ready) preview.StartSimulation();
+                preview.PauseSimulation();
+                yield return null;
+
+                var camera = GameObject.Find(SimulationCameraName);
+                var board = desktop.GetComponent("SaltyGame.VM_SimulationBoard");
+                var snapshot = (SimulationBoardSnapshot)GetProperty(board, "Snapshot");
+                Assert.That(snapshot, Is.Not.Null, speciesId);
+                var species = new SpeciesId(speciesId);
+                var position = preview.Run.Cells.Topology.PlayableCoordinates.First(cell =>
+                    snapshot.GetCell(cell.x, cell.y).IsCreature && snapshot.GetCell(cell.x, cell.y).SpeciesId == species);
+                Assert.That(board.GetType().GetMethod("SelectCell").Invoke(board, new object[] { position.x, position.y }), Is.True);
+                yield return null;
+                Assert.That(GetProperty(board, "CreatureSpeciesKey"), Is.EqualTo(speciesId));
+                var content = (Noesis.FrameworkElement)GetProperty(camera.GetComponent("NoesisView"), "Content");
+                var window = (Noesis.HeaderedContentControl)content.FindName("SimulationWindow");
+                var panel = (Noesis.FrameworkElement)window.Content;
+                var portrait = (Noesis.Image)(content.FindName("CreaturePortrait") ?? panel.FindName("CreaturePortrait"));
+                Assert.That(portrait.Source, Is.SameAs(content.FindResource(portraitKey)), speciesId);
+                if (speciesId == "owl")
+                {
+                    var host = desktop.GetComponent("SaltyGame.GalapagOSDesktopNoesisHost");
+                    var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                    var boardControl = host.GetType().GetField("simulationBoard", flags).GetValue(host);
+                    var index = (int)boardControl.GetType().GetMethod("GetAnimalAtlasIndex", flags)
+                        .Invoke(boardControl, new object[] { snapshot.GetCell(position.x, position.y) });
+                    var shell = desktop.GetComponent("SaltyGame.VM_SimulationShell");
+                    Assert.That(index, Is.Not.EqualTo(2), "Owl must have its own board sprite.");
+                    var names = (string[])shell.GetType().GetField("AnimalSpriteNames", BindingFlags.Static | BindingFlags.NonPublic)
+                        .GetValue(null);
+                    Assert.That(names[index], Is.EqualTo("Animals_01_Owl"));
+                    if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                    {
+                        var sprites = (Array)shell.GetType().GetField("animalSprites", flags).GetValue(shell);
+                        Assert.That(sprites, Is.Not.Null);
+                        var owlCrop = (Noesis.CroppedBitmap)sprites.GetValue(index);
+                        Assert.That(owlCrop, Is.Not.Null);
+                        var atlas = (UnityEngine.U2D.SpriteAtlas)host.GetType().GetField("animalAtlas", flags).GetValue(host);
+                        var owlSprite = atlas.GetSprite("Animals_01_Owl");
+                        Assert.That(owlSprite, Is.Not.Null, "The animal atlas must include the Owl artwork.");
+                        var rect = owlSprite.packed && owlSprite.packingMode == SpritePackingMode.Rectangle
+                            ? owlSprite.textureRect : owlSprite.rect;
+                        var scale = owlSprite.spriteAtlasTextureScale;
+                        Assert.That(owlCrop.SourceRect, Is.EqualTo(new Noesis.Int32Rect(
+                            (int)(rect.x * scale), owlSprite.texture.height - (int)((rect.y + rect.height) * scale),
+                            (int)(rect.width * scale), (int)(rect.height * scale))));
+                        UnityEngine.Object.Destroy(owlSprite);
+                    }
+                }
+                if (output != null && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                    yield return CaptureCamera(output, "vs-a7-sandbox-" + speciesId, camera.GetComponent<Camera>());
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PlannerSandboxSpeciesAcceptIndependentTestInjections()
+        {
+            foreach (var speciesId in new[] { "rabbit", "fox", "owl", "deer", "wolf" })
+            foreach (var injection in new[] { (mutation: false, genome: false), (mutation: true, genome: false),
+                         (mutation: false, genome: true), (mutation: true, genome: true) })
+            {
+                yield return SceneManager.LoadSceneAsync(SceneName);
+                yield return null;
+                var desktop = GameObject.Find(DesktopCameraName);
+                var preview = desktop.GetComponent<SpeciesSimulationPreview>();
+                var planner = desktop.GetComponent("SaltyGame.VM_GalapagOS_Desktop");
+                ExecuteCommand(GetProperty(planner, "SelectPlannerScenarioCommand"), "FiveSpeciesSandbox");
+                ExecuteCommand(GetProperty(planner, "SelectPlannerSpeciesCommand"), speciesId);
+                planner.GetType().GetProperty("UseTestMutation").SetValue(planner, injection.mutation);
+                planner.GetType().GetProperty("UseTestGenome").SetValue(planner, injection.genome);
+                ExecuteCommand(GetProperty(planner, "LaunchPlannerCommand"));
+
+                var species = new SpeciesId(speciesId);
+                Assert.That(preview.PlayerSpecies, Is.EqualTo(species), speciesId);
+                Assert.That(preview.Run.PlayerSpeciesId, Is.EqualTo(species), speciesId);
+                Assert.That(preview.Run.UpgradeLoadout.Any(upgrade =>
+                    upgrade.TargetSpecies == species && upgrade.Id == $"test.{speciesId}.quick-step"),
+                    Is.EqualTo(injection.mutation), $"{speciesId} Mutation");
+                var genome = preview.ActiveGenomeSnapshot.GetSpeciesGenome(species);
+                Assert.That(genome.ActiveNodeIds.Contains($"test.{speciesId}.vision"),
+                    Is.EqualTo(injection.genome), $"{speciesId} Genome");
+                if (preview.Run.Status == SimulationRunStatus.Ready) preview.StartSimulation();
+                preview.PauseSimulation();
+                Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True, speciesId);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator PlannerLaunchRunsFoxSandboxForTenTicks()
         {
             yield return SceneManager.LoadSceneAsync(SceneName);

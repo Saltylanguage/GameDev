@@ -109,7 +109,7 @@ namespace SaltyGame
         public string CarcassTitle => SelectedCell.IsMeatResource ? $"{FormatSpeciesName(SelectedCell.SpeciesId)} carcass" : string.Empty;
         public string CarcassFood => SelectedCell.FoodReserve.ToString("0.#", CultureInfo.InvariantCulture);
         public string HabitatCoverage => snapshot == null ? string.Empty :
-            $"{snapshot.PlayableCellCount} land tiles · {snapshot.Width * snapshot.Height - snapshot.PlayableCellCount} water tiles";
+            $"{snapshot.Width * snapshot.Height - snapshot.WaterTileCount} land tiles · {snapshot.WaterTileCount} water tiles";
         public string CreatureSpeciesKey => SelectedCell.SpeciesId.Value;
         string CreatureSpeciesDisplayName => FormatSpeciesName(SelectedCell.SpeciesId);
         public string CreatureTitle => SelectedCell.IsCreature
@@ -380,6 +380,10 @@ namespace SaltyGame
                     return $"{location}  CARCASS\n{FormatSpeciesName(cell.SpeciesId)} · Food {CarcassFood}";
                 if (cell.IsPlantResource || cell.IsTerrainResource)
                     return $"{location}  FOOD\nAvailable {(cell.IsTerrainResource ? cell.TerrainEnergy : cell.FoodReserve).ToString("0.#", CultureInfo.InvariantCulture)}{cover}";
+                if (cell.TerrainId == TerrainIds.Shore)
+                    return $"{location}  SHORE\nWalkable · Creatures can drink here.";
+                if (cell.TerrainId == TerrainIds.Water)
+                    return $"{location}  WATER\nImpassable · Drink from adjacent shore.";
                 return $"{location}  {(cell.TerrainId.IsValid ? cell.TerrainId.Value.ToUpperInvariant() : "GROUND")}\nNo creature or food here.{cover}";
             }
         }

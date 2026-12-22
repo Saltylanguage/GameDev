@@ -18,6 +18,23 @@ namespace SaltyGame.EditorTests
             "SaltyGame.EditorTools.JourneyAuthoringValidation, Assembly-CSharp-Editor", throwOnError: true);
 
         [Test]
+        public void ForestEdgeResolvesTheAuthoredFoxProofWithoutChangingTheRabbitRoute()
+        {
+            var map = AssetDatabase.LoadAssetAtPath<JourneyMapAsset>(MapPath);
+            var scenario = AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(ScenarioPath);
+            Assert.That(map, Is.Not.Null);
+            Assert.That(scenario, Is.Not.Null);
+            Assert.That(map.ResolveFor(scenario, new SpeciesId("rabbit")), Is.SameAs(map));
+            var fox = map.ResolveFor(scenario, new SpeciesId("fox"));
+            Assert.That(fox, Is.Not.SameAs(map));
+            Assert.That(fox.AppliesTo(scenario, new SpeciesId("fox")), Is.True);
+            Assert.That(fox.ValidateOverlayLayout(out var error), Is.True, error);
+            Assert.That(fox.StartNode.RewardMutationIds, Is.Not.Empty);
+            Assert.That(fox.StartNode.RewardMutationIds.All(SpeciesUpgradeCatalog.IsExperimentalPredatorMutationId), Is.True);
+            Assert.That(map.ResolveFor(scenario, new SpeciesId("owl")).AppliesTo(scenario, new SpeciesId("owl")), Is.False);
+        }
+
+        [Test]
         public void ProductionJourneysPassOfferPreflight()
         {
             var errors = (IReadOnlyList<string>)GetAuthoringValidationType()

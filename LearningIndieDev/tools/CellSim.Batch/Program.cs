@@ -882,6 +882,20 @@ internal static class Program
             || shapeTarget.x != 2 || shapeTarget.y != 1 || restoredShape.Topology.IsPlayableCell(1, 0))
             throw new Exception("Shape topology and generation-input snapshot round-trip failed.");
         Console.WriteLine("PASS: shape cells, reciprocal seams, gaps and generation inputs survive portable JSON.");
+        var waterData = new CellularSimData(40, 24, new Dictionary<SpeciesId, float>(),
+            SpeciesRuleDefaults.Create(), 6f, .1f, wrapEdges: true,
+            proceduralWater: new ProceduralWaterSettings(WaterMapPreset.River, riverWidth: 3,
+                riverRunsVertically: true, seedOffset: 42));
+        var waterSnapshot = UnityEngine.JsonUtility.FromJson<PortableSnapshot>(
+            UnityEngine.JsonUtility.ToJson(PortableSnapshot.Create(waterData)));
+        var restoredWater = waterSnapshot.Restore();
+        var originalWaterMap = ProceduralWaterGenerator.Generate(waterData.Topology, waterData.ProceduralWater, 10114);
+        var restoredWaterMap = ProceduralWaterGenerator.Generate(restoredWater.Topology, restoredWater.ProceduralWater, 10114);
+        for (var y = 0; y < waterData.Height; y++)
+        for (var x = 0; x < waterData.Width; x++)
+            if (originalWaterMap.GetCell(x, y) != restoredWaterMap.GetCell(x, y))
+                throw new Exception("Procedural water changed in portable JSON.");
+        Console.WriteLine("PASS: procedural water settings and seeded map survive portable JSON.");
         var gestationPattern = new GridPattern(new[] { UnityEngine.Vector2Int.left, UnityEngine.Vector2Int.right });
         var gestationRules = new Dictionary<SpeciesId, SpeciesRules>(SpeciesRuleDefaults.Create());
         gestationRules[SpeciesIds.Carnivore] = new SpeciesRules(

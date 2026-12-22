@@ -2444,6 +2444,133 @@ namespace SaltyGame.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator ForestEdgeFoxProofCompletesTheJourneyAndStartsAgain()
+        {
+            yield return LaunchForestEdgeProfile(100);
+            var root = GameObject.Find("GalapagOS Desktop Test Camera");
+            var preview = root.GetComponent<SpeciesSimulationPreview>();
+            var desktop = root.GetComponent("SaltyGame.VM_GalapagOS_Desktop");
+            var shell = root.GetComponent("SaltyGame.VM_SimulationShell");
+            OpenDesktopApp(desktop, "Expedition Planner / Launchpad");
+            yield return null;
+            var scenario = GetProperty(desktop, "SelectPlannerScenarioCommand");
+            scenario.GetType().GetMethod("Execute").Invoke(scenario, new object[] { "ForestEdge" });
+            var species = GetProperty(desktop, "SelectPlannerSpeciesCommand");
+            species.GetType().GetMethod("Execute").Invoke(species, new object[] { "fox" });
+            ExecuteCommand(desktop, "ContinuePlannerCommand");
+            ExecuteCommand(desktop, "ContinuePlannerCommand");
+            ExecuteCommand(desktop, "LaunchPlannerCommand");
+            yield return null;
+
+            Assert.That(preview.PlayerSpecies.Value, Is.EqualTo("fox"));
+            Assert.That(preview.JourneyActive, Is.True);
+            Assert.That(preview.JourneyMap.PlayerSpeciesId, Is.EqualTo("fox"));
+            Assert.That(preview.JourneyMap.ValidateOverlayLayout(out var error), Is.True, error);
+            Assert.That((string)GetProperty(shell, "JourneyMapSummary"), Does.Contain("FOREST EDGE / FOX"));
+            Assert.That((string)GetProperty(shell, "JourneyMapHeaderText"), Does.Contain("FOX"));
+            Assert.That((string)GetProperty(shell, "JourneyMapEncounterText"), Does.Contain("12 ROUNDS"));
+            yield return CapturePermanentAcceptance(root, "vs-a7-fox-map", true);
+
+            for (var journey = 0; journey < 2; journey++)
+            {
+                ChooseSecondWindMapNode(shell, "fox-opening");
+                var opening = (IList)GetProperty(shell, "JourneyRewardItems");
+                Assert.That(opening.Count, Is.EqualTo(4));
+                Execute(GetProperty(opening[0], "ChooseCommand"));
+                ChooseSecondWindMapNode(shell, "fox-first-cycle");
+                preview.PauseSimulation();
+                Assert.That(preview.Run.Seed, Is.EqualTo(10100));
+                Assert.That(preview.Run.UpgradeLoadout.Any(item => item.Id == SpeciesUpgradeCatalog.RelentlessPursuitId), Is.True);
+                if (journey == 0)
+                {
+                    yield return CapturePermanentAcceptance(root, "vs-a7-fox-opening", true);
+                    var board = root.GetComponent("SaltyGame.VM_SimulationBoard");
+                    var snapshot = (SimulationBoardSnapshot)GetProperty(board, "Snapshot");
+                    var position = preview.Run.Cells.Topology.PlayableCoordinates.First(cell =>
+                        snapshot.GetCell(cell.x, cell.y).SpeciesId == new SpeciesId("fox"));
+                    Assert.That(board.GetType().GetMethod("SelectCell").Invoke(board, new object[] { position.x, position.y }), Is.True);
+                    yield return null;
+                    Assert.That(GetProperty(board, "CreatureSpeciesKey"), Is.EqualTo("fox"));
+                    var camera = GameObject.Find("GalapagOS Simulation View");
+                    var content = (Noesis.FrameworkElement)GetProperty(camera.GetComponent("NoesisView"), "Content");
+                    var window = (Noesis.HeaderedContentControl)content.FindName("SimulationWindow");
+                    var panel = (Noesis.FrameworkElement)window.Content;
+                    var portrait = (Noesis.Image)(content.FindName("CreaturePortrait") ?? panel.FindName("CreaturePortrait"));
+                    Assert.That(portrait.Source, Is.SameAs(content.FindResource("GalapagOS.Image.Species.Fox.64")));
+                    yield return CapturePermanentAcceptance(root, "vs-a7-fox-inspection", true);
+                }
+
+                for (var phase = 1; phase <= 12; phase++)
+                {
+                    for (var tick = 0; tick < preview.PhaseLengthTicks; tick++)
+                        Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True,
+                            $"Journey {journey}, phase {phase}, tick {preview.Run.Tick}, state {preview.State}");
+                    if (phase == 12) break;
+                    if (phase == 6)
+                    {
+                        Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.JourneyDecision));
+                        ExecuteCommand(shell, "PlayNextSimulationCommand");
+                        ChooseSecondWindMapNode(shell, "fox-seedfall");
+                        var choices = (IList)GetProperty(shell, "JourneyRewardItems");
+                        Execute(GetProperty(choices[0], "ChooseCommand"));
+                        ChooseSecondWindMapNode(shell, "fox-water-table");
+                    }
+                    else
+                    {
+                        Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.PhaseDecision));
+                        if (phase == 1 && preview.CanPurchaseReward(0)) preview.PurchaseReward(0);
+                        else preview.ContinueWithoutUpgrade();
+                    }
+                    preview.PauseSimulation();
+                }
+                Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.Results));
+                Assert.That(preview.LastExpeditionFailed, Is.False);
+                Assert.That(preview.LastRunRewardsEligible, Is.True);
+                Assert.That(preview.Run.PhaseResults.Count, Is.EqualTo(12));
+                Assert.That(preview.PermanentResults.IsPresented, Is.False,
+                    "Fox proof must not attempt a Rabbit-only permanent settlement.");
+                Assert.That((string)GetProperty(shell, "SelectedUpgradeSummaryText"),
+                    Does.Contain("Relentless Pursuit").IgnoreCase);
+                if (journey == 0)
+                {
+                    yield return CapturePermanentAcceptance(root, "vs-a7-fox-results", true);
+                    ExecuteCommand(shell, "PlayNextSimulationCommand");
+                    ExecuteCommand(shell, "StartNewJourneyCommand");
+                    Assert.That(preview.State, Is.EqualTo(SpeciesPreviewState.Ready));
+                    Assert.That(preview.PlayerSpecies.Value, Is.EqualTo("fox"));
+                    Assert.That(preview.Run.Tick, Is.Zero);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FoxTestGenomeSurvivesTheProfileRefreshAtFirstTick()
+        {
+            yield return LaunchForestEdgeProfile(100);
+            var root = GameObject.Find("GalapagOS Desktop Test Camera");
+            var preview = root.GetComponent<SpeciesSimulationPreview>();
+            var desktop = root.GetComponent("SaltyGame.VM_GalapagOS_Desktop");
+            var shell = root.GetComponent("SaltyGame.VM_SimulationShell");
+            OpenDesktopApp(desktop, "Expedition Planner / Launchpad");
+            var scenario = GetProperty(desktop, "SelectPlannerScenarioCommand");
+            scenario.GetType().GetMethod("Execute").Invoke(scenario, new object[] { "ForestEdge" });
+            var species = GetProperty(desktop, "SelectPlannerSpeciesCommand");
+            species.GetType().GetMethod("Execute").Invoke(species, new object[] { "fox" });
+            desktop.GetType().GetProperty("UseTestGenome").SetValue(desktop, true);
+            ExecuteCommand(desktop, "ContinuePlannerCommand");
+            ExecuteCommand(desktop, "ContinuePlannerCommand");
+            ExecuteCommand(desktop, "LaunchPlannerCommand");
+            ChooseSecondWindMapNode(shell, "fox-opening");
+            var choices = (IList)GetProperty(shell, "JourneyRewardItems");
+            Execute(GetProperty(choices[0], "ChooseCommand"));
+            ChooseSecondWindMapNode(shell, "fox-first-cycle");
+            preview.PauseSimulation();
+            Assert.That(preview.AdvanceOneTickWhilePaused(), Is.True);
+            Assert.That(preview.ActiveGenomeSnapshot.GetSpeciesGenome(new SpeciesId("fox")).ActiveNodeIds,
+                Does.Contain("test.fox.vision"));
+        }
+
+        [UnityTest]
         public IEnumerator ForestEdgePlannerLaunchesBothPressureChoicesFromTheSameOpening()
         {
             var fox = new SpeciesId("fox");

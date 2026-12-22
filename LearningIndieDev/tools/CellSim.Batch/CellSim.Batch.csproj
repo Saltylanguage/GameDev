@@ -57,6 +57,7 @@
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/RabbitBurrows.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/JourneyNodeKind.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/CellularSimData.cs" />
+    <SharedSource Include="../../Assets/Scripts/Game/Simulation/ProceduralWater.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/CellularSimDataFingerprint.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/PopulationIntervention.cs" />
     <SharedSource Include="../../Assets/Scripts/Game/Simulation/SimulationManager.cs" />

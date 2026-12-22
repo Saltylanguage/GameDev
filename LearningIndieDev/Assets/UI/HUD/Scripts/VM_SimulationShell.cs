@@ -301,6 +301,7 @@ namespace SaltyGame
             "Animals_01_Rabbit",
             "Animals_01_Cow",
             "Animals_01_Elephant",
+            "Animals_01_Owl",
         };
 
         static readonly string[] TerrainSpriteNames = CreateTerrainSpriteNames();
@@ -681,8 +682,12 @@ namespace SaltyGame
         public FieldDataRouteNodeItem[] FieldDataRouteNodes { get; private set; } = Array.Empty<FieldDataRouteNodeItem>();
         public Visibility FieldDataRouteMapVisibility => preview?.ConfiguredFieldDataJourney != null ? Visibility.Visible : Visibility.Collapsed;
         public Visibility JourneyMapScrollHintVisibility => preview?.ConfiguredFieldDataJourney == null ? Visibility.Visible : Visibility.Collapsed;
-        public string JourneyMapEncounterText => preview?.ConfiguredFieldDataJourney == null ? "13 ENCOUNTERS PER ROUTE" : "5 NODES / 18 ROUNDS";
-        public string JourneyMapPathText => preview?.ConfiguredFieldDataJourney == null ? "Three ways to begin" : "3 simulations / 2 shops";
+        public string JourneyMapHeaderText => preview?.PlayerSpecies.Value == "fox"
+            ? "FOREST EDGE / FOX EXPEDITION" : "FOREST EDGE / RABBIT EXPEDITION";
+        public string JourneyMapEncounterText => preview?.ConfiguredFieldDataJourney != null ? "5 NODES / 18 ROUNDS"
+            : preview?.PlayerSpecies.Value == "fox" ? "12 ROUNDS / 2 HABITATS" : "13 ENCOUNTERS PER ROUTE";
+        public string JourneyMapPathText => preview?.ConfiguredFieldDataJourney != null ? "3 simulations / 2 shops"
+            : preview?.PlayerSpecies.Value == "fox" ? "Choose a trailhead" : "Three ways to begin";
         public string FieldDataTestRouteButtonText => preview?.ConfiguredFieldDataJourney == null
             ? "VIEW FIELD DATA TEST ROUTE" : "START THIS ROUTE";
         public string JourneyRewardTitle => journeyRewardTitle;
@@ -2483,6 +2488,8 @@ namespace SaltyGame
                         ? isContinuousRun
                             ? "This expedition ended early. Unspent field data and Mutations were forfeited."
                             : "The simulation ended before completion. No rewards were retained."
+                        : preview.JourneyActive && preview.PlayerSpecies.Value == "fox" && state == SpeciesPreviewState.Results
+                            ? $"Fox proof expedition complete. {preview.Progression?.Currency ?? 0} Field Data remains in this expedition and resets when you begin another."
                         : isContinuousRun
                             ? "The expedition is complete. Start a new expedition when ready."
                             : "The player update is applied. Continue into the next run when ready.",
@@ -3424,6 +3431,7 @@ namespace SaltyGame
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FieldDataRouteMapVisibility)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(JourneyMapScrollHintVisibility)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(JourneyMapHeaderText)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(JourneyMapEncounterText)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(JourneyMapPathText)));
             var map = preview.JourneyMap;
@@ -3457,7 +3465,9 @@ namespace SaltyGame
 
             Set(ref journeyMapSummary,
                 state == SpeciesPreviewState.Ready
-                    ? "FOREST EDGE / RABBIT is the current route. Foxes hunt your Rabbits: keep them alive through six rounds, choosing a Mutation at each round break. If Rabbits reach zero, the journey ends and unspent Field Data is lost. Select a trailhead to begin."
+                    ? preview.PlayerSpecies.Value == "fox"
+                        ? $"FOREST EDGE / FOX is the proof route. Keep your Foxes alive by finding prey. Select {map.StartNode?.DisplayName ?? "the trailhead"} to choose your first Mutation. At round breaks, choose or skip a Mutation. If Foxes reach zero, unspent Field Data is lost. Fox Field Data stays in this expedition."
+                        : "FOREST EDGE / RABBIT is the current route. Foxes hunt your Rabbits: keep them alive through six rounds, choosing a Mutation at each round break. If Rabbits reach zero, the journey ends and unspent Field Data is lost. Select a trailhead to begin."
                     : state == SpeciesPreviewState.JourneyDecision
                     ? preview.HasPendingJourneyTrinketOffer
                         ? "Refresh complete. Select the Rest Stop to reopen the Trinket offer."
@@ -3465,7 +3475,9 @@ namespace SaltyGame
                             ? preview.PhaseRewardMessage + " Choose a connected simulation to continue."
                             : "The first cycle is recorded. Choose a condition, refresh or event before the next simulation."
                         : state == SpeciesPreviewState.Results
-                            ? "This expedition is complete. Begin another journey to explore a different path."
+                            ? preview.PlayerSpecies.Value == "fox"
+                                ? "This Fox proof expedition is complete. Its Field Data is available in the result and resets when you begin another journey."
+                                : "This expedition is complete. Begin another journey to explore a different path."
                             : "One ecosystem, a longer trail. Your Mutations and field data travel with you.",
                 nameof(JourneyMapSummary));
 
@@ -3939,7 +3951,8 @@ namespace SaltyGame
             foreach (var upgrade in applied)
             {
                 if (upgrade == null
-                    || !SpeciesUpgradeCatalog.IsExperimentalHerbivoreMutationId(upgrade.Id)
+                    || !(SpeciesUpgradeCatalog.IsExperimentalHerbivoreMutationId(upgrade.Id)
+                        || SpeciesUpgradeCatalog.IsExperimentalPredatorMutationId(upgrade.Id))
                     || !seen.Add(upgrade.Id))
                 {
                     continue;

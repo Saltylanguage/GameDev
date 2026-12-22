@@ -99,7 +99,7 @@ namespace SaltyGame
                 [new SpeciesId("wolf")] = 0,
                 [new SpeciesId("fox")] = 1,
                 [new SpeciesId("eagle")] = 2,
-                [new SpeciesId("owl")] = 2,
+                [new SpeciesId("owl")] = 8,
                 [new SpeciesId("shark")] = 3,
                 [new SpeciesId("deer")] = 4,
                 [new SpeciesId("rabbit")] = 5,
@@ -820,7 +820,8 @@ namespace SaltyGame
                     if (!snapshot.TryGetCell(x, y, out var cell)) continue;
                     var cellRect = GetCellRect(columns, rows, x, snapshot.Height - 1 - y);
 
-                    if (!cell.IsPassable) context.DrawRectangle(Brushes.Black, null, cellRect);
+                    if (!cell.IsPassable && cell.TerrainId != TerrainIds.Water)
+                        context.DrawRectangle(Brushes.Black, null, cellRect);
                     var plantedShrub = snapshot.HasPlantedShrubAt(x, y);
                     var flourishIndex = forestEdgeFlourishes == null ? -1
                         : plantedShrub ? ForestEdgeFlourishResolver.PlantedShrubSpriteIndex
@@ -1464,7 +1465,7 @@ namespace SaltyGame
             var terrainColumns = GetPixelAlignedEdges(left - cellSize * 0.5f, cellSize, snapshot.Width + 1, true);
             var terrainRows = GetPixelAlignedEdges(top - cellSize * 0.5f, cellSize, snapshot.Height + 1, false);
             var hasEmptyCells = snapshot.PlayableCellCount < snapshot.Width * snapshot.Height;
-            var drawWater = hasEmptyCells && waterTerrainTiles != null;
+            var drawWater = snapshot.HasWaterVisuals && waterTerrainTiles != null;
             var clip = hasEmptyCells && !drawWater
                 ? CreatePlayableTerrainClip(columns, rows)
                 : new RectangleGeometry(bounds);

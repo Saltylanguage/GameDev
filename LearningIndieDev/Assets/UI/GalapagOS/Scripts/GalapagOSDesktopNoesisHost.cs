@@ -244,6 +244,25 @@ namespace SaltyGame
                     simulationPreview.BindMutationResearch(profileSession.Current);
             }
 
+            if (profileLaunchActive && profileSession != null && simulationPreview.SettingsEditable)
+            {
+                if (viewModel.UseTestGenome)
+                {
+                    // Preserve the test Genome frozen in the launch request.
+                    simulationPreview.BindGenomeLaunchSource(null);
+                }
+                else
+                {
+                    var profileId = profileSession.Current.ProfileId;
+                    simulationPreview.BindGenomeLaunchSource(() =>
+                    {
+                        if (!profileSession.Current.HasLoadedProfile || profileSession.Current.ProfileId != profileId)
+                            throw new System.InvalidOperationException("The journey's original profile must still be loaded.");
+                        return profileSession.Current.CreateLaunchGenomeSnapshot(viewModel.GenomeCatalog);
+                    });
+                }
+            }
+
             desktopCamera.enabled = false;
             view.enabled = false;
             simulationCamera.enabled = true;
@@ -393,11 +412,9 @@ namespace SaltyGame
             }
 
             var species = new SpeciesId(speciesId);
-            var map = viewModel.GenomeCatalog.GetSpeciesMap(species);
-            var catalogNode = map?.GetNode(node.Id);
-            if (catalogNode == null)
+            if (node.PrerequisiteNodeIds.Count != 0)
             {
-                validationMessage = $"The test Genome node '{node.Id}' is missing from the active Genome catalog.";
+                validationMessage = $"The test Genome node '{node.Id}' must be independently usable.";
                 return false;
             }
 
@@ -412,9 +429,9 @@ namespace SaltyGame
             }
             speciesSnapshots.Add(new SpeciesGenomeSnapshot(
                 species,
-                new[] { catalogNode.Id },
-                new[] { catalogNode },
-                viewModel.GenomeCatalog.Fingerprint));
+                new[] { node.Id },
+                new[] { node },
+                string.Empty));
             snapshot = new GenomeSimulationSnapshot(speciesSnapshots);
             return true;
         }

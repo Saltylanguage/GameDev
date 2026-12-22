@@ -76,6 +76,12 @@ namespace SaltyGame
             presentationColor: new Color(0.2f, 0.75f, 0.25f),
             growthIntervalSeconds: 17.4f);
 
+        public static TerrainDefinition Water { get; } = new TerrainDefinition(
+            TerrainIds.Water, false, 1f, false, new Color(0.13f, 0.45f, 0.65f));
+
+        public static TerrainDefinition Shore { get; } = new TerrainDefinition(
+            TerrainIds.Shore, true, 1f, false, new Color(0.78f, 0.69f, 0.43f));
+
         public static IReadOnlyDictionary<TerrainId, TerrainDefinition> Create()
         {
             var definitions = new Dictionary<TerrainId, TerrainDefinition>

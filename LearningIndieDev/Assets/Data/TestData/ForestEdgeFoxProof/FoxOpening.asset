@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a90cde13b764f8b9d3e0152f118c001, type: 3}
+  m_Name: FoxOpening
+  m_EditorClassIdentifier: SaltyGame.Runtime::SaltyGame.JourneyNodeAsset
+  nodeId: fox-opening
+  displayName: CREEK BEND
+  description: Choose one Fox Mutation before the first cycle.
+  kind: 5
+  row: 0
+  column: 1
+  playableInPrototype: 1
+  conditionUpgrade: {fileID: 0}
+  rewardMutationIds:
+  - relentless-pursuit
+  - piercing-bite
+  - hunt-urgency
+  - brood-drive
+  dataReward: 0
+  nextNodes:
+  - {fileID: 11400000, guid: c122b56d84aa85f4ba36e244541f69d0, type: 2}
+  refreshRabbits: 10
+  refreshPlants: 10
+  eventPlantGain: 10
+  eventPlantLoss: 5
+  eventGainPercent: 50
+  trinketOffer: {fileID: 0}
+  additionalTrinketOffers: []
+  trinketPrice: 20
+  terrainUpgrade: {fileID: 0}

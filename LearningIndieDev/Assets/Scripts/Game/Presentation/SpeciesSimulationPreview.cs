@@ -58,6 +58,14 @@ namespace SaltyGame
             get
             {
                 if (Run == null) return string.Empty;
+                if (playerSpecies.Value == "fox")
+                {
+                    var prey = new FoodPressureSnapshot(Run, new SpeciesId("rabbit"));
+                    var foxCount = SpeciesPopulationSnapshot.Create(Run.Cells, Run.Tick).GetCount(playerSpecies);
+                    return $"{prey.Status}  |  {prey.Plants} Rabbits ({prey.Change:+0;-0;0} this round)\n"
+                        + $"{foxCount} Foxes / {Run.PopulationPoolCapacity} refill limit  |  {prey.StarvationDeaths} starvation deaths this journey\n"
+                        + "Foxes need prey to recover energy. Births may exceed the refill limit.";
+                }
                 var food = new FoodPressureSnapshot(Run, SpeciesIds.Plant);
                 var count = SpeciesPopulationSnapshot.Create(Run.Cells, Run.Tick).GetCount(playerSpecies);
                 return $"{food.Status}  |  {food.Plants} Plants ({food.Change:+0;-0;0} this round)\n"
@@ -660,7 +668,8 @@ namespace SaltyGame
         public int PhaseLengthTicks => phaseLengthTicks;
         public int ContinuousPhaseCount => ContinuousExpeditionPhaseCount;
         public bool JourneyActive => journeyActive;
-        public JourneyMapAsset JourneyMap => journeyMap;
+        public JourneyMapAsset JourneyMap => journeyMap != null
+            ? journeyMap.ResolveFor(SelectedScenario, playerSpecies) : null;
         public bool HasFieldDataTestJourney => fieldDataTestJourneyDefinition != null;
         public bool HasEditorFieldDataTestTrinket => Application.isEditor && fieldDataTestTrinket != null;
         public JourneyNodeAsset JourneyCurrentNode => journeyCurrentNode;
@@ -1105,8 +1114,8 @@ namespace SaltyGame
         void UseJourneyCadenceForMappedScenario()
         {
             if (journeyPrototypeEnabled
-                && journeyMap != null
-                && journeyMap.AppliesTo(SelectedScenario, playerSpecies))
+                && JourneyMap != null
+                && JourneyMap.AppliesTo(SelectedScenario, playerSpecies))
             {
                 continuousPhasesEnabled = true;
             }
@@ -1211,7 +1220,10 @@ namespace SaltyGame
             lastRunRewardsEligible = !forfeitsRewards;
             result = SimulationRunResults.Create(run, rewardsEligible: !forfeitsRewards);
             rewardGranted = true;
-            var settleJourneyWallet = journeyActive && isExpedition && permanentResults != null;
+            // Permanent progression currently has a Rabbit catalog. Other proof
+            // routes keep their Field Data for the expedition without depositing it.
+            var settleJourneyWallet = journeyActive && isExpedition && permanentResults != null
+                && FieldDataPermanentProgressionDefinition.CreateStarter().Catalog.TryGetSpeciesMap(run.PlayerSpeciesId, out _);
             if (forfeitsRewards)
             {
                 var lost = progression?.Currency ?? 0;
@@ -1806,7 +1818,7 @@ namespace SaltyGame
 
             var phaseLimit = ContinuousExpeditionPhaseCount
                 * (journeyPrototypeEnabled
-                    && journeyMap != null && journeyMap.AppliesTo(SelectedScenario, playerSpecies)
+                    && JourneyMap != null && JourneyMap.AppliesTo(SelectedScenario, playerSpecies)
                     ? JourneyPrototypeCycleCount : 1);
             if (parsedPhaseLength > int.MaxValue / phaseLimit)
             {
@@ -2424,7 +2436,7 @@ namespace SaltyGame
 
         public bool CanChooseJourneyNode(string nodeId)
         {
-            var node = journeyMap?.GetNode(nodeId);
+            var node = JourneyMap?.GetNode(nodeId);
             var run = Run;
             if (!journeyActive || node == null || !node.PlayableInPrototype
                 || journeyPendingNode != null || run == null)
@@ -2443,7 +2455,7 @@ namespace SaltyGame
             if (pendingJourneyTrinketOffer != null)
                 return node == journeyCurrentNode && previewState == SpeciesPreviewState.JourneyDecision;
 
-            if (!journeyMap.CanChooseAfter(journeyCurrentNode, node))
+            if (!JourneyMap.CanChooseAfter(journeyCurrentNode, node))
             {
                 return false;
             }
@@ -2479,7 +2491,7 @@ namespace SaltyGame
                 return false;
             }
 
-            var node = journeyMap.GetNode(nodeId);
+            var node = JourneyMap.GetNode(nodeId);
             if (pendingJourneyTrinketOffer != null)
             {
                 journeyPendingNode = node;
@@ -2534,7 +2546,7 @@ namespace SaltyGame
                 var offers = new List<SpeciesUpgrade>();
                 foreach (var mutationId in node.RewardMutationIds)
                 {
-                    if (!SpeciesUpgradeCatalog.IsExperimentalHerbivoreMutationId(mutationId))
+                    if (!IsJourneyMutationForPlayer(mutationId))
                     {
                         Debug.LogError($"Journey reward '{node.NodeId}' has unknown Mutation '{mutationId}'.");
                         return false;
@@ -2595,7 +2607,11 @@ namespace SaltyGame
                 && index >= 0 && index < journeyRewardOptions.Length)
             {
                 var upgrade = journeyRewardOptions[index];
-                return $"{GetHerbivoreMutationName(upgrade.Id)}  |  Lv {progression.GetUpgradeLevel(upgrade.Id) + 1}\n{GetHerbivoreMutationDescription(upgrade.Id)}";
+                var name = playerSpecies.Value == "rabbit" ? GetHerbivoreMutationName(upgrade.Id)
+                    : SpeciesUpgradeCatalog.GetDisplayName(upgrade.Id);
+                var description = playerSpecies.Value == "rabbit" ? GetHerbivoreMutationDescription(upgrade.Id)
+                    : upgrade.CreateSnapshot(playerSpecies).Description;
+                return $"{name}  |  Lv {progression.GetUpgradeLevel(upgrade.Id) + 1}\n{description}";
             }
 
             if (journeyPendingNode?.Kind == JourneyNodeKind.Condition
@@ -3081,8 +3097,8 @@ namespace SaltyGame
         }
 
         bool ShouldUseJourneyPrototype() => fieldDataJourneyDefinition == null
-            && journeyPrototypeEnabled && continuousPhasesEnabled && journeyMap != null
-            && journeyMap.AppliesTo(SelectedScenario, playerSpecies);
+            && journeyPrototypeEnabled && continuousPhasesEnabled && JourneyMap != null
+            && JourneyMap.AppliesTo(SelectedScenario, playerSpecies);
 
         IReadOnlyList<SpeciesUpgradeSnapshot> GetAppliedRunUpgrades()
         {
@@ -3212,6 +3228,13 @@ namespace SaltyGame
             runNumber++;
         }
 
+        bool IsJourneyMutationForPlayer(string id) => playerSpecies.Value switch
+        {
+            "rabbit" => SpeciesUpgradeCatalog.IsExperimentalHerbivoreMutationId(id),
+            "fox" => SpeciesUpgradeCatalog.IsExperimentalPredatorMutationId(id),
+            _ => false,
+        };
+
         void SnapshotJourneyConditions()
         {
             journeyConditionOptions.Clear();
@@ -3221,7 +3244,7 @@ namespace SaltyGame
                 return;
             }
 
-            var start = journeyMap.StartNode;
+            var start = JourneyMap.StartNode;
             if (start == null || start.Kind != JourneyNodeKind.Reward
                 || start.RewardMutationIds.Count == 0 || start.NextNodes.Count != 1)
             {
@@ -3237,7 +3260,7 @@ namespace SaltyGame
 
             foreach (var mutationId in start.RewardMutationIds)
             {
-                if (!SpeciesUpgradeCatalog.IsExperimentalHerbivoreMutationId(mutationId))
+                if (!IsJourneyMutationForPlayer(mutationId))
                 {
                     throw new InvalidOperationException($"Unknown starting Mutation '{mutationId}'.");
                 }

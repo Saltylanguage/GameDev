@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace SaltyGame.Tests
 {
@@ -52,7 +54,7 @@ namespace SaltyGame.Tests
                 new UnityEngine.Vector2Int(0, 0), new UnityEngine.Vector2Int(0, 1),
                 new UnityEngine.Vector2Int(1, 0), new UnityEngine.Vector2Int(1, 1),
             };
-            var topology = new MapTopology(4, 2, land);
+            var topology = new MapTopology(4, 2, land, wrapEdges: false);
             var cells = new Grid<SpeciesCell>(4, 2, (_, _) => SpeciesCell.Empty, topology);
             cells.SetCell(1, 1, SpeciesCell.Grass(1f));
 
@@ -62,6 +64,34 @@ namespace SaltyGame.Tests
                 Is.EqualTo(TerrainTileResolver.FullMask));
             Assert.That(TerrainTileResolver.ResolveVertexMask(cells, 0, 1, TerrainVisualFamily.Water), Is.Zero,
                 "The land at the left screen edge must not acquire a water border from outside the board.");
+        }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void WaterVertexMasksFollowScenarioWrapping(bool wrap, bool vertical)
+        {
+            var width = vertical ? 2 : 4;
+            var height = vertical ? 4 : 2;
+            var land = new List<Vector2Int>();
+            for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+                if ((vertical ? y : x) < 2) land.Add(new Vector2Int(x, y));
+            var topology = new MapTopology(width, height, land, wrapEdges: wrap);
+            var cells = new Grid<SpeciesCell>(width, height, (_, _) => SpeciesCell.Empty, topology);
+            var first = TerrainTileResolver.ResolveVertexMask(cells, vertical ? 1 : 0, vertical ? 0 : 1, TerrainVisualFamily.Water);
+            var last = TerrainTileResolver.ResolveVertexMask(cells, vertical ? 1 : width, vertical ? height : 1, TerrainVisualFamily.Water);
+            if (wrap)
+            {
+                Assert.That(first, Is.EqualTo(last), "Both sides must draw the same water transition at the seam.");
+                Assert.That(first, Is.GreaterThan(0).And.LessThan(TerrainTileResolver.FullMask));
+            }
+            else
+            {
+                Assert.That(first, Is.Zero);
+                Assert.That(last, Is.EqualTo(TerrainTileResolver.FullMask));
+            }
         }
 
         [Test]

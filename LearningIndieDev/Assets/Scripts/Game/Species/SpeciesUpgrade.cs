@@ -620,6 +620,9 @@ namespace SaltyGame
             return upgradeId == CamouflageId || Array.IndexOf(PhaseHerbivoreUpgradeIds, upgradeId) >= 0;
         }
 
+        public static bool IsExperimentalPredatorMutationId(string upgradeId) =>
+            Array.IndexOf(ExperimentalPredatorUpgradeIds, upgradeId) >= 0;
+
         public static SpeciesUpgrade[] CreateExperimentalHerbivoreMutationOffer(
             string continuingUpgradeId,
             int rotation,

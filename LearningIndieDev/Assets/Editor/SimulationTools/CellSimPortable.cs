@@ -64,6 +64,7 @@ namespace SaltyGame.EditorTools
             "Assets/Scripts/Game/Simulation/FieldDataSpeciesEffects.cs",
             "Assets/Scripts/Game/Simulation/JourneyNodeKind.cs",
             "Assets/Scripts/Game/Simulation/CellularSimData.cs",
+            "Assets/Scripts/Game/Simulation/ProceduralWater.cs",
             "Assets/Scripts/Game/Simulation/CellularSimDataFingerprint.cs",
             "Assets/Scripts/Game/Simulation/PopulationIntervention.cs",
             "Assets/Scripts/Game/Simulation/SimulationManager.cs",
@@ -569,6 +570,7 @@ namespace SaltyGame.EditorTools
             public int width, height, maxPopulation, minPopulation;
             public bool wrapEdges;
             public bool hasTopology, rectangularTopology, mapIsRectangle;
+            public WaterSettingsData proceduralWater;
             public string generationInputs;
             public Vector2Int[] mapCells;
             public MapBoundaryConnection[] mapConnections;
@@ -589,6 +591,8 @@ namespace SaltyGame.EditorTools
                 var map = data.Topology as MapTopology;
                 return new PortableSnapshot
                 {
+                    schemaVersion = data.ProceduralWater == null ? 2 : 3,
+                    proceduralWater = data.ProceduralWater == null ? null : WaterSettingsData.Create(data.ProceduralWater),
                     fingerprint = data.Fingerprint, width = data.Width, height = data.Height,
                     hasTopology = true, rectangularTopology = map == null,
                     mapIsRectangle = map?.IsRectangle ?? false, generationInputs = map?.GenerationInputs, mapCells = map?.CopyCells(), mapConnections = map?.CopyConnections(),
@@ -618,10 +622,12 @@ namespace SaltyGame.EditorTools
 
             public CellularSimData Restore()
             {
-                if ((schemaVersion != 1 && schemaVersion != 2) || species == null || terrain == null || alpha == null)
+                if ((schemaVersion < 1 || schemaVersion > 3) || species == null || terrain == null || alpha == null)
                     throw new ArgumentException("Unsupported or incomplete portable snapshot.");
-                if (schemaVersion == 2 && (!hasTopology || (!rectangularTopology && !mapIsRectangle && (mapCells == null || mapConnections == null))))
+                if (schemaVersion >= 2 && (!hasTopology || (!rectangularTopology && !mapIsRectangle && (mapCells == null || mapConnections == null))))
                     throw new ArgumentException("Portable snapshot is missing map topology.");
+                if (schemaVersion == 3 && (proceduralWater == null || proceduralWater.preset == (int)WaterMapPreset.None))
+                    throw new ArgumentException("Portable snapshot is missing procedural water settings.");
                 IGridTopology topology = !hasTopology || rectangularTopology ? new RectangularGridTopology(width, height, wrapEdges)
                     : new MapTopology(width, height, mapIsRectangle ? null : mapCells,
                         mapIsRectangle ? null : mapConnections, generationInputs, wrapEdges, useSavedConnections: true);
@@ -633,7 +639,8 @@ namespace SaltyGame.EditorTools
                         entry.isPassable, entry.movementCost, entry.providesResource, entry.color, entry.regrowthPerTick, entry.growthIntervalSeconds)),
                     alpha.ToDictionary(entry => new SpeciesId(entry.species), entry => new AlphaOffspringRule(new SpeciesId(entry.species),
                         entry.chance, entry.healthBonus, entry.energyBonus)),
-                    species.Where(entry => entry.hasPopulation).ToDictionary(entry => new SpeciesId(entry.id), entry => entry.population), wrapEdges, topology);
+                    species.Where(entry => entry.hasPopulation).ToDictionary(entry => new SpeciesId(entry.id), entry => entry.population),
+                    wrapEdges, topology, schemaVersion >= 3 ? proceduralWater.Restore() : null);
                 if (data.Fingerprint != fingerprint) throw new InvalidOperationException("Snapshot round-trip fingerprint mismatch.");
                 return data;
             }
@@ -658,6 +665,25 @@ namespace SaltyGame.EditorTools
                 }
                 return rabbitGenomeCatalog.Restore();
             }
+        }
+
+        [Serializable]
+        public sealed class WaterSettingsData
+        {
+            public int preset, sizePercent, riverWidth, seedOffset;
+            public bool riverRunsVertically;
+
+            public static WaterSettingsData Create(ProceduralWaterSettings settings) => new WaterSettingsData
+            {
+                preset = (int)settings.Preset,
+                sizePercent = settings.SizePercent,
+                riverWidth = settings.RiverWidth,
+                riverRunsVertically = settings.RiverRunsVertically,
+                seedOffset = settings.SeedOffset,
+            };
+
+            public ProceduralWaterSettings Restore() => new ProceduralWaterSettings(
+                (WaterMapPreset)preset, sizePercent, riverWidth, riverRunsVertically, seedOffset);
         }
 
         [Serializable] public sealed class GenomeCatalogData

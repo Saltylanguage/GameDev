@@ -3663,6 +3663,55 @@ namespace SaltyGame.Tests
             if (shouldSee) Assert.That(target.Cell.EntityId, Is.EqualTo(prey.EntityId));
         }
 
+        [TestCase(false, false, false)]
+        [TestCase(false, true, false)]
+        [TestCase(true, false, false)]
+        [TestCase(true, true, false)]
+        [TestCase(false, false, true)]
+        [TestCase(false, true, true)]
+        [TestCase(true, false, true)]
+        [TestCase(true, true, true)]
+        public void ShoreAcrossScreenEdgeFollowsScenarioWrapping(bool wrap, bool vertical, bool gap)
+        {
+            var rabbit = SpeciesIds.Herbivore;
+            var water = new TerrainDefinition(TerrainIds.Water, isPassable: false, movementCost: 1f,
+                providesResource: false, presentationColor: Color.blue);
+            var waterPosition = new Vector2Int(vertical ? 0 : 4, vertical ? 4 : 0);
+            var grid = gap
+                ? new Grid<SpeciesCell>(5, 5, new MapTopology(5, 5,
+                    Enumerable.Range(0, 25).Select(index => new Vector2Int(index % 5, index / 5))
+                        .Where(position => position != waterPosition), wrapEdges: wrap))
+                : new Grid<SpeciesCell>(5, 5, wrapEdges: wrap);
+            if (!gap) grid.SetCell(waterPosition.x, waterPosition.y, SpeciesCell.FromTerrain(water));
+            else Assert.That(grid.TryResolveOffset(0, 0, vertical ? Vector2Int.down : Vector2Int.left, out _), Is.False,
+                "The shoreline gap must remain impassable even when the scenario wraps.");
+            grid.SetCell(0, 0, new SpeciesCell(rabbit, energy: 20));
+            var rules = new Dictionary<SpeciesId, SpeciesRules>
+            {
+                [rabbit] = new SpeciesRules(0f, EmptyPattern, EmptyPattern, 0, EmptyPattern, 0,
+                    EmptyPattern, null, EmptyPattern, 0, 0f, metabolism: 0),
+            };
+            var data = new CellularSimData(5, 5, new Dictionary<SpeciesId, float>(), rules, 40f, 0.1f,
+                topology: grid.Topology);
+            var run = new SimulationRunState(grid, rabbit, 19, 40f, enableSurvivalNeeds: true);
+            run.ConfigureContinuousPhases(139);
+            var runner = new SpeciesSimulationRunner(run, data);
+            while (run.Tick < 139) Assert.That(runner.AdvanceOneTick(), Is.True);
+            var replay = SpeciesSimulationRunner.RestoreCheckpoint(runner.CreateCheckpoint(), data);
+            Assert.That(run.ContinueWithoutUpgrade(), Is.True);
+            Assert.That(replay.Run.ContinueWithoutUpgrade(), Is.True);
+            while (run.Tick < 141) Assert.That(runner.AdvanceOneTick(), Is.True);
+            while (replay.Run.Tick < 141) Assert.That(replay.AdvanceOneTick(), Is.True);
+            Assert.That(run.Cells.GetCell(0, 0).BehaviorState,
+                Is.EqualTo(wrap ? SpeciesBehaviorState.Drinking : SpeciesBehaviorState.SeekingWater));
+            Assert.That(replay.Run.Cells.Topology.Fingerprint, Is.EqualTo(run.Cells.Topology.Fingerprint));
+            Assert.That(replay.Run.Cells.GetCell(0, 0).BehaviorState, Is.EqualTo(run.Cells.GetCell(0, 0).BehaviorState));
+            var animalId = run.Cells.GetCell(0, 0).EntityId;
+            Assert.That(run.TryGetCreatureNeeds(animalId, out var needs), Is.True);
+            Assert.That(replay.Run.TryGetCreatureNeeds(animalId, out var replayNeeds), Is.True);
+            Assert.That(replayNeeds.TicksWithoutWater, Is.EqualTo(needs.TicksWithoutWater));
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void ThirstNeedsReachableShoreForRecovery(bool openPath)

@@ -12,6 +12,53 @@ namespace SaltyGame.EditorTests
     public sealed class CellSimPortableProvenanceTests
     {
         [Test]
+        public void ScenarioAuthorCanChooseWaterAndMustBoundAnIsland()
+        {
+            const string path = "Assets/Data/ProductionData/CellularSimulation/Scenarios/ForestEdge.asset";
+            var source = UnityEditor.AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(path);
+            Assert.That(source, Is.Not.Null);
+            Assert.That(source.CreateRuntimeData().ProceduralWater, Is.Null);
+            var scenario = UnityEngine.Object.Instantiate(source);
+            try
+            {
+                JsonUtility.FromJsonOverwrite(
+                    "{\"width\":40,\"height\":24,\"wrapEdges\":true,\"proceduralWater\":{\"preset\":4}}", scenario);
+                Assert.Throws<ArgumentException>(() => scenario.CreateRuntimeData());
+                JsonUtility.FromJsonOverwrite("{\"wrapEdges\":false}", scenario);
+                var data = scenario.CreateRuntimeData();
+                Assert.That(data.ProceduralWater.Preset, Is.EqualTo(WaterMapPreset.Island));
+                Assert.That(data.WrapEdges, Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(scenario);
+            }
+        }
+
+        [Test]
+        public void ProceduralWaterSettingsSurvivePortableJson()
+        {
+            var data = new CellularSimData(40, 24, new Dictionary<SpeciesId, float>(),
+                SpeciesRuleDefaults.Create(), 10f, 0.1f, wrapEdges: true,
+                proceduralWater: new ProceduralWaterSettings(WaterMapPreset.River, riverWidth: 3,
+                    riverRunsVertically: true, seedOffset: 42));
+            var snapshotType = GetPortableRunnerType().GetNestedType("PortableSnapshot", BindingFlags.Public);
+            var snapshot = snapshotType.GetMethod("Create").Invoke(null, new object[] { data });
+            var exported = JsonUtility.FromJson(JsonUtility.ToJson(snapshot), snapshotType);
+            var restored = (CellularSimData)snapshotType.GetMethod("Restore").Invoke(exported, null);
+            Assert.That(restored.Fingerprint, Is.EqualTo(data.Fingerprint));
+            Assert.That(restored.ProceduralWater.Preset, Is.EqualTo(WaterMapPreset.River));
+            Assert.That(restored.ProceduralWater.RiverWidth, Is.EqualTo(3));
+            Assert.That(restored.ProceduralWater.RiverRunsVertically, Is.True);
+            Assert.That(restored.ProceduralWater.SeedOffset, Is.EqualTo(42));
+            var originalMap = ProceduralWaterGenerator.Generate(data.Topology, data.ProceduralWater, 10114);
+            var restoredMap = ProceduralWaterGenerator.Generate(restored.Topology, restored.ProceduralWater, 10114);
+            for (var y = 0; y < data.Height; y++)
+            for (var x = 0; x < data.Width; x++)
+                Assert.That(restoredMap.GetCell(x, y), Is.EqualTo(originalMap.GetCell(x, y)));
+        }
+
+        [Test]
         public void PortableManifestCoversEveryBatchSharedSource()
         {
             var projectRoot = Directory.GetParent(Application.dataPath).FullName;

@@ -492,7 +492,16 @@ namespace SaltyGame.PlayModeTests
         public IEnumerator DetachedIslandLaunchesFromMainMenuWithBoundedShorelines() =>
             LaunchRabbitJourney(MapTopologyDefinition.FixedShape.IrregularLand);
 
-        private static IEnumerator LaunchRabbitJourney(MapTopologyDefinition.FixedShape? shape = null)
+        [UnityTest]
+        public IEnumerator ProceduralRiverLaunchesFromMainMenuAcrossWrappedEdges() =>
+            LaunchRabbitJourney(waterPreset: WaterMapPreset.River);
+
+        [UnityTest]
+        public IEnumerator ProceduralIslandLaunchesFromMainMenuWithBoundedCoast() =>
+            LaunchRabbitJourney(waterPreset: WaterMapPreset.Island);
+
+        private static IEnumerator LaunchRabbitJourney(MapTopologyDefinition.FixedShape? shape = null,
+            WaterMapPreset? waterPreset = null)
         {
             ClearProfiles();
             yield return LoadMainMenu();
@@ -520,13 +529,19 @@ namespace SaltyGame.PlayModeTests
             ScenarioDefinitionAsset authored = null;
             try
             {
-                if (shape.HasValue)
+                if (shape.HasValue || waterPreset.HasValue)
                 {
                     authored = Object.Instantiate(preview.SelectedScenario);
                     authored.name = preview.SelectedScenario.name;
                     var map = shape == MapTopologyDefinition.FixedShape.IrregularLand
-                        ? "{\"width\":68,\"height\":48,\"mapLayout\":{\"shape\":8,\"mapSeed\":17,\"edgeRoughness\":65,\"mainlandRadiusPercent\":70,\"keepOuterWaterRim\":false,\"interiorHole\":true,\"detachedIsland\":true}}"
+                        ? "{\"width\":68,\"height\":48,\"wrapEdges\":false,\"mapLayout\":{\"shape\":8,\"mapSeed\":17,\"edgeRoughness\":65,\"mainlandRadiusPercent\":70,\"keepOuterWaterRim\":false,\"interiorHole\":true,\"detachedIsland\":true}}"
                         : "{\"width\":36,\"height\":20,\"mapLayout\":{\"shape\":0,\"explicitLayout\":false}}";
+                    if (waterPreset.HasValue)
+                        map = "{\"width\":68,\"height\":48,\"wrapEdges\":" +
+                            (waterPreset == WaterMapPreset.River ? "true" : "false") +
+                            ",\"mapLayout\":{\"shape\":0,\"explicitLayout\":false}," +
+                            "\"proceduralWater\":{\"preset\":" + (int)waterPreset.Value +
+                            ",\"sizePercent\":60,\"riverWidth\":2,\"seedOffset\":0}}";
                     JsonUtility.FromJsonOverwrite(map, authored);
                     preview.ConfigureScenarioOptions(new[] { authored });
                     Assert.That(preview.SelectedScenario, Is.SameAs(authored));
@@ -545,7 +560,7 @@ namespace SaltyGame.PlayModeTests
                 Assert.That(session.Current.UnlockedGenomeSpeciesIds, Is.Empty);
 
                 var outputDirectory = GalapagOSVisualAcceptanceTests.TryGetVisualOutputDirectory();
-                if (!shape.HasValue)
+                if (!shape.HasValue && !waterPreset.HasValue)
                 {
                     var camera = GameObject.Find("GalapagOS Simulation View").GetComponent<Camera>();
                     if (outputDirectory != null)
@@ -599,6 +614,32 @@ namespace SaltyGame.PlayModeTests
                     var topology = preview.Run.Cells.Topology;
                     Assert.That(topology.Fingerprint, Is.EqualTo(authored.CreateRuntimeData().Topology.Fingerprint));
                     var camera = GameObject.Find("GalapagOS Simulation View").GetComponent<Camera>();
+                    if (waterPreset.HasValue)
+                    {
+                        var cells = preview.Run.Cells;
+                        var water = topology.PlayableCoordinates.Where(p => cells.GetCell(p.x, p.y).TerrainId == TerrainIds.Water).ToArray();
+                        var shore = topology.PlayableCoordinates.Where(p => cells.GetCell(p.x, p.y).TerrainId == TerrainIds.Shore).ToArray();
+                        Assert.That(water, Is.Not.Empty);
+                        Assert.That(shore, Is.Not.Empty);
+                        Assert.That(water.All(p => !cells.GetCell(p.x, p.y).IsPassable && !cells.GetCell(p.x, p.y).IsOccupied), Is.True);
+                        Assert.That(shore.All(p => cells.GetCell(p.x, p.y).IsPassable), Is.True);
+                        Assert.That(topology.WrapEdges, Is.EqualTo(waterPreset == WaterMapPreset.River));
+                        if (waterPreset == WaterMapPreset.River)
+                            Assert.That(water.Any(p => p.x == 0 && water.Contains(new Vector2Int(cells.Width - 1, p.y))), Is.True);
+                        else
+                        {
+                            Assert.That(Enumerable.Range(0, cells.Width).All(x =>
+                                cells.GetCell(x, 0).TerrainId == TerrainIds.Water
+                                && cells.GetCell(x, cells.Height - 1).TerrainId == TerrainIds.Water), Is.True);
+                            Assert.That(Enumerable.Range(0, cells.Height).All(y =>
+                                cells.GetCell(0, y).TerrainId == TerrainIds.Water
+                                && cells.GetCell(cells.Width - 1, y).TerrainId == TerrainIds.Water), Is.True);
+                        }
+                        if (outputDirectory != null)
+                            yield return GalapagOSVisualAcceptanceTests.CaptureCamera(outputDirectory,
+                                waterPreset == WaterMapPreset.River ? "procedural-river" : "procedural-island", camera);
+                        yield break;
+                    }
                     if (shape == MapTopologyDefinition.FixedShape.AuthoredLayout)
                     {
                         Assert.That(topology, Is.TypeOf<RectangularGridTopology>());
@@ -607,6 +648,7 @@ namespace SaltyGame.PlayModeTests
                         yield break;
                     }
 
+                    Assert.That(topology.WrapEdges, Is.False, "The island scenario must remain bounded.");
                     Assert.That(topology.IsPlayableCell(25, 24), Is.False);
                     var sharedRow = topology.PlayableCoordinates.GroupBy(cell => cell.y)
                         .OrderByDescending(cells => cells.Count()).First(cells =>

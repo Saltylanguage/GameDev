@@ -140,6 +140,35 @@ namespace SaltyGame.EditorTests
         }
 
         [Test]
+        public void ForestEdgeWaterRimBlocksLandSeamsEvenWhenWrappingIsEnabled()
+        {
+            var scenario = AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(ScenarioPath);
+            var data = scenario.CreateRuntimeData();
+            var topology = (MapTopology)data.Topology;
+            Assert.That(data.WrapEdges, Is.True);
+            Assert.That(topology.CopyConnections(), Is.Empty,
+                "The authored water rim keeps playable land away from the screen edges.");
+            Assert.That(scenario.CreateRuntimeData().Topology.Fingerprint, Is.EqualTo(topology.Fingerprint));
+
+            var offsets = new[]
+            {
+                Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down,
+                new Vector2Int(-1, -1), new Vector2Int(-1, 1), new Vector2Int(1, -1), new Vector2Int(1, 1),
+            };
+            var blockedShoreSteps = 0;
+            foreach (var land in topology.PlayableCoordinates)
+            foreach (var offset in offsets)
+            {
+                var neighbor = land + offset;
+                if (topology.IsPlayableCell(neighbor.x, neighbor.y)) continue;
+                blockedShoreSteps++;
+                Assert.That(topology.TryResolveOffset(land.x, land.y, offset, out _), Is.False,
+                    $"Shore step from {land} toward {offset} must remain blocked.");
+            }
+            Assert.That(blockedShoreSteps, Is.GreaterThan(0));
+        }
+
+        [Test]
         public void AuthoredIrregularLandRecreatesAConnectedCoastWithScreenEdgeSeams()
         {
             var scenario = Object.Instantiate(AssetDatabase.LoadAssetAtPath<ScenarioDefinitionAsset>(ScenarioPath));

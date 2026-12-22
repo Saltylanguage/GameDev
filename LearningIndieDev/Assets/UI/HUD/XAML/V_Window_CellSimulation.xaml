@@ -2370,7 +2370,7 @@
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="THE LIVING WOODLAND" FontSize="27" FontWeight="Bold"
                                        FontFamily="{DynamicResource GalapagOS.FontFamily.Primary}" Foreground="#FCF7E1" />
-                            <TextBlock Text="FOREST EDGE / RABBIT EXPEDITION" FontSize="12" FontWeight="Bold"
+                            <TextBlock Text="{Binding JourneyMapHeaderText}" FontSize="12" FontWeight="Bold"
                                        FontFamily="{DynamicResource GalapagOS.FontFamily.Monospace}" Foreground="#D5DEB3" Margin="1,7,0,0" />
                         </StackPanel>
                         <Border Grid.Column="2" Background="#E8EBCB" BorderBrush="#9BAD74" BorderThickness="1"

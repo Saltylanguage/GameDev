@@ -14,7 +14,7 @@ namespace SaltyGame
     {
         public static bool TryGet(TerrainId terrainId, out TerrainVisualFamily family)
         {
-            if (terrainId == TerrainIds.Grass)
+            if (terrainId == TerrainIds.Grass || terrainId == TerrainIds.Shore)
             {
                 family = TerrainVisualFamily.Grass;
                 return true;
@@ -106,8 +106,14 @@ namespace SaltyGame
 
         static bool SampleFamily(Grid<SpeciesCell> cells, int x, int y, TerrainVisualFamily family)
         {
-            // Keep shaped coasts local to the visible board. Fully wrapped rectangles can sample across the screen.
-            if (!cells.WrapEdges || cells.Topology is MapTopology { IsRectangle: false })
+            // Water can continue across a wrapped screen edge even when the
+            // neighboring water lies outside the playable land topology.
+            if (cells.WrapEdges && family == TerrainVisualFamily.Water)
+            {
+                x = (x % cells.Width + cells.Width) % cells.Width;
+                y = (y % cells.Height + cells.Height) % cells.Height;
+            }
+            else if (!cells.WrapEdges || cells.Topology is MapTopology { IsRectangle: false })
             {
                 x = Math.Max(0, Math.Min(cells.Width - 1, x));
                 y = Math.Max(0, Math.Min(cells.Height - 1, y));
@@ -187,7 +193,7 @@ namespace SaltyGame
         static bool IsFamily(Grid<SpeciesCell> cells, int x, int y, TerrainVisualFamily family)
         {
             var isPlayable = cells.TryGetCell(x, y, out var cell);
-            if (family == TerrainVisualFamily.Water) return !isPlayable;
+            if (family == TerrainVisualFamily.Water) return !isPlayable || cell.TerrainId == TerrainIds.Water;
 
             return isPlayable
                 && TerrainVisualFamilies.TryGet(cell.TerrainId, out var cellFamily)

@@ -20,6 +20,7 @@ namespace SaltyGame
             int width,
             int height,
             int playableCellCount,
+            int waterTileCount,
             int tick,
             SimulationRunStatus status,
             SpeciesId playerSpecies,
@@ -36,6 +37,7 @@ namespace SaltyGame
             Width = width;
             Height = height;
             PlayableCellCount = playableCellCount;
+            WaterTileCount = waterTileCount;
             Tick = tick;
             Status = status;
             PlayerSpecies = playerSpecies;
@@ -66,12 +68,14 @@ namespace SaltyGame
             }
 
             var cells = new SimulationCellSnapshot[run.Cells.StorageCount];
+            var waterTileCount = run.Cells.StorageCount - run.Cells.Count;
             for (var y = 0; y < run.Cells.Height; y++)
             {
                 for (var x = 0; x < run.Cells.Width; x++)
                 {
                     if (!run.Cells.IsPlayableCell(x, y)) continue;
                     var cell = run.Cells.GetCell(x, y);
+                    if (cell.TerrainId == TerrainIds.Water) waterTileCount++;
                     var terrainMask = TerrainTileResolver.ResolveTerrainMask(run.Cells, x, y, cell.TerrainId);
                     var cues = cell.IsCreature ? run.GetCreatureBoardCues(cell.EntityId) : CreatureBoardCue.None;
                     var hasTrackingTarget = cell.IsCreature && cell.TrackingTargetEntityId > 0 && cell.TrackingTicksRemaining > 0
@@ -84,7 +88,7 @@ namespace SaltyGame
             var vertexWidth = run.Cells.Width + 1;
             var grassVertices = new int[vertexWidth * (run.Cells.Height + 1)];
             var desertVertices = new int[grassVertices.Length];
-            var waterVertices = run.Cells.Count == run.Cells.StorageCount ? null : new int[grassVertices.Length];
+            var waterVertices = waterTileCount > 0 ? new int[grassVertices.Length] : null;
             for (var y = 0; y <= run.Cells.Height; y++)
             for (var x = 0; x <= run.Cells.Width; x++)
             {
@@ -115,6 +119,7 @@ namespace SaltyGame
                 run.Cells.Width,
                 run.Cells.Height,
                 run.Cells.Count,
+                waterTileCount,
                 run.Tick,
                 run.Status,
                 playerSpecies,
@@ -132,6 +137,8 @@ namespace SaltyGame
         public int Width { get; }
         public int Height { get; }
         public int PlayableCellCount { get; }
+        public int WaterTileCount { get; }
+        public bool HasWaterVisuals => waterVertices != null;
         public int Revision => Tick;
         public int Tick { get; }
         public SimulationRunStatus Status { get; }

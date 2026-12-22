@@ -48,14 +48,25 @@ namespace SaltyGame
             {
                 var x = position.x;
                 var y = position.y;
-                var shore = cells.GetCell(x, y).IsPassable
-                    && (IsWater(x - 1, y) || IsWater(x + 1, y) || IsWater(x, y - 1) || IsWater(x, y + 1));
+                var cell = cells.GetCell(x, y);
+                var shore = cell.IsPassable && (cell.TerrainId == TerrainIds.Shore
+                    || IsWater(x - 1, y) || IsWater(x + 1, y) || IsWater(x, y - 1) || IsWater(x, y + 1));
                 shores[x + y * cells.Width] = shore;
                 hasWater |= shore;
             }
 
-            bool IsWater(int x, int y) => x >= 0 && x < cells.Width && y >= 0 && y < cells.Height
-                && (!cells.IsPlayableCell(x, y) || cells.GetCell(x, y).TerrainId == TerrainIds.Water);
+            bool IsWater(int x, int y)
+            {
+                if (!cells.IsInBounds(x, y))
+                {
+                    if (!cells.WrapEdges) return false;
+                    // Water can border a shore across a wrapped screen edge even when
+                    // the water cell itself is outside the playable land topology.
+                    x = (x % cells.Width + cells.Width) % cells.Width;
+                    y = (y % cells.Height + cells.Height) % cells.Height;
+                }
+                return !cells.IsPlayableCell(x, y) || cells.GetCell(x, y).TerrainId == TerrainIds.Water;
+            }
         }
 
         public bool IsShore(int x, int y, int width) => shores != null && shores[x + y * width];

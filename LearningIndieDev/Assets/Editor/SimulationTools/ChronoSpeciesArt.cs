@@ -19,6 +19,7 @@ namespace SaltyGame.EditorTools
             Export("Chrono_Deer_Tile_Face.png", "Animals_01_Deer", 64, 128);
             Export("Chrono_Wolf_Tile_Face.png", "Animals_01_Wolf", 64, 128);
             Export("Chrono_Owl_Tile_Face.png", "Animals_01_Owl", 64);
+            ExportOwlBoardSprite();
 
             var atlas = (SpriteAtlasImporter)AssetImporter.GetAtPath(Root + "Animals_01.spriteatlasv2");
             var settings = atlas.textureSettings;
@@ -36,6 +37,21 @@ namespace SaltyGame.EditorTools
             atlas.SaveAndReimport();
             AssetDatabase.SaveAssets();
             Debug.Log("Chrono species icons rebuilt for Fox, Rabbit, Deer, Wolf, and Owl.");
+        }
+
+        [MenuItem("Salty Game/Art/Export Owl Board Sprite")]
+        public static void ExportOwlBoardSprite()
+        {
+            Export("Chrono_Owl_Tile_Face.png", "Animals_01_Owl", 32);
+            var path = Root + "Standardized/32/Animals_01_Owl.png";
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.filterMode = FilterMode.Point;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
         }
 
         static void Export(string sourceName, string outputName, params int[] sizes)

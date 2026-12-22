@@ -15,6 +15,17 @@ namespace SaltyGame
 
             var random = new Random(runSeed);
             var grid = new Grid<SpeciesCell>(data.Width, data.Height, data.Topology);
+            if (data.ProceduralWater != null)
+            {
+                var waterMap = ProceduralWaterGenerator.Generate(data.Topology, data.ProceduralWater, runSeed);
+                foreach (var position in data.Topology.PlayableCoordinates)
+                {
+                    var kind = waterMap.GetCell(position.x, position.y);
+                    if (kind == WaterMapCell.Land) continue;
+                    var terrain = data.TerrainDefinitions[kind == WaterMapCell.Water ? TerrainIds.Water : TerrainIds.Shore];
+                    grid.SetCell(position.x, position.y, SpeciesCell.FromTerrain(terrain));
+                }
+            }
             var startingSpecies = GetSortedSpecies(data.StartingProbabilities);
             var fallbackSpecies = GetSortedSpecies(data.SpeciesRules);
             var populationCount = 0;
@@ -24,6 +35,7 @@ namespace SaltyGame
                 for (var x = 0; x < data.Width; x++)
                 {
                     if (!grid.IsPlayableCell(x, y)) continue;
+                    if (!grid.GetCell(x, y).IsPassable) continue;
                     var roll = random.NextDouble();
                     if (!TryGetInitialSpecies(roll, data, startingSpecies, out var species))
                     {
@@ -41,6 +53,7 @@ namespace SaltyGame
                         ? currentSpeciesCount
                         : 0;
                     var speciesRules = data.SpeciesRules[species];
+                    if (!CanPlaceOn(grid.GetCell(x, y), species, speciesRules)) continue;
                     if (speciesRules.MaximumPopulation > 0
                         && speciesCount >= speciesRules.MaximumPopulation)
                     {
@@ -61,7 +74,7 @@ namespace SaltyGame
                         continue;
                     }
 
-                    grid.SetCell(x, y, CreateCell(data, species));
+                    grid.SetCell(x, y, CreateCell(data, species, grid.GetCell(x, y)));
                     populationCount++;
                     speciesPopulationCounts[species] = speciesCount + 1;
                 }
@@ -84,7 +97,7 @@ namespace SaltyGame
                 var y = index / data.Width;
                 if (!grid.IsPlayableCell(x, y)) continue;
                 var cell = grid.GetCell(x, y);
-                if (cell.IsCreature || cell.IsPlantResource)
+                if (!cell.IsPassable || cell.IsCreature || cell.IsPlantResource)
                 {
                     continue;
                 }
@@ -94,13 +107,14 @@ namespace SaltyGame
                     ? currentSpeciesCount
                     : 0;
                 var speciesRules = data.SpeciesRules[species];
+                if (!CanPlaceOn(cell, species, speciesRules)) continue;
                 if (speciesRules.MaximumPopulation > 0
                     && speciesCount >= speciesRules.MaximumPopulation)
                 {
                     continue;
                 }
 
-                grid.SetCell(x, y, CreateCell(data, species));
+                grid.SetCell(x, y, CreateCell(data, species, cell));
                 populationCount++;
                 speciesPopulationCounts[species] = speciesCount + 1;
             }
@@ -201,7 +215,7 @@ namespace SaltyGame
                     var y = cellIndex / grid.Width;
                     if (!grid.IsPlayableCell(x, y)) continue;
                     var cell = grid.GetCell(x, y);
-                    if (cell.IsCreature || (cell.IsOccupied && !cell.IsTerrainResource))
+                    if (!CanPlaceOn(cell, species, rules) || cell.IsCreature || (cell.IsOccupied && !cell.IsTerrainResource))
                     {
                         continue;
                     }
@@ -245,9 +259,22 @@ namespace SaltyGame
             }
         }
 
-        static SpeciesCell CreateCell(CellularSimData data, SpeciesId species)
+        static bool CanPlaceOn(SpeciesCell cell, SpeciesId species, SpeciesRules rules)
+        {
+            return cell.IsPassable
+                && (!(rules.IsPlant || species == SpeciesIds.Plant) || cell.TerrainId != TerrainIds.Shore);
+        }
+
+        static SpeciesCell CreateCell(CellularSimData data, SpeciesId species, SpeciesCell ground)
         {
             var rules = data.SpeciesRules[species];
+            if (data.ProceduralWater != null && !rules.IsPlant && species != SpeciesIds.Plant)
+            {
+                var energy = rules.MaximumEnergy > 0
+                    ? Math.Min(rules.MaximumEnergy, rules.StartingEnergy)
+                    : rules.StartingEnergy;
+                return ground.WithEntity(species, rules.MaximumHealth, energy, 0, 0, rules.StartingFoodReserve);
+            }
             return (data.SpeciesRules[species].IsPlant || species == SpeciesIds.Plant)
                 ? SpeciesCell.FromTerrain(
                     data.TerrainDefinitions[TerrainIds.Grass],

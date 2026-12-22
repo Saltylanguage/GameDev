@@ -124,6 +124,19 @@ uncertainty or regression risk.
   No population or species values were approved by this change. See the
   [implementation handoff](handoffs/2026-11-19-codex-forest-edge-wrapping.md).
 
+- **December 21, 2026 water and wrapping decision (VS-A1):** The user selected
+  scenario-owned wrapping and bounded island maps. Each scenario owns whether
+  its screen edges wrap. Ponds and lakes remain barriers to land movement.
+  A river may continue across opposite edges only in a wrapping scenario when
+  the water connection is valid. Island presets are bounded. Other layouts
+  retain their authored wrapping setting, with land seams restricted to the
+  same landmass. Replays preserve the original topology and generation inputs.
+  The [WTR-01 proof](PROCEDURAL_WATER_DESIGN.md) now generates seeded water on
+  scenario layouts and validates river continuity through the actual topology.
+  Islands require bounded scenarios. Player-facing start controls and dedicated
+  shore art remain open for review.
+  See the [VS-A1 handoff](handoffs/2026-12-21-1524-codex-vs-a1-scenario-owned-water-topology.md).
+
 - **December 2, 2026 shoreline wrapping:** Inland lakes and outer coastlines
   block traversal. In wrapped shaped maps, opposite screen-edge cells connect
   along their shared row or column when both belong to the same landmass.

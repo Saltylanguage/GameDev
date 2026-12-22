@@ -3000,7 +3000,8 @@ namespace SaltyGame
         {
             if (!grid.TryResolveCoordinates(ref x, ref y)) return false;
             var cell = grid.GetCell(x, y);
-            return cell.IsPassable && !cell.IsCreature && !cell.IsPlantResource && !cell.IsMeatResource;
+            return cell.IsPassable && cell.TerrainId != TerrainIds.Shore
+                && !cell.IsCreature && !cell.IsPlantResource && !cell.IsMeatResource;
         }
 
         static void ResolveGestationBirths(
@@ -3046,6 +3047,7 @@ namespace SaltyGame
                     {
                         var childResolved = next.TryResolveOffset(x, y, offset, out var childX, out var childY);
                         if (childResolved
+                            && next.GetCell(childX, childY).IsPassable
                             && !next.GetCell(childX, childY).IsOccupied)
                         {
                             availableBirthCells.Add(GetIndex(next, childX, childY));
@@ -3097,7 +3099,7 @@ namespace SaltyGame
                         }
 
                         var childCell = next.GetCell(childX, childY);
-                        if (childCell.IsOccupied)
+                        if (!childCell.IsPassable || childCell.IsOccupied)
                         {
                             continue;
                         }
@@ -3535,8 +3537,10 @@ namespace SaltyGame
                         var childCell = next.GetCell(childX, childY);
                         var parentIsPlant = IsPlantSpecies(parent.SpeciesId, speciesRules);
                         if (claimed[childIndex]
+                            || !childCell.IsPassable
                             || childCell.IsCreature
                             || childCell.IsMeatResource
+                            || (parentIsPlant && childCell.TerrainId == TerrainIds.Shore)
                             || (parentIsPlant && childCell.IsPlantResource))
                         {
                             continue;

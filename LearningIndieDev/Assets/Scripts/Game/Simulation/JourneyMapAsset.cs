@@ -19,6 +19,7 @@ namespace SaltyGame
     {
         [SerializeField] string scenarioId = "ForestEdge";
         [SerializeField] string playerSpeciesId = "rabbit";
+        [SerializeField] JourneyMapAsset[] speciesVariants = Array.Empty<JourneyMapAsset>();
         [SerializeField] JourneyNodeAsset startNode;
         [SerializeField] JourneyNodeAsset[] nodes = Array.Empty<JourneyNodeAsset>();
         [SerializeField] JourneyNodePlacement[] nodePlacements = Array.Empty<JourneyNodePlacement>();
@@ -28,6 +29,15 @@ namespace SaltyGame
         public JourneyNodeAsset StartNode => startNode;
         public IReadOnlyList<JourneyNodeAsset> Nodes => nodes;
         public IReadOnlyList<JourneyNodePlacement> NodePlacements => nodePlacements;
+
+        // Resolve a species-specific route one level deep, retaining the default map.
+        public JourneyMapAsset ResolveFor(ScenarioDefinitionAsset scenario, SpeciesId playerSpecies)
+        {
+            if (AppliesTo(scenario, playerSpecies)) return this;
+            foreach (var variant in speciesVariants ?? Array.Empty<JourneyMapAsset>())
+                if (variant != null && variant.AppliesTo(scenario, playerSpecies)) return variant;
+            return this;
+        }
 
         public bool TryGetNormalizedCenter(JourneyNodeAsset node, out Vector2 center)
         {

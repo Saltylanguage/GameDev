@@ -57,6 +57,8 @@ namespace SaltyGame
         [SerializeField, Min(0)] int maxPopulation;
         [SerializeField, Min(0)] int minPopulation;
         [SerializeField] bool wrapEdges;
+        [SerializeField, Tooltip("Optional seeded water generated when each Journey board starts.")]
+        ProceduralWaterSettings proceduralWater = new ProceduralWaterSettings();
         [SerializeField] SpeciesEntry[] species = Array.Empty<SpeciesEntry>();
 
         public IReadOnlyList<SpeciesEntry> Species => species;
@@ -108,7 +110,7 @@ namespace SaltyGame
                 minPopulation,
                 alphaOffspringRules: alphaRules,
                 startingPopulations: startingPopulations,
-                wrapEdges: wrapEdges, topology: topology);
+                wrapEdges: wrapEdges, topology: topology, proceduralWater: proceduralWater);
         }
     }
 }

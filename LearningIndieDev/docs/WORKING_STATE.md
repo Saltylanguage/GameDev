@@ -1,5 +1,29 @@
 # Working state
 
+**December 21 WTR-01 procedural water proof, local BevBranch.** Scenario authors
+can select a pond, lake, river, or bounded island and preview the seeded map in
+Unity. Rivers are checked against actual playable cells and seam connections.
+Water blocks movement and shore provides drinking access. Existing scenarios
+retain their defaults. [Authoring guide](PROCEDURAL_WATER_DESIGN.md) ·
+[Handoff and validation](handoffs/2026-12-21-1844-codex-wtr-01-procedural-water-proof.md).
+Player-facing start controls and dedicated shore art remain open.
+
+**December 21 VS-A1 topology decision, local BevBranch.** The user selected
+scenario-owned wrapping and bounded island maps. Forest Edge retains its
+wrapping setting and its water rim blocks land seams. Shore detection now
+respects wrapping across screen edges. [Decision and verification](handoffs/2026-12-21-1524-codex-vs-a1-scenario-owned-water-topology.md)
+record the remaining [WTR-01](https://trello.com/c/AhPFXox7) procedural-water
+integration and river continuity checks. [Initial review](handoffs/2026-12-21-vs-a1-water-topology-review.md)
+
+**December 21 VS-A7 Fox proof, local BevBranch.** Forest Edge now resolves a
+Fox Journey through Expedition Planner. A seed 10100 playthrough completed
+12 rounds twice, and the result displays the selected Fox Mutations and the
+local Field Data reset. The Rabbit route remains the default. All five sandbox
+portraits and independent Mutation/Genome injections were checked. Owl now
+uses its own board sprite. The [VS-A7 handoff](handoffs/2026-12-21-fox-species-journey-proof.md)
+records the evidence and open human playability review. The [VS-A3](https://trello.com/c/wf9cwfhD)
+Panic Piggy Bank evidence was reconciled, with team acceptance still open.
+
 **December 17 data-driven authoring proof on BevBranch.** The
 [authoring ticket](https://trello.com/c/EOmpcq81) now has a numeric Mutation,
 Shelter Shrubs, a Meadow Rabbit species variant, and an Authoring Meadow

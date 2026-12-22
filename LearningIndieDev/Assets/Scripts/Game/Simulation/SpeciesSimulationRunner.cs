@@ -110,7 +110,8 @@ namespace SaltyGame
             SpeciesCombatResolutionMode combatResolutionMode = SpeciesCombatResolutionMode.OpposedRoll,
             SpeciesAttackOpportunityMode attackOpportunityMode = SpeciesAttackOpportunityMode.Natural,
             SpeciesExperimentalOptions experimentalOptions = null,
-            Action<int> creditTrinketFieldData = null)
+            Action<int> creditTrinketFieldData = null,
+            bool stopOnPlayerExtinction = true)
         {
             if (checkpoint == null)
             {
@@ -132,6 +133,7 @@ namespace SaltyGame
                 attackOpportunityMode,
                 experimentalOptions,
                 checkpoint.UpgradeLoadout,
+                stopOnPlayerExtinction,
                 creditTrinketFieldData: creditTrinketFieldData);
             runner.previousCells = checkpoint.CopyPreviousCells();
             return runner;
