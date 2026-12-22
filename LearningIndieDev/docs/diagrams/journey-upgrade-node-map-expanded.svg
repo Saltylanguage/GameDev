@@ -1,0 +1,235 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3360" height="1510" viewBox="0 0 3360 1510" role="img" aria-labelledby="title desc">
+<title id="title">Three-tier upgrade system node map</title>
+<desc id="desc">Expanded original-style node diagram showing In-Journey upgrades, permanent Genome and Map, and Trinkets. Each branches into its rules, targets and evidence, below a Journey round and settlement flow.</desc>
+<defs><marker id="arrow" orient="auto" markerWidth="9" markerHeight="8" refX="8" refY="4" markerUnits="userSpaceOnUse"><path d="M0 0 L8 4 L0 8 Z" fill="#F0F0F0"/></marker></defs>
+<style>text{font-family:'Segoe UI',Arial,sans-serif;fill:#F0F0F0}.label{font-size:17px}.parent{font-size:18px}.root{font-size:19px}.title{font-size:31px;font-weight:600}.subtitle{font-size:18px;fill:#D0D0D0}.edge{fill:none;stroke:#F0F0F0;stroke-width:1.15;stroke-linejoin:round}.outline{fill:#121212;stroke:#F0F0F0;stroke-width:1.2}</style>
+<rect width="3360" height="1510" fill="#121212"/>
+<text x="55" y="66" class="title" text-anchor="start">Three-tier upgrade system</text>
+<text x="55" y="97" class="subtitle" text-anchor="start">Expanded node map</text>
+<path class="edge" d="M492 185 H753" marker-end="url(#arrow)"/>
+<path class="edge" d="M1017 185 H1278" marker-end="url(#arrow)"/>
+<path class="edge" d="M1542 185 H1803" marker-end="url(#arrow)"/>
+<path class="edge" d="M2067 185 H2328" marker-end="url(#arrow)"/>
+<path class="edge" d="M1410 223 V272 H2415 V222" marker-end="url(#arrow)"/>
+<text x="1820" y="260" class="subtitle" text-anchor="middle">ordinary round break</text>
+<path class="edge" d="M2505 222 V321 H885 V223" marker-end="url(#arrow)"/>
+<text x="1539" y="310" class="subtitle" text-anchor="middle">continue with current build</text>
+<path class="edge" d="M885 146 V100 H3010 V146" marker-end="url(#arrow)"/>
+<text x="1908" y="88" class="subtitle" text-anchor="middle">record outcomes and settle</text>
+<ellipse class="outline" cx="360" cy="185" rx="132" ry="38"/>
+<text x="360" y="191" class="parent" text-anchor="middle">Launch Journey</text>
+<ellipse class="outline" cx="885" cy="185" rx="132" ry="38"/>
+<text x="885" y="191" class="parent" text-anchor="middle">Simulate a round</text>
+<ellipse class="outline" cx="1410" cy="185" rx="132" ry="38"/>
+<text x="1410" y="191" class="parent" text-anchor="middle">Review and draft</text>
+<ellipse class="outline" cx="1935" cy="185" rx="132" ry="38"/>
+<text x="1935" y="191" class="parent" text-anchor="middle">Rest Stop when due</text>
+<ellipse class="outline" cx="2460" cy="185" rx="132" ry="38"/>
+<text x="2460" y="191" class="parent" text-anchor="middle">Next round or node</text>
+<ellipse class="outline" cx="3010" cy="185" rx="132" ry="38"/>
+<text x="3010" y="180" class="parent" text-anchor="middle">Score, Field Data</text>
+<text x="3010" y="202" class="parent" text-anchor="middle">and persistent rewards</text>
+<path class="edge" d="M736 1415 H1492"/>
+<path class="edge" d="M1846 1415 H2602"/>
+<path class="edge" d="M559 1359 V1263 H160"/>
+<path class="edge" d="M559 1263 H958"/>
+<path class="edge" d="M160 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M160 1099 V1050 H33 V450"/>
+<path class="edge" d="M33 450 H50" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="160" cy="450" rx="110" ry="39"/>
+<text x="160" y="456" class="label" text-anchor="middle">Eligible options</text>
+<path class="edge" d="M33 604 H50" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="160" cy="604" rx="110" ry="39"/>
+<text x="160" y="610" class="label" text-anchor="middle">Rank and caps</text>
+<path class="edge" d="M33 758 H50" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="160" cy="758" rx="110" ry="39"/>
+<text x="160" y="764" class="label" text-anchor="middle">Useful pick or follow-up</text>
+<path class="edge" d="M33 912 H50" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="160" cy="912" rx="110" ry="39"/>
+<text x="160" y="918" class="label" text-anchor="middle">Pivot or Skip</text>
+<ellipse class="outline" cx="160" cy="1141" rx="116" ry="42"/>
+<text x="160" y="1147" class="parent" text-anchor="middle">Mutation offers</text>
+<path class="edge" d="M426 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M426 1099 V1050 H299 V600"/>
+<path class="edge" d="M299 600 H316" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="426" cy="600" rx="110" ry="39"/>
+<text x="426" y="606" class="label" text-anchor="middle">Health / speed / energy</text>
+<path class="edge" d="M299 754 H316" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="426" cy="754" rx="110" ry="39"/>
+<text x="426" y="760" class="label" text-anchor="middle">XP / gestation / litter</text>
+<path class="edge" d="M299 908 H316" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="426" cy="908" rx="110" ry="39"/>
+<text x="426" y="914" class="label" text-anchor="middle">Rank and stacking</text>
+<ellipse class="outline" cx="426" cy="1141" rx="116" ry="42"/>
+<text x="426" y="1147" class="parent" text-anchor="middle">Species stats</text>
+<path class="edge" d="M692 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M692 1099 V1050 H565 V450"/>
+<path class="edge" d="M565 450 H582" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="692" cy="450" rx="110" ry="39"/>
+<text x="692" y="456" class="label" text-anchor="middle">Burrowing and fleeing</text>
+<path class="edge" d="M565 604 H582" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="692" cy="604" rx="110" ry="39"/>
+<text x="692" y="610" class="label" text-anchor="middle">Eating and drinking</text>
+<path class="edge" d="M565 758 H582" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="692" cy="758" rx="110" ry="39"/>
+<text x="692" y="764" class="label" text-anchor="middle">Sleeping and mating</text>
+<path class="edge" d="M565 912 H582" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="692" cy="912" rx="110" ry="39"/>
+<text x="692" y="918" class="label" text-anchor="middle">Shared or expanded shelter</text>
+<ellipse class="outline" cx="692" cy="1141" rx="116" ry="42"/>
+<text x="692" y="1147" class="parent" text-anchor="middle">Species behavior</text>
+<path class="edge" d="M958 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M958 1099 V1050 H831 V450"/>
+<path class="edge" d="M831 450 H848" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="958" cy="450" rx="110" ry="39"/>
+<text x="958" y="456" class="label" text-anchor="middle">Read the current threat</text>
+<path class="edge" d="M831 604 H848" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="958" cy="604" rx="110" ry="39"/>
+<text x="958" y="610" class="label" text-anchor="middle">Record resolved events</text>
+<path class="edge" d="M831 758 H848" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="958" cy="758" rx="110" ry="39"/>
+<text x="958" y="764" class="label" text-anchor="middle">Show cue and recap</text>
+<path class="edge" d="M831 912 H848" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="958" cy="912" rx="110" ry="39"/>
+<text x="958" y="918" class="label" text-anchor="middle">Spend Field Data</text>
+<ellipse class="outline" cx="958" cy="1141" rx="116" ry="42"/>
+<text x="958" y="1147" class="parent" text-anchor="middle">Round feedback</text>
+<ellipse class="outline" cx="559" cy="1415" rx="177" ry="58"/>
+<text x="559" y="1410" class="root" text-anchor="middle">Species attribute modifications</text>
+<text x="559" y="1432" class="root" text-anchor="middle">In-Journey upgrades</text>
+<path class="edge" d="M1669 1359 V1263 H1270"/>
+<path class="edge" d="M1669 1263 H2068"/>
+<path class="edge" d="M1270 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M1270 1099 V1050 H1143 V450"/>
+<path class="edge" d="M1143 450 H1160" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1270" cy="450" rx="110" ry="39"/>
+<text x="1270" y="456" class="label" text-anchor="middle">Own research and equip</text>
+<path class="edge" d="M1143 604 H1160" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1270" cy="604" rx="110" ry="39"/>
+<text x="1270" y="610" class="label" text-anchor="middle">Unlock Mutation offers</text>
+<path class="edge" d="M1143 758 H1160" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1270" cy="758" rx="110" ry="39"/>
+<text x="1270" y="764" class="label" text-anchor="middle">Named starter effects</text>
+<path class="edge" d="M1143 912 H1160" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1270" cy="912" rx="110" ry="39"/>
+<text x="1270" y="918" class="label" text-anchor="middle">Freeze by species</text>
+<ellipse class="outline" cx="1270" cy="1141" rx="116" ry="42"/>
+<text x="1270" y="1147" class="parent" text-anchor="middle">Genome</text>
+<path class="edge" d="M1536 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M1536 1099 V1050 H1409 V450"/>
+<path class="edge" d="M1409 450 H1426" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1536" cy="450" rx="110" ry="39"/>
+<text x="1536" y="456" class="label" text-anchor="middle">Shape and size</text>
+<path class="edge" d="M1409 604 H1426" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1536" cy="604" rx="110" ry="39"/>
+<text x="1536" y="610" class="label" text-anchor="middle">Water and cover</text>
+<path class="edge" d="M1409 758 H1426" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1536" cy="758" rx="110" ry="39"/>
+<text x="1536" y="764" class="label" text-anchor="middle">Starting vegetation</text>
+<path class="edge" d="M1409 912 H1426" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1536" cy="912" rx="110" ry="39"/>
+<text x="1536" y="918" class="label" text-anchor="middle">Topology and routes</text>
+<ellipse class="outline" cx="1536" cy="1141" rx="116" ry="42"/>
+<text x="1536" y="1147" class="parent" text-anchor="middle">Terrain generation</text>
+<path class="edge" d="M1802 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M1802 1099 V1050 H1675 V600"/>
+<path class="edge" d="M1675 600 H1692" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1802" cy="600" rx="110" ry="39"/>
+<text x="1802" y="606" class="label" text-anchor="middle">Add or remove species</text>
+<path class="edge" d="M1675 754 H1692" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1802" cy="754" rx="110" ry="39"/>
+<text x="1802" y="760" class="label" text-anchor="middle">Starting populations</text>
+<path class="edge" d="M1675 908 H1692" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="1802" cy="908" rx="110" ry="39"/>
+<text x="1802" y="914" class="label" text-anchor="middle">Scenario population limit</text>
+<ellipse class="outline" cx="1802" cy="1141" rx="116" ry="42"/>
+<text x="1802" y="1147" class="parent" text-anchor="middle">Populations</text>
+<path class="edge" d="M2068 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M2068 1099 V1050 H1941 V450"/>
+<path class="edge" d="M1941 450 H1958" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2068" cy="450" rx="110" ry="39"/>
+<text x="2068" y="456" class="label" text-anchor="middle">Weather and migrations</text>
+<path class="edge" d="M1941 604 H1958" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2068" cy="604" rx="110" ry="39"/>
+<text x="2068" y="610" class="label" text-anchor="middle">Blight, sickness, invasion</text>
+<path class="edge" d="M1941 758 H1958" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2068" cy="758" rx="110" ry="39"/>
+<text x="2068" y="764" class="label" text-anchor="middle">Preview authored pressures</text>
+<path class="edge" d="M1941 912 H1958" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2068" cy="912" rx="110" ry="39"/>
+<text x="2068" y="918" class="label" text-anchor="middle">Clear, score and rewards</text>
+<ellipse class="outline" cx="2068" cy="1141" rx="116" ry="42"/>
+<text x="2068" y="1147" class="parent" text-anchor="middle">Scenario rules</text>
+<ellipse class="outline" cx="1669" cy="1415" rx="177" ry="58"/>
+<text x="1669" y="1410" class="root" text-anchor="middle">Simulation changes</text>
+<text x="1669" y="1432" class="root" text-anchor="middle">Permanent Genome and Map</text>
+<path class="edge" d="M2779 1359 V1263 H2380"/>
+<path class="edge" d="M2779 1263 H3178"/>
+<path class="edge" d="M2380 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M2380 1099 V1050 H2253 V450"/>
+<path class="edge" d="M2253 450 H2270" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2380" cy="450" rx="110" ry="39"/>
+<text x="2380" y="456" class="label" text-anchor="middle">First Rest Stop pilot</text>
+<path class="edge" d="M2253 604 H2270" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2380" cy="604" rx="110" ry="39"/>
+<text x="2380" y="610" class="label" text-anchor="middle">Eligible choices or Pass</text>
+<path class="edge" d="M2253 758 H2270" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2380" cy="758" rx="110" ry="39"/>
+<text x="2380" y="764" class="label" text-anchor="middle">One active slot proposed</text>
+<path class="edge" d="M2253 912 H2270" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2380" cy="912" rx="110" ry="39"/>
+<text x="2380" y="918" class="label" text-anchor="middle">Carry remaining uses</text>
+<ellipse class="outline" cx="2380" cy="1141" rx="116" ry="42"/>
+<text x="2380" y="1147" class="parent" text-anchor="middle">Discovery</text>
+<path class="edge" d="M2646 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M2646 1099 V1050 H2519 V450"/>
+<path class="edge" d="M2519 450 H2536" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2646" cy="450" rx="110" ry="39"/>
+<text x="2646" y="456" class="label" text-anchor="middle">On escape / Second Wind</text>
+<path class="edge" d="M2519 604 H2536" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2646" cy="604" rx="110" ry="39"/>
+<text x="2646" y="610" class="label" text-anchor="middle">Manual / Bolt-Hole</text>
+<path class="edge" d="M2519 758 H2536" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2646" cy="758" rx="110" ry="39"/>
+<text x="2646" y="764" class="label" text-anchor="middle">On Skip / Panic Piggy Bank</text>
+<path class="edge" d="M2519 912 H2536" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2646" cy="912" rx="110" ry="39"/>
+<text x="2646" y="918" class="label" text-anchor="middle">At finish / Family Album</text>
+<ellipse class="outline" cx="2646" cy="1141" rx="116" ry="42"/>
+<text x="2646" y="1147" class="parent" text-anchor="middle">Trigger timing</text>
+<path class="edge" d="M2912 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M2912 1099 V1050 H2785 V450"/>
+<path class="edge" d="M2785 450 H2802" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2912" cy="450" rx="110" ry="39"/>
+<text x="2912" y="456" class="label" text-anchor="middle">Condition and result</text>
+<path class="edge" d="M2785 604 H2802" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2912" cy="604" rx="110" ry="39"/>
+<text x="2912" y="610" class="label" text-anchor="middle">One-use / cooldown / cap</text>
+<path class="edge" d="M2785 758 H2802" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2912" cy="758" rx="110" ry="39"/>
+<text x="2912" y="764" class="label" text-anchor="middle">Individual or species</text>
+<path class="edge" d="M2785 912 H2802" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="2912" cy="912" rx="110" ry="39"/>
+<text x="2912" y="918" class="label" text-anchor="middle">Unique mechanic (later)</text>
+<ellipse class="outline" cx="2912" cy="1141" rx="116" ry="42"/>
+<text x="2912" y="1147" class="parent" text-anchor="middle">Uses and targets</text>
+<path class="edge" d="M3178 1263 V1183" marker-end="url(#arrow)"/>
+<path class="edge" d="M3178 1099 V1050 H3051 V450"/>
+<path class="edge" d="M3051 450 H3068" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="3178" cy="450" rx="110" ry="39"/>
+<text x="3178" y="456" class="label" text-anchor="middle">Energy or refuge</text>
+<path class="edge" d="M3051 604 H3068" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="3178" cy="604" rx="110" ry="39"/>
+<text x="3178" y="610" class="label" text-anchor="middle">Field Data receipt</text>
+<path class="edge" d="M3051 758 H3068" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="3178" cy="758" rx="110" ry="39"/>
+<text x="3178" y="764" class="label" text-anchor="middle">Itemized score bonus</text>
+<path class="edge" d="M3051 912 H3068" marker-end="url(#arrow)"/>
+<ellipse class="outline" cx="3178" cy="912" rx="110" ry="39"/>
+<text x="3178" y="918" class="label" text-anchor="middle">Live cue and recap</text>
+<ellipse class="outline" cx="3178" cy="1141" rx="116" ry="42"/>
+<text x="3178" y="1147" class="parent" text-anchor="middle">Payoffs</text>
+<ellipse class="outline" cx="2779" cy="1415" rx="177" ry="58"/>
+<text x="2779" y="1410" class="root" text-anchor="middle">Abilities and unique modifiers</text>
+<text x="2779" y="1432" class="root" text-anchor="middle">Trinkets</text>
+</svg>
